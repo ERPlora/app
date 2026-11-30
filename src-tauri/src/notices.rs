@@ -40,7 +40,8 @@ pub(crate) fn erplora_notify(app: tauri::AppHandle, title: String, body: String,
 }
 
 /// The notice `erplora_notify` shows, under the page's id when the plugin can hold it and with the
-/// screen it leads to when it names one.
+/// screen it leads to when it names one. Android takes it out of the tray when it is tapped: the
+/// plugin only clears it when the app is already running to hear the tap.
 #[cfg_attr(desktop, allow(dead_code))]
 fn notice_builder<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -51,7 +52,7 @@ fn notice_builder<R: tauri::Runtime>(
 ) -> tauri_plugin_notification::NotificationBuilder<R> {
     use tauri_plugin_notification::NotificationExt;
 
-    let mut builder = app.notification().builder().title(title).body(body);
+    let mut builder = app.notification().builder().title(title).body(body).auto_cancel();
     if let Some(id) = notice_id(id) {
         builder = builder.id(id);
     }
@@ -182,6 +183,13 @@ mod tests {
         assert!(built.contains("extra: {}"), "{built}");
     }
 
+    #[test]
+    fn a_tapped_notice_leaves_the_tray_even_when_its_tap_starts_the_app() {
+        for (id, path) in [(Some(7), Some("/kitchen/display")), (None, None)] {
+            let built = built_notice_to(id, path);
+            assert!(built.contains("auto_cancel: true"), "{built}");
+        }
+    }
 
     #[test]
     fn the_page_claims_the_kept_tap_once() {
