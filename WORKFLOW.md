@@ -102,7 +102,8 @@ Página incluida en la propia aplicación, con la marca. Título «Sin conexión
 no puede conectar con tu negocio ahora mismo. Es un problema de conexión, no es un fallo de la
 aplicación: no se ha perdido nada de lo que guardaste.»; consejo «Comprueba el wifi o los datos móviles.
 ERPlora vuelve a conectarse solo en cuanto haya red.»; botón «Reintentar»; línea de estado «Comprobando
-la conexión…» o «Sigue sin conexión. Comprueba el wifi o los datos móviles.». Va en español, o en
+la conexión…» (al pulsar, al menos 1 s, con el botón desactivado) y después «Sigue sin conexión. Comprueba
+el wifi o los datos móviles.». Va en español, o en
 inglés si el dispositivo no está en español. Vacía/cargando/error: es ella misma el estado de error de red.
 
 ### Aviso «Esta página no está disponible en la aplicación.»

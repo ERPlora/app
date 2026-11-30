@@ -7,15 +7,13 @@
 # checking state has to stay up for a moment on its own, or a second tap changes nothing on screen.
 #
 # The shell's answer is stubbed as "still offline", and the status line is read at 300 ms and at
-# 3 s of Chrome's virtual time, in English and in Spanish. A read of the page's source cannot catch
-# what this catches: a top-level `var status` is the browser's own `window.status`, which turns the
-# element into a string and leaves the status line empty for good.
-#
+# 3 s of Chrome's virtual time, in English and in Spanish. Only a browser shows that a top-level
+# `var status` is its own `window.status`, which leaves the status line empty for good.
 # Needs Chrome or Chromium: the CI image has `google-chrome`; elsewhere, set CHROME=<binary>.
 # Run:  bash scripts/tests/offline-page.test.sh
 set -uo pipefail
 
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 page="$script_dir/../../shell-dist/index.html"
 
 find_chrome() {
