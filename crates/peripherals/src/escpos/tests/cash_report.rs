@@ -99,18 +99,18 @@ fn an_open_session_prints_the_partial_x_report_not_a_cash_closing() {
 /// label: `closing_balance` is that same expected cash, not a closing balance.
 #[test]
 fn the_x_report_has_no_invented_difference_and_says_the_expected_cash_once() {
-    for (locale, opening, expected, closing, difference) in [
-        ("es", "Apertura", "Esperado", "Cierre", "Diferencia"),
-        ("en", "Opening", "Expected", "Closing", "Difference"),
+    for (locale, mark, opening, expected, closing, difference) in [
+        ("es", ',', "Apertura", "Esperado", "Cierre", "Diferencia"),
+        ("en", '.', "Opening", "Expected", "Closing", "Difference"),
     ] {
         let lines = cash_paper(&hub_cash_report("X", locale));
         assert!(
-            line_of(&lines, opening).ends_with(" 100.00"),
+            line_of(&lines, opening).ends_with(&format!(" 100{mark}00")),
             "{locale}:\n{lines:#?}"
         );
         assert_eq!(lines_starting(&lines, expected), 1, "{locale}:\n{lines:#?}");
         assert!(
-            line_of(&lines, expected).ends_with(" 101.00"),
+            line_of(&lines, expected).ends_with(&format!(" 101{mark}00")),
             "{locale}:\n{lines:#?}"
         );
         assert_eq!(
@@ -131,9 +131,10 @@ fn the_x_report_has_no_invented_difference_and_says_the_expected_cash_once() {
 /// over/short of −0.10).
 #[test]
 fn the_z_report_prints_the_hub_over_short_as_its_only_difference() {
-    for (locale, title, expected, counted, over_short, closing, difference) in [
+    for (locale, mark, title, expected, counted, over_short, closing, difference) in [
         (
             "es",
+            ',',
             "CIERRE DE CAJA (Z)",
             "Esperado",
             "Contado",
@@ -143,6 +144,7 @@ fn the_z_report_prints_the_hub_over_short_as_its_only_difference() {
         ),
         (
             "en",
+            '.',
             "CASH CLOSING (Z)",
             "Expected",
             "Counted",
@@ -158,7 +160,7 @@ fn the_z_report_prints_the_hub_over_short_as_its_only_difference() {
         );
         assert_eq!(lines_starting(&lines, expected), 1, "{locale}:\n{lines:#?}");
         assert!(
-            line_of(&lines, counted).ends_with(" 100.90"),
+            line_of(&lines, counted).ends_with(&format!(" 100{mark}90")),
             "{locale}:\n{lines:#?}"
         );
         assert_eq!(
@@ -167,7 +169,7 @@ fn the_z_report_prints_the_hub_over_short_as_its_only_difference() {
             "{locale}:\n{lines:#?}"
         );
         assert!(
-            line_of(&lines, over_short).ends_with(" -0.10"),
+            line_of(&lines, over_short).ends_with(&format!(" -0{mark}10")),
             "{locale}:\n{lines:#?}"
         );
         assert_eq!(
@@ -194,9 +196,10 @@ fn a_cash_report_without_x_or_z_gets_a_neutral_title() {
         json!("(X) S-1"),
         json!(null),
     ] {
-        for (locale, title, closing_title, opening, closing, difference) in [
+        for (locale, mark, title, closing_title, opening, closing, difference) in [
             (
                 "es",
+                ',',
                 "INFORME DE CAJA",
                 "CIERRE DE CAJA",
                 "Apertura",
@@ -205,6 +208,7 @@ fn a_cash_report_without_x_or_z_gets_a_neutral_title() {
             ),
             (
                 "en",
+                '.',
                 "CASH REPORT",
                 "CASH CLOSING",
                 "Opening",
@@ -226,11 +230,11 @@ fn a_cash_report_without_x_or_z_gets_a_neutral_title() {
                 "{case}:\n{lines:#?}"
             );
             assert!(
-                line_of(&lines, opening).ends_with(" 100.00"),
+                line_of(&lines, opening).ends_with(&format!(" 100{mark}00")),
                 "{case}:\n{lines:#?}"
             );
             assert!(
-                line_of(&lines, closing).ends_with(" 150.00"),
+                line_of(&lines, closing).ends_with(&format!(" 150{mark}00")),
                 "{case}:\n{lines:#?}"
             );
             assert_eq!(lines_starting(&lines, difference), 0, "{case}:\n{lines:#?}");

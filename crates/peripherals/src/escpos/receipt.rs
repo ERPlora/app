@@ -101,7 +101,7 @@ fn render_tax_breakdown(b: &mut EscposBuilder, data: &serde_json::Value, t: Loca
         let num = |k: &str| row.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
         let name = match row.get("label").and_then(|v| v.as_str()).map(str::trim) {
             Some(label) if !label.is_empty() => label.to_string(),
-            _ => format!("{} {}%", t.label(Label::Tax), fmt_rate(num("rate"))),
+            _ => format!("{} {}%", t.label(Label::Tax), t.decimal(fmt_rate(num("rate")))),
         };
         let (base, tax) = (b.money(num("base")), b.money(num("tax")));
         if name.chars().count() > BREAKDOWN_RATE_WIDTH {
@@ -267,7 +267,7 @@ pub(super) fn render_receipt(b: &mut EscposBuilder, data: &serde_json::Value, ki
             let total = item.get("total").and_then(|v| v.as_f64()).unwrap_or(0.0);
 
             b.set(Align::Left, false, false, false);
-            let line = format!("{}x {name}", fmt_qty(item.get("quantity"), qty));
+            let line = format!("{}x {name}", fmt_qty(item.get("quantity"), qty, t));
             let total_str = b.money(total);
             let padding = (LINE_WIDTH as isize - line.len() as isize - total_str.len() as isize)
                 .max(1) as usize;

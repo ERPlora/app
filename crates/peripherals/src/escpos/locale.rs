@@ -72,12 +72,12 @@ pub(super) enum Label {
 /// gets a `lang` and the template's own catalogue resolves the strings.
 ///
 /// 🔴 **English is the source and `es` is a translation**, but the FALLBACK is `es`: a document
-/// without `locale` — which is every `erplora-app` deployed today — must print the paper of today,
-/// byte for byte. The device contract grows; it never moves under a fleet that cannot be updated
-/// as fast as a module can.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// without `locale` prints the Spanish paper, labels and numbers alike. The device contract grows;
+/// it never moves under a fleet that cannot be updated as fast as a module can.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum Locale {
     En,
+    #[default]
     Es,
 }
 
@@ -101,7 +101,17 @@ impl Locale {
             .as_deref()
         {
             Some("en") => Locale::En,
-            _ => Locale::Es,
+            _ => Locale::default(),
+        }
+    }
+
+    /// A number the paper writes itself (an amount, a quantity, a VAT rate), formatted with a
+    /// decimal point and without grouping, rewritten with the language's decimal mark: «10,00» in
+    /// Spanish, as the business's screen writes it.
+    pub(super) fn decimal(self, number: String) -> String {
+        match self {
+            Locale::En => number,
+            Locale::Es => number.replace('.', ","),
         }
     }
 

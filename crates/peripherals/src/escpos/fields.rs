@@ -1,5 +1,7 @@
 //! Readers of `data`.
 
+use super::locale::Locale;
+
 /// `%d/%m/%Y %H:%M` in local time.
 pub(super) fn now_dmy_hm() -> String {
     chrono::Local::now().format("%d/%m/%Y %H:%M").to_string()
@@ -96,10 +98,11 @@ pub(super) fn modifier_lines(item: &serde_json::Value) -> Vec<String> {
     }
 }
 
-/// Formats the quantity the way Python's `f"{qty}x …"` does: a JSON integer (`2`) prints as `2`,
-/// not `2.0`, and a decimal (`1.5`) prints as `1.5`.
-pub(super) fn fmt_qty(raw: Option<&serde_json::Value>, fallback: f64) -> String {
-    match raw {
+/// Formats the quantity the way Python's `f"{qty}x …"` does — a JSON integer (`2`) prints as `2`,
+/// not `2.0`, and a decimal (`1.5`) prints as `1.5` — with the decimal mark of the paper's
+/// language (`1,5` in Spanish). A quantity the producer already wrote as text prints as it came.
+pub(super) fn fmt_qty(raw: Option<&serde_json::Value>, fallback: f64, t: Locale) -> String {
+    let number = match raw {
         Some(serde_json::Value::Number(n)) => {
             if let Some(i) = n.as_i64() {
                 i.to_string()
@@ -109,7 +112,7 @@ pub(super) fn fmt_qty(raw: Option<&serde_json::Value>, fallback: f64) -> String 
                 n.to_string()
             }
         }
-        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::String(s)) => return s.clone(),
         _ => {
             // No value → the default is the integer 1, as in Python.
             if fallback.fract() == 0.0 {
@@ -118,5 +121,6 @@ pub(super) fn fmt_qty(raw: Option<&serde_json::Value>, fallback: f64) -> String 
                 fallback.to_string()
             }
         }
-    }
+    };
+    t.decimal(number)
 }

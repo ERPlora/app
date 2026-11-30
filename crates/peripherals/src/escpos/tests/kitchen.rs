@@ -93,12 +93,12 @@ fn a_void_slip_prints_the_word_and_negative_quantities() {
     let text = roll_lines(&bytes).join("\n");
     assert!(text.contains("ANULADA · Mesa 4"), "the void word and the table:\n{text}");
     assert!(text.contains("-2x Croquetas"), "the dish with its negative quantity:\n{text}");
-    assert!(text.contains("-0.5x Flan"), "a half ration keeps its sign:\n{text}");
+    assert!(text.contains("-0,5x Flan"), "a half ration keeps its sign:\n{text}");
     assert!(!text.contains("URGENTE"), "a void is never urgent:\n{text}");
 }
 
-/// **A dish sold by measure says its unit.** «0.35x Gambas» does not tell the cook whether it is
-/// 0.35 kilos or 0.35 portions. The Hub sends the unit of a dish sold by measure (`unit`) and the
+/// **A dish sold by measure says its unit.** «0,35x Gambas» does not tell the cook whether it is
+/// 0,35 kilos or 0,35 portions. The Hub sends the unit of a dish sold by measure (`unit`) and the
 /// chit prints it in place of the times sign; a dish without one is a count and keeps its «2x». On
 /// a void slip the weighed dish keeps its sign, as a counted one does.
 #[test]
@@ -109,15 +109,15 @@ fn a_dish_sold_by_measure_prints_its_unit_and_a_count_keeps_its_times_sign() {
             { "name": "Croquetas", "quantity": 2 },
         ],
     }));
-    assert!(text.contains("0.35 kg Gambas al peso"), "the weighed dish with its unit:\n{text}");
-    assert!(!text.contains("0.35x"), "never the times sign on a weighed dish:\n{text}");
+    assert!(text.contains("0,35 kg Gambas al peso"), "the weighed dish with its unit:\n{text}");
+    assert!(!text.contains("0,35x"), "never the times sign on a weighed dish:\n{text}");
     assert!(text.contains("2x Croquetas"), "a counted dish keeps its times sign:\n{text}");
 
     let void = paper(&json!({
         "label": "ANULADA",
         "items": [{ "name": "Gambas al peso", "quantity": -0.35, "unit": "kg" }],
     }));
-    assert!(void.contains("-0.35 kg Gambas al peso"), "the void keeps its sign and its unit:\n{void}");
+    assert!(void.contains("-0,35 kg Gambas al peso"), "the void keeps its sign and its unit:\n{void}");
 }
 
 /// **The first round is NOT announced.** It is the normal case — a chit that is not a second
