@@ -284,9 +284,11 @@ Pasos:
 1. Un cobro, o una reimpresión desde Ventas o Facturas, manda el documento compuesto por Ventas.
 2. El papel sale así, de arriba abajo: si lleva QR fiscal, el texto «QR tributario:» y el QR, y
    debajo la leyenda «VERI*FACTU»; el nombre del negocio, su dirección, su NIF y su teléfono; el
-   número del tique y la fecha del cobro; el cajero y el cliente si vienen; las líneas con sus suplementos (el
-   suplemento sin importe, bajo la línea); el subtotal, el IVA, el descuento y el total; el pago, lo
-   entregado y el cambio; el QR «pide tu factura» si el documento lo trae; la cabecera y el pie del negocio; «Gracias»; y, si el negocio puso un
+   número del tique («Tique: …» en español, nunca «Ticket» ni «tiquet») y la fecha del cobro; el cajero y el cliente si vienen; las líneas con sus suplementos (el
+   suplemento sin importe, bajo la línea); el subtotal, el IVA, el descuento y el total; el pago como en
+   la pantalla: la forma de pago con su importe («Tarjeta 2,20», «Efectivo 5,00»; un cobro mixto,
+   «Efectivo + Tarjeta», en una sola línea) y, debajo, «Cambio» solo si hay cambio, nunca «Entregado»;
+   el QR «pide tu factura» si el documento lo trae; la cabecera y el pie del negocio; «Gracias»; y, si el negocio puso un
    enlace propio, su nota y un QR más pequeño.
 3. Una **factura completa** lleva además el título de factura (o factura rectificativa), el
    desglose de IVA por tipo (porcentaje, base y cuota), el NIF y el nombre del cliente.

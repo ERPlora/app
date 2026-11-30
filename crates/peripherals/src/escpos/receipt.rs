@@ -170,6 +170,31 @@ pub(super) fn print_item_detail(b: &mut EscposBuilder, item: &serde_json::Value)
     }
 }
 
+/// The payment as the screen's ticket shows it: the method with the amount handed over («Tarjeta
+/// 2,20», «Efectivo 5,00») and the change under it when there is any. The document names the
+/// method, not whether it was cash, so no line says «tendered»: the method's name says how it was
+/// paid, and a split payment («Efectivo + Tarjeta») is one line like any other.
+fn print_payment(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
+    let method = match data.get("payment_method").and_then(|v| v.as_str()).map(str::trim) {
+        Some(name) if !name.is_empty() => Some(name),
+        _ => None,
+    };
+    match (method, data.get("paid").and_then(|v| v.as_f64())) {
+        (name, Some(paid)) => {
+            b.total_line(name.unwrap_or(t.label(Label::Payment)), paid);
+        }
+        (Some(name), None) => {
+            b.text(&format!("{name}\n"));
+        }
+        (None, None) => {}
+    }
+    if let Some(change) = data.get("change").and_then(|v| v.as_f64()) {
+        if change > 0.0 {
+            b.total_line(t.label(Label::Change), change);
+        }
+    }
+}
+
 /// The receipt; with [`Fiscal::FullInvoice`] it is also the full invoice.
 #[expect(clippy::too_many_lines, reason = "renders the whole receipt top to bottom in one pass")]
 pub(super) fn render_receipt(b: &mut EscposBuilder, data: &serde_json::Value, kind: Fiscal) {
@@ -305,20 +330,7 @@ pub(super) fn render_receipt(b: &mut EscposBuilder, data: &serde_json::Value, ki
     b.set(Align::Left, false, false, false);
     b.text("================================\n");
 
-    if is_truthy(data, "payment_method") {
-        b.set(Align::Left, false, false, false);
-        b.text(&format!("{}{}\n", t.label(Label::Payment), str_field(data, "payment_method", "")));
-    }
-
-    if let Some(paid) = data.get("paid").and_then(|v| v.as_f64()) {
-        b.total_line(t.label(Label::Tendered), paid);
-    }
-
-    if let Some(change) = data.get("change").and_then(|v| v.as_f64()) {
-        if change > 0.0 {
-            b.total_line(t.label(Label::Change), change);
-        }
-    }
+    print_payment(b, data, t);
 
     // **The SECOND QR: «pide tu factura»** (ask for your invoice). It does not replace the one
     // above, which is why there are two fields: the VeriFactu one points at the AEAT's site

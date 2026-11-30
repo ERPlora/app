@@ -118,12 +118,12 @@ fn the_ticket_can_be_printed_in_english() {
     );
     for wanted in [
         "VAT: B123", "Ticket: T-42", "Date: ", "Cashier: Ana", "Customer: Bob",
-        "Subtotal", "VAT", "Discount", "TOTAL", "Payment: Card", "Tendered", "Change",
+        "Subtotal", "VAT", "Discount", "TOTAL", "Card", "Change",
         "Thank you for your purchase",
     ] {
         assert!(text.contains(wanted), "the ticket says {wanted:?}:\n{text}");
     }
-    for spanish in ["NIF:", "Fecha:", "Cajero:", "Cliente:", "Descuento", "Pago:", "Entregado", "Cambio", "Gracias"] {
+    for spanish in ["NIF:", "Tique", "Fecha:", "Cajero:", "Cliente:", "Descuento", "Pago", "Cambio", "Gracias"] {
         assert!(!text.contains(spanish), "and nothing is left in Spanish ({spanish:?}):\n{text}");
     }
 }
@@ -194,8 +194,8 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
                     "change": 0.2, "payment_method": "Tarjeta", "subtotal": 1.5,
                     "tax_amount": 0.3, "total": 1.8,
                     "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8 }] }),
-            vec!["NIF: B1", "Ticket: T-42", "Fecha: ", "Cajero: Ana", "Cliente: Bob",
-                 "IVA", "Descuento", "TOTAL", "Pago: Tarjeta", "Entregado", "Cambio",
+            vec!["NIF: B1", "Tique: T-42", "Fecha: ", "Cajero: Ana", "Cliente: Bob",
+                 "IVA", "Descuento", "TOTAL", "Tarjeta", "Cambio",
                  "Gracias por su compra"],
         ),
         (
@@ -204,7 +204,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
                     "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8 }] }),
             // Asserted in pieces: the notice is wrapped to 32 columns, so the whole
             // sentence never lives on one line.
-            vec!["CUENTA", "Mesa/Cliente: Mesa 4", "no es una factura", "tiquet fiscal"],
+            vec!["CUENTA", "Mesa/Cliente: Mesa 4", "no es una factura", "tique fiscal"],
         ),
         (
             DocumentType::DeliveryNote,
@@ -302,7 +302,7 @@ fn a_yen_ticket_prints_every_amount_without_decimals() {
     assert!(line_of(&lines, "TOTAL").ends_with(" 1400"), "{lines:#?}");
     assert!(line_of(&lines, "Subtotal").ends_with(" 1364"), "{lines:#?}");
     assert!(line_of(&lines, "Descuento").ends_with(" -100"), "{lines:#?}");
-    assert!(line_of(&lines, "Entregado").ends_with(" 2000"), "{lines:#?}");
+    assert!(line_of(&lines, "Efectivo").ends_with(" 2000"), "{lines:#?}");
     assert!(line_of(&lines, "Cambio").ends_with(" 600"), "{lines:#?}");
 }
 

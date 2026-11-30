@@ -75,7 +75,7 @@ fn the_mark_follows_the_same_language_as_the_labels() {
 }
 
 #[test]
-fn a_spanish_ticket_writes_tendered_and_change_with_a_comma() {
+fn a_spanish_ticket_writes_the_payment_and_change_with_a_comma() {
     let mut data = bill(Some("es"));
     data["receipt_id"] = json!("TICKET-2026-000001");
     data["payment_method"] = json!("Efectivo");
@@ -84,7 +84,7 @@ fn a_spanish_ticket_writes_tendered_and_change_with_a_comma() {
     data["total"] = json!(3.5);
     let paper = lines(DocumentType::Receipt, &data);
     assert!(line_of(&paper, "TOTAL").ends_with(" 3,50"), "{paper:#?}");
-    assert!(line_of(&paper, "Entregado").ends_with(" 5,00"), "{paper:#?}");
+    assert!(line_of(&paper, "Efectivo").ends_with(" 5,00"), "{paper:#?}");
     assert!(line_of(&paper, "Cambio").ends_with(" 1,50"), "{paper:#?}");
 }
 

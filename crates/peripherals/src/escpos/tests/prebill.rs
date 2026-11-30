@@ -57,7 +57,7 @@ fn the_bill_prints_its_lines_but_none_of_the_fiscal_furniture() {
             { "name": "Tostada", "quantity": 1, "total": 3.5 },
         ],
         "total": 5.9,
-        "notice": "Cuenta - no es una factura. El tiquet fiscal se entrega al cobrar.",
+        "notice": "Cuenta - no es una factura. El tique fiscal se entrega al cobrar.",
         // Sent on purpose: even if a producer hands over fiscal fields, a bill must not print
         // them. Dropping them here is cheaper than trusting every caller to omit them.
         "receipt_id": "T-42",
