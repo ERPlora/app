@@ -80,7 +80,7 @@ fn a_payment_line_needs_its_method_and_takes_the_amount_when_there_is_one() {
         let mut data = charged("es", unnamed, Some(0.0), 0.0);
         data["total"] = json!(0.0);
         let paper = receipt_lines(&data);
-        let zeros = paper.iter().filter(|l| l.ends_with(" 0,00")).count();
+        let zeros = paper.iter().filter(|l| l.ends_with("0,00")).count();
         assert_eq!(zeros, 1, "only the TOTAL says 0,00:\n{paper:#?}");
         assert!(!mentions(&paper, "Pago"), "{paper:#?}");
     }
