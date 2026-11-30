@@ -41,7 +41,9 @@ pub(crate) fn erplora_notify(app: tauri::AppHandle, title: String, body: String,
 
 /// The notice `erplora_notify` shows, under the page's id when the plugin can hold it and with the
 /// screen it leads to when it names one. Android takes it out of the tray when it is tapped: the
-/// plugin only clears it when the app is already running to hear the tap.
+/// plugin only clears it when the app is already running to hear the tap. Its icon is the drawable
+/// `res/drawable/ic_stat_erplora.xml` of the Android project: without one, the plugin shows Android's
+/// own «i».
 #[cfg_attr(desktop, allow(dead_code))]
 fn notice_builder<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -52,7 +54,7 @@ fn notice_builder<R: tauri::Runtime>(
 ) -> tauri_plugin_notification::NotificationBuilder<R> {
     use tauri_plugin_notification::NotificationExt;
 
-    let mut builder = app.notification().builder().title(title).body(body).auto_cancel();
+    let mut builder = app.notification().builder().title(title).body(body).auto_cancel().icon("ic_stat_erplora");
     if let Some(id) = notice_id(id) {
         builder = builder.id(id);
     }
@@ -189,6 +191,28 @@ mod tests {
             let built = built_notice_to(id, path);
             assert!(built.contains("auto_cancel: true"), "{built}");
         }
+    }
+
+    // ── The notice wears ERPlora's mark ──────────────────────────────────────────────────────────
+    //
+    // Android looks the icon up by name among the app's drawables, and a name it cannot find falls
+    // back to its own «i» without a word: the name and the drawable have to stay together.
+
+    #[test]
+    fn a_notice_wears_the_erplora_mark_not_androids_info_icon() {
+        for (id, path) in [(Some(7), Some("/kitchen/display")), (None, None)] {
+            let built = built_notice_to(id, path);
+            assert!(built.contains(r#"icon: Some("ic_stat_erplora")"#), "{built}");
+        }
+    }
+
+    #[test]
+    fn the_notice_icon_is_a_white_silhouette_android_can_find() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/gen/android/app/src/main/res/drawable/ic_stat_erplora.xml");
+        let drawable = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        assert!(drawable.contains("<vector"), "{drawable}");
+        let fills: Vec<&str> = drawable.split(r#"android:fillColor=""#).skip(1).map(|rest| rest.split('"').next().unwrap_or_default()).collect();
+        assert!(!fills.is_empty() && fills.iter().all(|fill| *fill == "#FFFFFFFF"), "{fills:?}");
     }
 
     #[test]
