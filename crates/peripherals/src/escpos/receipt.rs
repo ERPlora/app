@@ -173,20 +173,15 @@ pub(super) fn print_item_detail(b: &mut EscposBuilder, item: &serde_json::Value)
 /// The payment as the screen's ticket shows it: the method with the amount handed over («Tarjeta
 /// 2,20», «Efectivo 5,00») and the change under it when there is any. The document names the
 /// method, not whether it was cash, so no line says «tendered»: the method's name says how it was
-/// paid, and a split payment («Efectivo + Tarjeta») is one line like any other.
+/// paid, and a split payment («Efectivo + Tarjeta») is one line like any other. Without a method
+/// there is no payment line, as a sale nobody paid for has no payment row on the screen.
 fn print_payment(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
-    let method = match data.get("payment_method").and_then(|v| v.as_str()).map(str::trim) {
-        Some(name) if !name.is_empty() => Some(name),
-        _ => None,
-    };
-    match (method, data.get("paid").and_then(|v| v.as_f64())) {
-        (name, Some(paid)) => {
-            b.total_line(name.unwrap_or(t.label(Label::Payment)), paid);
-        }
-        (Some(name), None) => {
-            b.text(&format!("{name}\n"));
-        }
-        (None, None) => {}
+    let method = str_field(data, "payment_method", "").trim();
+    if !method.is_empty() {
+        match data.get("paid").and_then(|v| v.as_f64()) {
+            Some(paid) => b.total_line(method, paid),
+            None => b.text(&format!("{method}\n")),
+        };
     }
     if let Some(change) = data.get("change").and_then(|v| v.as_f64()) {
         if change > 0.0 {

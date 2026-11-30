@@ -71,16 +71,21 @@ fn an_english_card_payment_reads_as_the_english_screen() {
     assert!(!mentions(&paper, "Tendered") && !mentions(&paper, "Payment:"), "{paper:#?}");
 }
 
-/// Without a method name the amount still prints, under the plain word for a payment; a method
-/// without an amount still says how it was paid.
+/// The payment line is the method's, as each row on the screen is a payment's: a sale nobody paid
+/// for (a comped one comes with no method name and 0 handed over) prints no payment line, and a
+/// method without an amount still says how it was paid.
 #[test]
-fn a_payment_missing_its_name_or_its_amount_still_prints_what_it_has() {
-    let unnamed = receipt_lines(&charged("es", None, Some(2.2), 0.0));
-    assert!(line_of(&unnamed, "Pago").ends_with(" 2,20"), "{unnamed:#?}");
+fn a_payment_line_needs_its_method_and_takes_the_amount_when_there_is_one() {
+    for unnamed in [None, Some(" ")] {
+        let mut data = charged("es", unnamed, Some(0.0), 0.0);
+        data["total"] = json!(0.0);
+        let paper = receipt_lines(&data);
+        let zeros = paper.iter().filter(|l| l.ends_with(" 0,00")).count();
+        assert_eq!(zeros, 1, "only the TOTAL says 0,00:\n{paper:#?}");
+        assert!(!mentions(&paper, "Pago"), "{paper:#?}");
+    }
     let unpaid = receipt_lines(&charged("es", Some("Bizum"), None, 0.0));
     assert!(unpaid.iter().any(|l| l == "Bizum"), "{unpaid:#?}");
-    let nothing = receipt_lines(&charged("es", None, None, 0.0));
-    assert!(!mentions(&nothing, "Pago"), "no payment, no payment line:\n{nothing:#?}");
 }
 
 #[test]
