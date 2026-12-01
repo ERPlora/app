@@ -271,6 +271,7 @@ mod tests {
             key: "AA:BB:CC:DD:EE:FF".into(),
             mac: Some("AA:BB:CC:DD:EE:FF".into()),
             ip: ip.into(),
+            previous_ips: Vec::new(),
             port: 0,
             name: "Printer".into(),
             role: None,

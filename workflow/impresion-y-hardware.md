@@ -19,6 +19,10 @@ Entra: la red del dispositivo; en Android, la lista de emparejados de Android. E
 cada red privada IPv4 en la que está el dispositivo (Wi-Fi o cable, por sus propias direcciones) y la de su
 salida a internet si la hay, cada una una vez: un local sin internet también se barre (app#17).
 Sale: la lista de impresoras (red `network:<ip>:<puerto>`, Bluetooth `bluetooth:<mac>`, USB `usb:<cola>`).
+Una de red que se anuncia por mDNS lleva además, si su anuncio los dice, `vendor` y `model` (de las
+claves `usb_MFG`, `usb_MDL`, `ty` y `product` de la especificación Bonjour Printing) y `hostname` (su
+nombre `<nombre>.local`); los tres son opcionales y no cambian los campos de siempre. Una que solo
+contestó al 9100 sale sin ellos y con `category: "unknown"`: una candidata, no una térmica comprobada.
 Las Bluetooth salen siempre sin clasificar: se ofrecen las emparejadas cuyo nombre o clase parecen
 impresora. Un fallo de Bluetooth o de CUPS **no estropea** la mitad de red, pero tampoco se dice: la lista sale sin ellas.
 Si falla: sin permiso de red local la búsqueda **no se hace** y devuelve «bloqueada» en vez de una lista
@@ -159,10 +163,12 @@ Pasos:
      carácter que la tabla no tiene, sale entero como imagen en vez de con un «?».
    - **Con perfil en modo gráfico**, como una imagen del ancho del rollo dibujada por la aplicación,
      con todos los caracteres.
-3. **Red**: pone los bytes en una cola interna en memoria y **espera** a que salgan (`erplora_print` →
-   `print_to_network`, hub#2494). Un único trabajador la vacía: 3 intentos, 3 s para conectar, 10 s para
-   escribir, 2 s entre intentos. Contesta «correcto» cuando la impresora se queda los bytes y el error
-   cuando se agotan los intentos.
+3. **Red**: espera su turno en la cola de esa impresora y **espera** a que salgan (`erplora_print` →
+   `print_to_network`, hub#2494); los trabajos de otra impresora no esperan. Si el vigilante encontró la
+   impresora por su MAC en otra IP, sale por la nueva aunque el hub nombre la vieja. 3 s para conectar,
+   10 s para escribir. Contesta «correcto» cuando la impresora se queda los bytes (y cierra la
+   conexión). Solo reintenta si no mandó nada: 3 intentos, 2 s entre uno y otro. Si ya mandó una parte
+   y la conexión se corta, no la repite.
 4. **Bluetooth**: manda los bytes por el canal serie y contesta cuando se han escrito; el fallo vuelve.
 5. **USB**: la orden existe pero la puerta no se la da (HUB_APP-F16).
 Entra: el identificador de la impresora, el tipo de documento, el documento (nunca HTML) y,
@@ -189,7 +195,8 @@ Sale: lo que **se le devuelve a la pantalla** por caso:
    | Caso | Qué recibe quien pidió el papel |
    |---|---|
    | Identificador mal formado, tipo desconocido, perfil con un valor desconocido, documento que no compone | Error al instante: `invalid_printer_address`, `unknown_document_type`, `invalid_payload` |
-   | Red, impresora apagada, IP equivocada, sin permiso de red local en Android 17 o en macOS 15 | Error `printer_unreachable` tras los 3 intentos (unos 13 s) (hub#2494); el motivo del sistema («Connection refused», «timed out»…) solo en el registro |
+   | Red, impresora apagada, IP equivocada, sin permiso de red local en Android 17 o en macOS 15 | Error `printer_unreachable` tras los 3 intentos (unos 13 s) (hub#2494): no le llegó ni un byte, se puede reintentar; el motivo del sistema («Connection refused», «timed out»…) solo en el registro |
+   | Red, la conexión se corta o se queda parada con parte del tique ya mandada (atasco, apagón a medias) | Error `print_outcome_unknown` al instante, sin reintento: el papel puede haber salido entero, a medias o nada, y decide una persona |
    | Red, impresora encendida pero sin papel o con la tapa abierta | **«Correcto» y nada más**: no se consulta el estado de la impresora; escribir en el socket funciona |
    | Bluetooth fuera de alcance o apagado; sin permiso | Error `printer_unreachable`; `bluetooth_permission_denied` |
    | USB (solo la hoja de prueba) | Error con el motivo si la cola no está lista o no saca el trabajo en 15 s |
@@ -197,9 +204,7 @@ Sale: lo que **se le devuelve a la pantalla** por caso:
    Quien lo pidió trata el «correcto» como entregado y el error como no impreso: la puerta directa de
    la caja devuelve `printerFailed` y la caja avisa con «Reintentar» (HUB_SHELL-F70, F72, F78); el
    puesto que vacía la cola del hub manda `done` o `failed` según la respuesta (HUB-F199).
-   La cola interna vive en memoria: lo que espera se pierde al cerrar la aplicación; no se deduplica el
-   `jobId`; el trabajador único detiene ~13 s a las **demás** impresoras del mismo equipo por cada
-   trabajo a una impresora apagada.
+   Lo que espera turno vive en memoria: se pierde al cerrar la aplicación; no se deduplica el `jobId`.
 Si falla: lo anterior. Sin papel o con la tapa abierta la respuesta sigue siendo «correcto»: ahí la
 salida de verdad es mirar el papel (qa-hub §8: «mira si sale papel, no el valor de retorno»). Ver
 también `HUB_PERIPHERALS-F06` y `HUB-F199`.
@@ -229,13 +234,14 @@ Implicados: HUB_PERIPHERALS-F14, PRINTING-F05
 QA: qa-hub §8, qa-hub-android Fase 3
 
 ### HUB_APP-F21 Abrir el cajón
-Estado: parcial — el cajón se abre por la impresora, pero no sin venta, una USB nunca lo recibe y el error se descarta antes de llegar a la persona; con una IP que no contesta la orden no tiene plazo propio
+Estado: parcial — el cajón se abre por la impresora, pero no sin venta, una USB nunca lo recibe y el error se descarta antes de llegar a la persona
 Actor: sistema, empleado
 Pantalla: ninguna
 Pasos:
 1. Con «Abrir cajón al cobrar» activo, el dispositivo que cobró le manda a la aplicación el pulso para la
    impresora de Recibo.
-2. **Red**: abre una conexión directa (sin cola, sin reintentos) y manda cinco bytes; **Bluetooth**: por
+2. **Red**: manda cinco bytes por la cola de esa impresora (HUB_APP-F19), con sus plazos y sus
+   reintentos: nunca caen en medio de un tique que se está imprimiendo; **Bluetooth**: por
    el canal serie, esperando el resultado; **USB**: la orden existe pero la puerta no se la da al cobrar.
 3. El pulso va por el pin 2; la orden trata cualquier otro valor como pin 5, pero ninguna pantalla manda otro
    (el SDK pone 2 y `print-on-sale.ts:195` no lo pasa): el pin 5 no se puede elegir.
@@ -243,9 +249,8 @@ Entra: la impresora y el pin.
 Sale: el pulso; nada guardado ni avisado al hub.
 Si falla: la orden **sí devuelve el error** (a diferencia de imprimir): conexión rechazada, impresora
 inalcanzable. Pero la pantalla lo descarta (`apps/web/src/lib/print-on-sale.ts:195`, `.catch(() =>
-undefined)`). La conexión de red no lleva plazo propio (`crates/peripherals/src/drawer.rs`, `open_drawer`):
-una IP que no responde cuelga la orden lo que dure el plazo del sistema, y el error es el de E/S, no
-«impresora inalcanzable». Un pulso por el pin equivocado no da error: el cajón no se abre.
+undefined)`). Una IP que no responde devuelve `printer_unreachable` tras los intentos de la cola. Un
+pulso por el pin equivocado no da error: el cajón no se abre.
 Implicados: HUB-F207, HUB_PERIPHERALS-F15, PRINTING-F13, SALES-F01
 QA: qa-hub §8, qa-hub-restaurant §16
 

@@ -24,7 +24,7 @@
 use erplora_peripherals::discovery::{discover_printers, LocalNetworkAccess};
 use erplora_peripherals::print_target::parse_printer_id;
 use erplora_peripherals::escpos::render_test_page;
-use erplora_peripherals::queue::{PrintJob, PrintQueue, RetryPolicy};
+use erplora_peripherals::queue::{PrintQueue, RetryPolicy};
 use erplora_peripherals::registry::DeviceRegistry;
 
 /// Registry in a temp dir: the smoke test must not overwrite the machine's real `devices.json`.
@@ -117,15 +117,9 @@ async fn smoke_prints_a_test_page() {
     println!("printing to {} ({})", destino.id, destino.name);
     let target = parse_printer_id(&destino.id).expect("parseable id");
     let bytes = render_test_page(&destino.id, &serde_json::json!({}));
-    // Through the SAME path as the installable app: `erplora_print` queues and the `PrintQueue`
-    // worker sends. The worker is not needed here — `send_once` is the send that worker does.
+    // Through the SAME path as the installable app: `erplora_print` prints through the `PrintQueue`.
     PrintQueue::new(RetryPolicy::default())
-        .send_once(&PrintJob {
-            job_id: None,
-            target,
-            payload: bytes.clone(),
-            attempts: 0,
-        })
+        .print(&target, &bytes)
         .await
         .expect("the print job must reach the printer");
     println!("sent {} bytes of ESC/POS", bytes.len());

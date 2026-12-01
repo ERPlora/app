@@ -36,13 +36,18 @@ pub const ESCPOS_NETWORK_PORT: u16 = 9100;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PeripheralError {
-    #[error("printer id inválido: {0}")]
+    #[error("invalid printer id: {0}")]
     InvalidPrinterId(String),
-    #[error("impresora inalcanzable: {0}")]
+    /// Nothing reached the printer: sending the job again cannot print it twice.
+    #[error("printer unreachable: {0}")]
     Unreachable(String),
-    #[error("tipo de documento desconocido: {0}")]
+    /// Part of the job reached the printer before the connection failed: whether the paper came out
+    /// is unknown, so the job is not sent again on its own.
+    #[error("print outcome unknown: {0}")]
+    OutcomeUnknown(String),
+    #[error("unknown document type: {0}")]
     UnknownDocumentType(String),
-    #[error("payload inválido: {0}")]
+    #[error("invalid payload: {0}")]
     InvalidPayload(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -59,6 +64,7 @@ impl PeripheralError {
         match self {
             Self::InvalidPrinterId(_) => "invalid_printer_address",
             Self::Unreachable(_) => "printer_unreachable",
+            Self::OutcomeUnknown(_) => "print_outcome_unknown",
             Self::UnknownDocumentType(_) => "unknown_document_type",
             Self::InvalidPayload(_) => "invalid_payload",
             Self::Io(_) => "io_error",

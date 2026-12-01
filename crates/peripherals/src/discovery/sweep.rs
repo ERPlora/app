@@ -62,6 +62,9 @@ pub async fn discover_subnet_scan(port: u16) -> Result<Vec<PrinterInfo>> {
                 status: "ready".into(),
                 paper_width: 80,
                 mac: None,
+                vendor: None,
+                model: None,
+                hostname: None,
             });
         }
     }

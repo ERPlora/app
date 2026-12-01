@@ -90,6 +90,15 @@ pub struct PrinterInfo {
     pub paper_width: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mac: Option<String>,
+    /// The maker, only as the printer announces it over mDNS: never guessed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vendor: Option<String>,
+    /// The model, only as the printer announces it over mDNS: never guessed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The printer's own name on the local network (`<name>.local`), from mDNS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
 }
 
 /// The default family is unknown: a printer is never assumed to be thermal without evidence.
@@ -124,6 +133,10 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mac: Option<String>,
     pub ip: String,
+    /// The addresses it had before `ip`, learnt when its MAC turned up at another one: a job still
+    /// sent to one of them goes to `ip`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_ips: Vec<String>,
     pub port: u16,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]

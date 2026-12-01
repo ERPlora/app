@@ -1,10 +1,10 @@
 //! Printing on the hardware: a document, a test page or the cash drawer's kick, to a network,
 //! Bluetooth or USB printer.
 
-use erplora_peripherals::print_target;
+use erplora_peripherals::print_target::{self, PrintTarget};
 use erplora_peripherals::drawer;
 use erplora_peripherals::escpos::{self, DocumentType, PrintProfile};
-use erplora_peripherals::queue::{PrintJob, PrintQueue};
+use erplora_peripherals::queue::PrintQueue;
 
 use crate::hardware::{HardwareError, PeripheralsState};
 
@@ -66,18 +66,37 @@ fn usb_send(target: &print_target::UsbTarget, _payload: &[u8]) -> Result<(), Har
     ))
 }
 
+/// The transport `printer_id` names, with a network printer at the address it has now: the hub
+/// keeps the one it had when it was added, and DHCP may have moved it since.
+fn resolve(state: &PeripheralsState, printer_id: &str) -> Result<PrintTarget, HardwareError> {
+    Ok(match print_target::parse_print_target(printer_id)? {
+        PrintTarget::Network(named) => {
+            let current = state.registry.current_target(named.clone());
+            if current != named {
+                eprintln!("peripherals: {printer_id} is now at {}", current.socket_addr());
+            }
+            PrintTarget::Network(current)
+        }
+        other => other,
+    })
+}
+
 /// Sends a document to a network printer and answers with what happened to the paper: `Ok` once
-/// it is on the printer, the unreachable error once the queue's retries ran out. Answering on the
-/// hand-over to the in-memory queue instead would let a switched-off printer lose the ticket with
-/// nobody told — the till would hear «done», and so would the hub for a job from its queue.
+/// the printer took it, the unreachable error when it never reached the printer, and the
+/// «outcome unknown» one when the connection broke with part of it sent. Answering on a hand-over
+/// instead would let a switched-off printer lose the ticket with nobody told.
 async fn print_to_network(
     queue: &PrintQueue,
-    target: print_target::NetworkTarget,
-    payload: Vec<u8>,
-    job_id: Option<String>,
+    target: &print_target::NetworkTarget,
+    payload: &[u8],
+    job_id: Option<&str>,
 ) -> Result<(), HardwareError> {
-    queue.print(PrintJob { job_id, target, payload, attempts: 0 }).await?;
-    Ok(())
+    let printed = queue.print(target, payload).await;
+    match &printed {
+        Ok(()) => eprintln!("peripherals: print job completed ({job_id:?})"),
+        Err(e) => eprintln!("peripherals: print job failed ({job_id:?}): {e}"),
+    }
+    Ok(printed?)
 }
 
 /// The bytes of a document on this printer's paper. Its profile is optional (a hub that predates
@@ -135,14 +154,14 @@ pub(crate) async fn erplora_print(
     job_id: Option<String>,
     profile: Option<serde_json::Value>,
 ) -> Result<(), HardwareError> {
-    let target = print_target::parse_print_target(&printer_id)?;
+    let target = resolve(&state, &printer_id)?;
     let payload = document_bytes(&document_type, &data, profile)?;
     match target {
-        print_target::PrintTarget::Network(target) => {
-            print_to_network(&state.queue, target, payload, job_id).await?;
+        PrintTarget::Network(target) => {
+            print_to_network(&state.queue, &target, &payload, job_id.as_deref()).await?;
         }
-        print_target::PrintTarget::Bluetooth(bt) => bluetooth_send(&app, &bt.mac, &payload)?,
-        print_target::PrintTarget::Usb(usb) => usb_send(&usb, &payload)?,
+        PrintTarget::Bluetooth(bt) => bluetooth_send(&app, &bt.mac, &payload)?,
+        PrintTarget::Usb(usb) => usb_send(&usb, &payload)?,
     }
     Ok(())
 }
@@ -159,36 +178,37 @@ pub(crate) async fn erplora_test_print(
     data: Option<serde_json::Value>,
     profile: Option<serde_json::Value>,
 ) -> Result<(), HardwareError> {
-    let target = print_target::parse_print_target(&printer_id)?;
+    let target = resolve(&state, &printer_id)?;
     let payload = test_page_bytes(&printer_id, data, profile)?;
     match target {
-        print_target::PrintTarget::Network(target) => {
-            print_to_network(&state.queue, target, payload, None).await?;
+        PrintTarget::Network(target) => {
+            print_to_network(&state.queue, &target, &payload, None).await?;
         }
-        print_target::PrintTarget::Bluetooth(bt) => bluetooth_send(&app, &bt.mac, &payload)?,
-        print_target::PrintTarget::Usb(usb) => usb_send(&usb, &payload)?,
+        PrintTarget::Bluetooth(bt) => bluetooth_send(&app, &bt.mac, &payload)?,
+        PrintTarget::Usb(usb) => usb_send(&usb, &payload)?,
     }
     Ok(())
 }
 
-/// `erplora_open_drawer` — opens the cash drawer with an ESC/POS kick over the printer's socket (or
-/// over the SPP transport when the printer is Bluetooth: the kick is ESC/POS bytes like any other
-/// document).
+/// `erplora_open_drawer` — opens the cash drawer with an ESC/POS kick over the printer's socket, in
+/// that printer's turn so it never lands inside a ticket being printed (or over the SPP transport
+/// when the printer is Bluetooth: the kick is ESC/POS bytes like any other document).
 #[tauri::command]
 pub(crate) async fn erplora_open_drawer(
     app: tauri::AppHandle,
+    state: tauri::State<'_, PeripheralsState>,
     printer_id: String,
     pin: Option<u8>,
 ) -> Result<(), HardwareError> {
-    match print_target::parse_print_target(&printer_id)? {
-        print_target::PrintTarget::Network(target) => {
-            drawer::open_drawer(&target, pin.unwrap_or(2)).await?;
+    match resolve(&state, &printer_id)? {
+        PrintTarget::Network(target) => {
+            drawer::open_drawer(&state.queue, &target, pin.unwrap_or(2)).await?;
         }
-        print_target::PrintTarget::Bluetooth(bt) => {
+        PrintTarget::Bluetooth(bt) => {
             bluetooth_send(&app, &bt.mac, drawer::kick_command(pin.unwrap_or(2)))?;
         }
         // The kick is ESC/POS like any other document, so it rides the same raw queue.
-        print_target::PrintTarget::Usb(usb) => {
+        PrintTarget::Usb(usb) => {
             usb_send(&usb, drawer::kick_command(pin.unwrap_or(2)))?;
         }
     }
@@ -199,6 +219,7 @@ pub(crate) async fn erplora_open_drawer(
 mod tests {
     use super::*;
     use erplora_peripherals::queue::RetryPolicy;
+    use erplora_peripherals::registry::DeviceRegistry;
 
     // ── A ticket that does not come out is an error for whoever printed it ──────────────────────
     //
@@ -206,19 +227,14 @@ mod tests {
     // nothing with the printer switched off, and the device draining the hub's queue confirming
     // «printed». The network arm waits for the paper, retries included.
 
+    fn state(name: &str) -> PeripheralsState {
+        let registry = DeviceRegistry::load(crate::test_support::tempdir().join(name).join("devices.json"));
+        let policy = RetryPolicy { max_attempts: 1, backoff_ms: 0, connect_timeout_ms: 500, write_timeout_ms: 500 };
+        PeripheralsState { registry: std::sync::Arc::new(registry), queue: PrintQueue::new(policy) }
+    }
+
     #[test]
     fn a_switched_off_network_printer_is_an_error_for_whoever_printed() {
-        let queue = std::sync::Arc::new(PrintQueue::new(RetryPolicy {
-            max_attempts: 1,
-            backoff_ms: 0,
-            connect_timeout_ms: 500,
-            write_timeout_ms: 500,
-        }));
-        let worker = queue.clone();
-        tauri::async_runtime::spawn(async move {
-            let (outcomes, _ignored) = tokio::sync::mpsc::unbounded_channel();
-            worker.run(outcomes).await;
-        });
         // A port nobody listens on any more: a printer that is off.
         let port = {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a free port");
@@ -227,17 +243,42 @@ mod tests {
         let target = print_target::NetworkTarget { host: "127.0.0.1".into(), port };
 
         let printed = tauri::async_runtime::block_on(print_to_network(
-            &queue,
-            target,
-            b"ticket".to_vec(),
-            Some("sale-1".into()),
+            &state("switched-off").queue,
+            &target,
+            b"ticket",
+            Some("sale-1"),
         ));
 
         let err = printed.expect_err("a ticket that never reached the printer is not printed");
-        assert!(
-            matches!(err, HardwareError::Peripheral(erplora_peripherals::PeripheralError::Unreachable(_))),
-            "got {err:?}"
+        assert_eq!(err.code(), "printer_unreachable", "got {err:?}");
+    }
+
+    // ── A printer DHCP moved is reached where it is now ───────────────────────────────────────
+
+    #[test]
+    fn a_job_for_a_printer_that_moved_goes_to_where_it_is_now() {
+        let state = state("moved");
+        state.registry.register(Some("AA:BB:CC:00:00:01"), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        state.registry.update_ip("AA:BB:CC:00:00:01", "10.0.0.31").unwrap();
+
+        let resolved = resolve(&state, "network:10.0.0.20:9100").expect("a valid printer id");
+
+        assert_eq!(
+            resolved,
+            PrintTarget::Network(print_target::NetworkTarget { host: "10.0.0.31".into(), port: 9100 })
         );
+    }
+
+    #[test]
+    fn a_printer_the_registry_does_not_know_is_reached_as_the_hub_names_it() {
+        let state = state("unknown");
+        for printer_id in ["network:10.0.0.20:9100", "bluetooth:AA:BB:CC:00:00:01", "usb:Star_TSP143"] {
+            assert_eq!(
+                resolve(&state, printer_id).expect("a valid printer id"),
+                print_target::parse_print_target(printer_id).unwrap()
+            );
+        }
+        assert_eq!(resolve(&state, "nowhere").expect_err("refused").code(), "invalid_printer_address");
     }
 
     #[test]
@@ -303,7 +344,11 @@ mod tests {
         // a hand-over that answers on the enqueue would report a print before the paper is out.
         let source = include_str!("printing.rs");
         let shell = source.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
-        assert!(!shell.contains("queue.enqueue("), "a network print answers on the hand-over again");
         assert_eq!(shell.matches("print_to_network(&state.queue").count(), 2, "print and test print");
+        assert_eq!(
+            shell.matches("resolve(&state, &printer_id)").count(),
+            3,
+            "print, test print and the drawer reach a moved printer where it is now"
+        );
     }
 }
