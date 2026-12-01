@@ -11,6 +11,7 @@ mod item_lines;
 mod kitchen;
 mod paper_moment;
 mod paper_rules;
+mod payment_and_words;
 mod prebill;
 mod receipt;
 

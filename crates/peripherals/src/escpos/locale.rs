@@ -17,8 +17,6 @@ pub(super) enum Label {
     Tax,
     Discount,
     Total,
-    Payment,
-    Tendered,
     Change,
     Thanks,
     Duplicate,
@@ -124,7 +122,8 @@ impl Locale {
         let (en, es) = match key {
             Label::VatNumber => ("VAT: ", "NIF: "),
             Label::Phone => ("Tel: ", "Tel: "),
-            Label::Ticket => ("Ticket: ", "Ticket: "),
+            // «Tique», the word the Hub's screen uses and the RAE's for the fiscal paper.
+            Label::Ticket => ("Ticket: ", "Tique: "),
             Label::Date => ("Date: ", "Fecha: "),
             Label::Cashier => ("Cashier: ", "Cajero: "),
             Label::Customer => ("Customer: ", "Cliente: "),
@@ -132,8 +131,6 @@ impl Locale {
             Label::Tax => ("VAT", "IVA"),
             Label::Discount => ("Discount", "Descuento"),
             Label::Total => ("TOTAL", "TOTAL"),
-            Label::Payment => ("Payment: ", "Pago: "),
-            Label::Tendered => ("Tendered", "Entregado"),
             Label::Change => ("Change", "Cambio"),
             Label::Thanks => ("Thank you for your purchase", "Gracias por su compra"),
             // RD 1619/2012 art. 14.4: every copy after the original says «duplicado».
@@ -154,7 +151,7 @@ impl Locale {
             // and the default has to be in the customer's language too.
             Label::BillNotice => (
                 "Bill - not an invoice. The fiscal receipt is handed over on payment.",
-                "Cuenta - no es una factura. El tiquet fiscal se entrega al cobrar.",
+                "Cuenta - no es una factura. El tique fiscal se entrega al cobrar.",
             ),
             Label::KitchenTitle => ("KITCHEN", "COCINA"),
             Label::Table => ("Table: ", "Mesa: "),

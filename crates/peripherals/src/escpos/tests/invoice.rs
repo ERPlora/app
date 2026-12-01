@@ -120,7 +120,7 @@ fn a_full_invoice_is_titled_factura_above_its_data() {
         "the number is the invoice's, not a ticket's: {:?}",
         lines[number].0
     );
-    assert!(!says(&lines, "Ticket: "), "an invoice does not call itself a ticket");
+    assert!(!says(&lines, "Tique: "), "an invoice does not call itself a ticket");
 }
 
 /// **A corrective invoice says so in its title.** An R1–R4 prints with a negative total and,
@@ -276,7 +276,7 @@ fn an_invoice_missing_what_makes_it_an_invoice_is_refused_naming_the_field() {
 fn a_receipt_does_not_grow_the_invoice_body() {
     let bytes = render_document(DocumentType::Receipt, &full_invoice()).expect("a receipt renders");
     let lines = lines_with_modes(&bytes);
-    assert!(says(&lines, "Ticket: F-2026-000007"));
+    assert!(says(&lines, "Tique: F-2026-000007"));
     assert!(!says(&lines, "FACTURA"), "{lines:#?}");
     assert!(!says(&lines, "B12345678") && !says(&lines, "Cuota"), "{lines:#?}");
 }
