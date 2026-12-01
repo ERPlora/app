@@ -25,7 +25,7 @@ pub(super) fn render_delivery_note(b: &mut EscposBuilder, data: &serde_json::Val
         for item in items {
             let qty = item.get("quantity").and_then(|v| v.as_f64()).unwrap_or(1.0);
             let name = str_field(item, "name", "");
-            b.text(&format!("{}x {name}\n", fmt_qty(item.get("quantity"), qty)));
+            b.text(&format!("{}x {name}\n", fmt_qty(item.get("quantity"), qty, t)));
         }
     }
 

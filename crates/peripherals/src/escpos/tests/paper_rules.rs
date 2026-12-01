@@ -297,7 +297,7 @@ fn yen_ticket() -> serde_json::Value {
 #[test]
 fn a_yen_ticket_prints_every_amount_without_decimals() {
     let lines = money_paper(DocumentType::Receipt, &yen_ticket());
-    assert!(!lines.iter().any(|l| l.contains(".00")), "{lines:#?}");
+    assert!(!lines.iter().any(|l| l.contains(",00") || l.contains(".00")), "{lines:#?}");
     assert!(line_of(&lines, "2x Nigiri").ends_with(" 1500"), "{lines:#?}");
     assert!(line_of(&lines, "TOTAL").ends_with(" 1400"), "{lines:#?}");
     assert!(line_of(&lines, "Subtotal").ends_with(" 1364"), "{lines:#?}");
@@ -310,12 +310,12 @@ fn a_yen_ticket_prints_every_amount_without_decimals() {
 #[test]
 fn a_yen_bill_prints_every_amount_without_decimals() {
     let lines = money_paper(DocumentType::Prebill, &yen_ticket());
-    assert!(!lines.iter().any(|l| l.contains(".00")), "{lines:#?}");
+    assert!(!lines.iter().any(|l| l.contains(",00") || l.contains(".00")), "{lines:#?}");
     assert!(line_of(&lines, "2x Nigiri").ends_with(" 1500"), "{lines:#?}");
     assert!(line_of(&lines, "TOTAL").ends_with(" 1400"), "{lines:#?}");
 }
 
-/// **A dinar has three decimals, and the third one is money**: printed as `1.23`, `1.234` KWD
+/// **A dinar has three decimals, and the third one is money**: printed as `1,23`, `1,234` KWD
 /// would lose a fil on every amount — the VAT breakdown included.
 #[test]
 fn a_dinar_invoice_keeps_its_third_decimal_on_every_amount() {
@@ -327,10 +327,10 @@ fn a_dinar_invoice_keeps_its_third_decimal_on_every_amount() {
     data["tax_amount"] = json!(0.112);
     data["total"] = json!(1.234);
     let lines = money_paper(DocumentType::Invoice, &data);
-    assert!(line_of(&lines, "1x Menu").ends_with(" 1.234"), "{lines:#?}");
-    assert!(line_of(&lines, "TOTAL").ends_with(" 1.234"), "{lines:#?}");
+    assert!(line_of(&lines, "1x Menu").ends_with(" 1,234"), "{lines:#?}");
+    assert!(line_of(&lines, "TOTAL").ends_with(" 1,234"), "{lines:#?}");
     let row = line_of(&lines, "IVA 10%");
-    assert!(row.contains(" 1.122") && row.ends_with(" 0.112"), "{lines:#?}");
+    assert!(row.contains(" 1,122") && row.ends_with(" 0,112"), "{lines:#?}");
 }
 
 /// The cash report and the shelf label are money too: a yen till closes in yen.
@@ -345,7 +345,7 @@ fn a_yen_cash_report_and_shelf_label_print_without_decimals() {
             "transactions": [{ "label": "Venta", "amount": 15000.0 }],
         }),
     );
-    assert!(!report.iter().any(|l| l.contains(".00")), "{report:#?}");
+    assert!(!report.iter().any(|l| l.contains(",00") || l.contains(".00")), "{report:#?}");
     assert!(line_of(&report, "Venta").ends_with(" 15000"), "{report:#?}");
     let label = money_paper(
         DocumentType::BarcodeLabel,
@@ -364,7 +364,7 @@ fn a_document_without_a_valid_scale_prints_two_decimals() {
     data.as_object_mut().unwrap().remove("decimals");
     let without = render_document(DocumentType::Receipt, &data).expect("valid");
     let lines = money_paper(DocumentType::Receipt, &data);
-    assert!(line_of(&lines, "TOTAL").ends_with(" 1400.00"), "{lines:#?}");
+    assert!(line_of(&lines, "TOTAL").ends_with(" 1400,00"), "{lines:#?}");
     for bad in [json!(5), json!(-1), json!("0"), json!(2.5), json!(null)] {
         data["decimals"] = bad.clone();
         let bytes = render_document(DocumentType::Receipt, &data).expect("valid");

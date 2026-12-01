@@ -53,7 +53,7 @@ pub(super) fn render_prebill(b: &mut EscposBuilder, data: &serde_json::Value) {
             let qty = item.get("quantity").and_then(|v| v.as_f64()).unwrap_or(1.0);
             let total = item.get("total").and_then(|v| v.as_f64()).unwrap_or(0.0);
             b.set(Align::Left, false, false, false);
-            b.total_line(&format!("{}x {name}", fmt_qty(item.get("quantity"), qty)), total);
+            b.total_line(&format!("{}x {name}", fmt_qty(item.get("quantity"), qty, t)), total);
             print_item_detail(b, item);
         }
     }

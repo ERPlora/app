@@ -1,3 +1,4 @@
+use super::locale::Locale;
 use super::{LINE_WIDTH, QR_MODULE_DOTS};
 use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use oem_cp::{Cp437, StrExt};
@@ -15,6 +16,8 @@ pub struct EscposBuilder {
     buf: Vec<u8>,
     /// Decimals every amount is printed with: the scale of the document's currency.
     decimals: usize,
+    /// The paper's language, which writes the decimal mark of every amount.
+    locale: Locale,
 }
 
 impl Default for EscposBuilder {
@@ -22,6 +25,7 @@ impl Default for EscposBuilder {
         Self {
             buf: Vec::new(),
             decimals: DEFAULT_MONEY_DECIMALS,
+            locale: Locale::default(),
         }
     }
 }
@@ -56,10 +60,16 @@ impl EscposBuilder {
         self
     }
 
-    /// An amount as the paper shows it, in the currency's scale: `1500` in yen, `12.50` in euros,
-    /// `1.234` in dinars.
+    /// Writes every amount with the decimal mark of `locale`.
+    pub(super) fn with_locale(mut self, locale: Locale) -> Self {
+        self.locale = locale;
+        self
+    }
+
+    /// An amount as the paper shows it, in the currency's scale and the paper's language: `1500`
+    /// in yen, `12,50` in euros on Spanish paper, `1.234` in dinars on English paper.
     pub fn money(&self, amount: f64) -> String {
-        format!("{amount:.prec$}", prec = self.decimals)
+        self.locale.decimal(format!("{amount:.prec$}", prec = self.decimals))
     }
 
     /// Print state: alignment + bold + double height/width (`ESC a`, `ESC E`, `GS !`).
