@@ -318,7 +318,8 @@ Pasos:
 Entra: el documento estructurado que compone `sales` (o `invoice`); la fecha llega en `date`, ya escrita en
 el reloj del negocio («21/11/2026 15:41») y la misma en el original y en toda copia, y sale tal cual (sin
 ella, o vacía, la hora del dispositivo); la moneda llega con su escala de
-decimales (euro 2, yen 0, dinar 3) y el idioma con `locale`.
+decimales (euro 2, yen 0, dinar 3) y su símbolo en `currency_symbol` («€», «CHF»), y el idioma con
+`locale`.
 Sale: el papel. La aplicación no inventa nada fiscal: imprime lo que trae el documento, y rechaza
 una factura completa que no trae emisor, número, cliente, NIF del cliente y desglose de IVA, en vez de
 cortar un papel que parece factura y no lo es.
@@ -508,11 +509,20 @@ Pasos:
    comillas tipográficas, las rayas largas y los puntos suspensivos se cambian por sus equivalentes
    simples. Los importes, las cantidades y el tipo de IVA llevan el separador decimal de ese idioma, como
    la pantalla: «10,00» en español y «10.00» en inglés, sin separador de miles; lo que el productor manda
-   ya escrito como texto sale tal cual.
+   ya escrito como texto sale tal cual. Si el documento trae `currency_symbol` (texto de uno a cinco
+   caracteres), cada importe del tique, la factura, la cuenta, el informe de caja y la etiqueta lo lleva
+   donde lo pone el formato de moneda de CLDR para ese idioma: detrás y con un espacio en español
+   («26,50 €», «-1,00 €»), delante en inglés («€26.50», «-€1.00») y separado por un espacio si el símbolo
+   acaba en letra o punto («CHF 26.50»). Las cantidades y el tipo de IVA no lo llevan. Sin el campo, vacío,
+   más largo o que no es texto, el importe sale sin símbolo, como antes, y el trabajo no se rechaza.
+   Donde la tabla de la impresora no tiene el símbolo sale como cualquier otro texto: el euro, «EUR» sin
+   perfil o con una tabla sin euro; otro símbolo, el trabajo entero como imagen.
 6. Los textos largos (dirección, cabecera, pie, notas) se parten por palabras al ancho, sin cortar una
-   palabra por la mitad.
+   palabra por la mitad. Los importes acaban en la última columna del rollo, con su símbolo; un concepto
+   que no cabe con su importe se parte por palabras y el importe se queda en su primera línea (una sola
+   palabra más ancha que el hueco sale sola y el importe debajo), así la impresora nunca parte un importe.
 7. Al final, tres saltos de línea y el corte parcial; con un perfil sin corte automático, solo los saltos.
-Entra: el documento, su `locale` y, opcionalmente, el perfil de la impresora (`paperWidth`, `printMode`,
+Entra: el documento, su `locale`, su `currency_symbol` y, opcionalmente, el perfil de la impresora (`paperWidth`, `printMode`,
 `graphicCommand`, `encoding`, `codeTable`, `autoCut`). Un campo que no conoce se ignora; un valor
 desconocido se rechaza («invalid_payload»).
 Sale: bytes ESC/POS con alineación, negrita, doble alto y doble ancho y códigos de barras de la

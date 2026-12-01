@@ -48,6 +48,8 @@ pub struct EscposBuilder {
     decimals: usize,
     /// The paper's language, which writes the decimal mark of every amount.
     locale: Locale,
+    /// The symbol every amount carries, placed by [`Self::locale`]; without one, the bare number.
+    currency: Option<String>,
     profile: Option<PrintProfile>,
 }
 
@@ -57,6 +59,7 @@ impl Default for EscposBuilder {
             ops: Vec::new(),
             decimals: DEFAULT_MONEY_DECIMALS,
             locale: Locale::default(),
+            currency: None,
             profile: None,
         }
     }
@@ -67,6 +70,9 @@ const DEFAULT_MONEY_DECIMALS: usize = 2;
 
 /// The widest scale ISO 4217 defines (CLF, UYW). A document asking for more is not trusted.
 const MAX_MONEY_DECIMALS: u64 = 4;
+
+/// The longest `currency_symbol` the paper prints («CHF», «lei»); a longer one is not a symbol.
+const MAX_CURRENCY_SYMBOL_CHARS: usize = 5;
 
 /// The longest code `GS k` takes (its length is one byte) once the CODE128 prefix is added.
 const MAX_BARCODE_LEN: usize = 250;
@@ -98,6 +104,16 @@ pub(super) fn money_decimals(data: &serde_json::Value) -> usize {
         .map_or(DEFAULT_MONEY_DECIMALS, |d| d as usize)
 }
 
+/// The symbol a document declares in `currency_symbol`. One that is not a string, is empty or is
+/// longer than [`MAX_CURRENCY_SYMBOL_CHARS`] is ignored rather than refused: a ticket from an older
+/// or odd producer prints with bare amounts, as it did before the field existed.
+pub(super) fn currency_symbol(data: &serde_json::Value) -> Option<String> {
+    data.get("currency_symbol")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty() && s.chars().count() <= MAX_CURRENCY_SYMBOL_CHARS)
+        .map(str::to_string)
+}
+
 impl EscposBuilder {
     pub fn new() -> Self {
         Self::default()
@@ -120,6 +136,12 @@ impl EscposBuilder {
         self
     }
 
+    /// Prints every amount with `symbol`, placed the way the paper's language writes money.
+    pub(super) fn with_currency_symbol(mut self, symbol: Option<String>) -> Self {
+        self.currency = symbol;
+        self
+    }
+
     pub(super) fn profile(&self) -> Option<&PrintProfile> {
         self.profile.as_ref()
     }
@@ -130,9 +152,14 @@ impl EscposBuilder {
     }
 
     /// An amount as the paper shows it, in the currency's scale and the paper's language: `1500`
-    /// in yen, `12,50` in euros on Spanish paper, `1.234` in dinars on English paper.
+    /// in yen, `1.234` in dinars on English paper; with a symbol, `12,50 €` in Spanish and
+    /// `€12.50` in English.
     pub fn money(&self, amount: f64) -> String {
-        self.locale.decimal(format!("{amount:.prec$}", prec = self.decimals))
+        let number = format!("{amount:.prec$}", prec = self.decimals);
+        match &self.currency {
+            Some(symbol) => self.locale.money(number, symbol),
+            None => self.locale.decimal(number),
+        }
     }
 
     /// Print state: alignment + bold + double height/width (`ESC a`, `ESC E`, `GS !`).
@@ -192,25 +219,60 @@ impl EscposBuilder {
         self
     }
 
-    /// Right-aligned total line: `Label        12.50`.
+    /// Right-aligned total line: `Label        12.50`. A label that leaves no room for its amount
+    /// wraps by words and the amount stays on its first line, so the printer never folds a line
+    /// through the amount; a single word wider than that room takes the amount to a line of its own.
     pub fn total_line(&mut self, label: &str, amount: f64) -> &mut Self {
-        let amount_str = self.money(amount);
-        // Without a profile the padding counts UTF-8 bytes, as it always did: that paper must not
-        // move by one column, even where an accented label leaves its amount one short.
-        let used = match self.profile {
-            None => label.len() + amount_str.len(),
-            Some(_) => self.columns_of(label) + self.columns_of(&amount_str),
+        let amount = self.money(amount);
+        let room = self.columns().saturating_sub(self.printed_columns(&amount) + 1);
+        if self.printed_columns(label) <= room {
+            return self.amount_line(label, &amount);
+        }
+        let lines = self.wrap(label, room);
+        match lines.split_first() {
+            Some((first, rest)) if first.chars().count() <= room => {
+                self.amount_line(first, &amount);
+                for line in rest {
+                    self.text(&format!("{line}\n"));
+                }
+            }
+            _ => {
+                for line in &lines {
+                    self.text(&format!("{line}\n"));
+                }
+                self.amount_line("", &amount);
+            }
+        }
+        self
+    }
+
+    fn amount_line(&mut self, label: &str, amount: &str) -> &mut Self {
+        // Without a profile or a symbol the padding counts UTF-8 bytes, as it always did: that
+        // paper must not move by one column, even where an accented label leaves its amount one short.
+        let used = match (self.profile, &self.currency) {
+            (None, None) => label.len() + amount.len(),
+            _ => self.printed_columns(label) + self.printed_columns(amount),
         };
         let padding = self.columns().saturating_sub(used).max(1);
-        self.text(&format!("{label}{}{amount_str}\n", " ".repeat(padding)))
+        self.text(&format!("{label}{}{amount}\n", " ".repeat(padding)))
+    }
+
+    /// `txt` right-aligned in a column `width` columns wide, measured as the paper prints it.
+    pub(super) fn pad_start(&self, txt: &str, width: usize) -> String {
+        format!("{}{txt}", " ".repeat(width.saturating_sub(self.printed_columns(txt))))
     }
 
     /// Columns `txt` takes on the paper. Without a profile, its characters as written.
     pub(super) fn columns_of(&self, txt: &str) -> usize {
         match self.profile {
             None => txt.chars().count(),
-            Some(_) => self.printable(txt).chars().count(),
+            Some(_) => self.printed_columns(txt),
         }
+    }
+
+    /// Columns `txt` takes once printed, with or without a profile: where `€` prints as `EUR`, three.
+    fn printed_columns(&self, txt: &str) -> usize {
+        self.printable(txt).chars().count()
     }
 
     /// The text as this paper prints it: [`to_printable`] without a profile; with one, typography

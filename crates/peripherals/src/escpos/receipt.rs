@@ -84,19 +84,20 @@ fn render_tax_breakdown(b: &mut EscposBuilder, data: &serde_json::Value, t: Loca
         return;
     };
     let rate_width = b.columns() - 2 * BREAKDOWN_AMOUNT_WIDTH;
-    let row_line = |name: &str, base: &str, tax: &str| {
-        format!(
-            "{name:<rate_w$}{base:>amount_w$}{tax:>amount_w$}\n",
-            rate_w = rate_width,
-            amount_w = BREAKDOWN_AMOUNT_WIDTH
-        )
+    // The amount columns are padded as the paper prints them: a `€` written `EUR` is three wide.
+    let row_line = |b: &EscposBuilder, name: &str, base: &str, tax: &str| {
+        let base = b.pad_start(base, BREAKDOWN_AMOUNT_WIDTH);
+        let tax = b.pad_start(tax, BREAKDOWN_AMOUNT_WIDTH);
+        format!("{name:<rate_width$}{base}{tax}\n")
     };
     b.set(Align::Left, false, false, false);
-    b.text(&row_line(
+    let header = row_line(
+        b,
         t.label(Label::BreakdownRate),
         t.label(Label::BreakdownBase),
         t.label(Label::BreakdownTax),
-    ));
+    );
+    b.text(&header);
     for row in rows {
         let num = |k: &str| row.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
         let name = match row.get("label").and_then(|v| v.as_str()).map(str::trim) {
@@ -106,9 +107,9 @@ fn render_tax_breakdown(b: &mut EscposBuilder, data: &serde_json::Value, t: Loca
         let (base, tax) = (b.money(num("base")), b.money(num("tax")));
         if name.chars().count() > rate_width {
             b.text(&format!("{name}\n"));
-            b.text(&row_line("", &base, &tax));
+            b.text(&row_line(b, "", &base, &tax));
         } else {
-            b.text(&row_line(&name, &base, &tax));
+            b.text(&row_line(b, &name, &base, &tax));
         }
     }
     b.rule('-');

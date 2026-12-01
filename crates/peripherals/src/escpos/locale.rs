@@ -1,5 +1,8 @@
 //! The paper's language.
 
+use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
+use icu_properties::CodePointMapData;
+
 /// Which key of the catalogue below; the values live in [`Locale::label`].
 ///
 /// An enum rather than free strings so the compiler, not a reviewer, is what guarantees every
@@ -135,6 +138,25 @@ impl Locale {
         }
     }
 
+    /// An amount with its currency symbol, where CLDR's standard currency pattern of the language
+    /// puts it: `#,##0.00 ¤` in Spanish («26,50 €»), `¤#,##0.00` in English («€26.50»), the minus
+    /// ahead of both. CLDR's currency spacing keeps a symbol that ends in anything but a symbol
+    /// or a space apart from the digits («CHF 26.50»); its no-break space is a plain one on paper.
+    pub(super) fn money(self, number: String, symbol: &str) -> String {
+        let number = self.decimal(number);
+        match self {
+            Locale::Es => format!("{number} {symbol}"),
+            Locale::En => {
+                let (sign, digits) = match number.strip_prefix('-') {
+                    Some(digits) => ("-", digits),
+                    None => ("", number.as_str()),
+                };
+                let gap = if symbol.chars().last().is_some_and(touches_digits) { "" } else { " " };
+                format!("{sign}{symbol}{gap}{digits}")
+            }
+        }
+    }
+
     /// The catalogue, one `(en, es)` pair per key.
     ///
     /// The `es` column is, literal for literal, the Spanish paper every venue already prints — the
@@ -236,4 +258,11 @@ impl Locale {
             Locale::Es => es,
         }
     }
+}
+
+/// Whether a symbol ending in `c` may touch the digits: CLDR's `[[:^S:]&[:^Z:]]` is what does not.
+fn touches_digits(c: char) -> bool {
+    let category = CodePointMapData::<GeneralCategory>::new().get(c);
+    GeneralCategoryGroup::Symbol.contains(category)
+        || GeneralCategoryGroup::Separator.contains(category)
 }
