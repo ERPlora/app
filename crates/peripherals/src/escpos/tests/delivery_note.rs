@@ -23,5 +23,5 @@ fn every_item_prints_its_quantity_and_name_in_order() {
             { "name": "JAMÓN", "quantity": 1.5 },
         ],
     }));
-    assert_eq!(lines, ["24x Cerveza", "3x Piña", "1.5x JAMON"]);
+    assert_eq!(lines, ["24x Cerveza", "3x Piña", "1,5x JAMON"]);
 }

@@ -320,7 +320,7 @@ Pasos:
    debajo; la nota del camarero con «>>» y sin realce; las líneas de un menú, agrupadas bajo su nombre
    y sangradas.
 4. Una comanda marcada urgente cierra con «URGENTE» en grande. Se corta el papel.
-5. El vale de anulación de una ronda cancelada o de un plato anulado en el TPV (HUB_SHELL-F78) es esta misma comanda: «ANULADA · Mesa 4» (o «PLATO ANULADO · Mesa 4» para un solo plato) donde va la mesa y cada plato con la cantidad en negativo («-2x Croquetas», «-0.5x Flan»); el signo sale tal cual, nunca se redondea a positivo.
+5. El vale de anulación de una ronda cancelada o de un plato anulado en el TPV (HUB_SHELL-F78) es esta misma comanda: «ANULADA · Mesa 4» (o «PLATO ANULADO · Mesa 4» para un solo plato) donde va la mesa y cada plato con la cantidad en negativo («-2x Croquetas», «-0,5x Flan»); el signo sale tal cual, nunca se redondea a positivo.
 Entra: el documento que compone `kitchen` (o el shell): número, etiqueta de sala, camarero, ronda,
 hora (`time`, «17:06», tal cual; sin ella, o vacía, la del dispositivo), prioridad y líneas con cantidad, nombre, suplementos, nota y menú.
 Sale: el papel. La función (Cocina o Barra) la decide el hub; esta parte pinta lo mismo en las dos.
@@ -440,7 +440,9 @@ Pasos:
 2. Los textos salen en el idioma del documento (español o inglés; otro idioma sale en español) y con los
    caracteres de la tabla clásica de las térmicas (cp437): las vocales con acento y la eñe salen bien; el
    euro sale como «EUR», las comillas tipográficas, las rayas largas y los puntos suspensivos se
-   cambian por sus equivalentes simples.
+   cambian por sus equivalentes simples. Los importes, las cantidades y el tipo de IVA llevan el
+   separador decimal de ese idioma, como la pantalla: «10,00» en español y «10.00» en inglés, sin
+   separador de miles; lo que el productor manda ya escrito como texto sale tal cual.
 3. Los textos largos (dirección, cabecera, pie, notas) se parten por palabras al ancho, sin cortar una
    palabra por la mitad.
 4. Al final se corta el papel: tres saltos de línea y el corte parcial.

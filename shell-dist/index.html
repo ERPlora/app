@@ -57,68 +57,77 @@
          Remove the attribute and the script is blocked, just as silently. Pinned by
          `src-tauri/tests/shell_csp.rs`. -->
     <script nonce="__TAURI_SCRIPT_NONCE__">
-      // Visible text ships as an English SOURCE string plus its `es` translation.
-      // This page has no i18n runtime to lean on — it is what you get when there is no network at
-      // all — so it carries both catalogues itself. `es` is the default, like the hub's own shell
-      // (`apps/web/src/i18n/index.ts`); English is served only when the device is explicitly not
-      // Spanish, because here there is no hub setting to reconcile with later.
-      var COPY = {
-        en: {
-          title: "No internet connection",
-          body: "ERPlora cannot reach your business right now. This is a connection problem, not a fault in the app — nothing you saved has been lost.",
-          hint: "Check the Wi-Fi or the mobile data. ERPlora reconnects on its own as soon as the network is back.",
-          retry: "Try again",
-          checking: "Checking the connection…",
-          still_offline: "Still no connection. Check the Wi-Fi or the mobile data."
-        },
-        es: {
-          title: "Sin conexión a internet",
-          body: "ERPlora no puede conectar con tu negocio ahora mismo. Es un problema de conexión, no es un fallo de la aplicación: no se ha perdido nada de lo que guardaste.",
-          hint: "Comprueba el wifi o los datos móviles. ERPlora vuelve a conectarse solo en cuanto haya red.",
-          retry: "Reintentar",
-          checking: "Comprobando la conexión…",
-          still_offline: "Sigue sin conexión. Comprueba el wifi o los datos móviles."
-        }
-      };
+      (function () {
+        "use strict";
+        // Inside a function so its names stay its own: at the top level `var status` would be the
+        // browser's `window.status`, which only stores text, and the status line would stay empty.
 
-      var language = String(navigator.language || "es").toLowerCase().indexOf("es") === 0 ? "es" : "en";
-      var text = COPY[language];
-      document.documentElement.lang = language;
-      document.getElementById("title").textContent = text.title;
-      document.getElementById("body").textContent = text.body;
-      document.getElementById("hint").textContent = text.hint;
+        // Visible text ships as an English SOURCE string plus its `es` translation.
+        // This page has no i18n runtime to lean on — it is what you get when there is no network at
+        // all — so it carries both catalogues itself. `es` is the default, like the hub's own shell
+        // (`apps/web/src/i18n/index.ts`); English is served only when the device is explicitly not
+        // Spanish, because here there is no hub setting to reconcile with later.
+        var COPY = {
+          en: {
+            title: "No internet connection",
+            body: "ERPlora cannot reach your business right now. This is a connection problem, not a fault in the app — nothing you saved has been lost.",
+            hint: "Check the Wi-Fi or the mobile data. ERPlora reconnects on its own as soon as the network is back.",
+            retry: "Try again",
+            checking: "Checking the connection…",
+            still_offline: "Still no connection. Check the Wi-Fi or the mobile data."
+          },
+          es: {
+            title: "Sin conexión a internet",
+            body: "ERPlora no puede conectar con tu negocio ahora mismo. Es un problema de conexión, no es un fallo de la aplicación: no se ha perdido nada de lo que guardaste.",
+            hint: "Comprueba el wifi o los datos móviles. ERPlora vuelve a conectarse solo en cuanto haya red.",
+            retry: "Reintentar",
+            checking: "Comprobando la conexión…",
+            still_offline: "Sigue sin conexión. Comprueba el wifi o los datos móviles."
+          }
+        };
 
-      var retry = document.getElementById("retry");
-      var status = document.getElementById("status");
-      retry.textContent = text.retry;
+        // Without a network the shell answers in milliseconds: «Checking the connection…» stays up
+        // this long so every tap is seen, the second one included.
+        var MIN_CHECKING_MS = 1000;
 
-      // The button asks the SHELL, which is the only side that can probe the network and move the
-      // window. `location.reload()` would reload THIS page, so the one control on the only screen
-      // the user can reach would lead straight back to itself.
-      // The shell keeps retrying on its own too; this is the way to say "now".
-      retry.addEventListener("click", function () {
-        var bridge = window.__TAURI__ && window.__TAURI__.core;
-        if (!bridge) {
-          // Outside the installed app there is no shell to ask. Say so instead of looking broken.
-          status.textContent = text.still_offline;
-          return;
-        }
-        retry.disabled = true;
-        status.textContent = text.checking;
-        bridge
-          .invoke("shell_retry")
-          .then(function (online) {
-            // When it IS online the shell has already navigated away and this page is gone; the
-            // branch that matters is the other one.
-            if (!online) status.textContent = text.still_offline;
-          })
-          .catch(function () {
+        var language = String(navigator.language || "es").toLowerCase().indexOf("es") === 0 ? "es" : "en";
+        var text = COPY[language];
+        document.documentElement.lang = language;
+        document.getElementById("title").textContent = text.title;
+        document.getElementById("body").textContent = text.body;
+        document.getElementById("hint").textContent = text.hint;
+
+        var retry = document.getElementById("retry");
+        var status = document.getElementById("status");
+        retry.textContent = text.retry;
+
+        // The button asks the SHELL, which is the only side that can probe the network and move the
+        // window. `location.reload()` would reload THIS page, so the one control on the only screen
+        // the user can reach would lead straight back to itself.
+        // The shell keeps retrying on its own too; this is the way to say "now".
+        retry.addEventListener("click", function () {
+          var bridge = window.__TAURI__ && window.__TAURI__.core;
+          if (!bridge) {
+            // Outside the installed app there is no shell to ask. Say so instead of looking broken.
             status.textContent = text.still_offline;
-          })
-          .then(function () {
+            return;
+          }
+          retry.disabled = true;
+          status.textContent = text.checking;
+          var shown = new Promise(function (resolve) {
+            setTimeout(resolve, MIN_CHECKING_MS);
+          });
+          var answer = bridge.invoke("shell_retry").catch(function () {
+            return false;
+          });
+          // When it IS online the shell has already navigated away and this page is gone; the
+          // branch that matters is the other one.
+          Promise.all([answer, shown]).then(function (results) {
+            if (!results[0]) status.textContent = text.still_offline;
             retry.disabled = false;
           });
-      });
+        });
+      })();
     </script>
   </body>
 </html>

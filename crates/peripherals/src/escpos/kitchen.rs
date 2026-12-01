@@ -72,7 +72,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
         b.text(&format!(
             "{} {}\n",
             t.label(Label::Round),
-            fmt_qty(data.get("round_number"), round)
+            fmt_qty(data.get("round_number"), round, t)
         ));
     }
 
@@ -112,7 +112,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
             let name = str_field(item, "name", "");
 
             b.set(Align::Left, true, true, false);
-            b.text(&format!("{indent}{} {name}\n", dish_quantity(item)));
+            b.text(&format!("{indent}{} {name}\n", dish_quantity(item, t)));
 
             // **The supplements.** They go BEFORE the free note and with the same indent: the
             // customer chose the supplement from the menu and it changes the dish; the note is the
@@ -150,10 +150,10 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
 }
 
 /// The quantity before a dish: a count with its times sign («2x»), a dish sold by measure with the
-/// unit the Hub sends for it («0.35 kg»).
-fn dish_quantity(item: &serde_json::Value) -> String {
+/// unit the Hub sends for it («0,35 kg» on Spanish paper).
+fn dish_quantity(item: &serde_json::Value, t: Locale) -> String {
     let qty = item.get("quantity").and_then(|v| v.as_f64()).unwrap_or(1.0);
-    let quantity = fmt_qty(item.get("quantity"), qty);
+    let quantity = fmt_qty(item.get("quantity"), qty, t);
     match str_field(item, "unit", "") {
         "" => format!("{quantity}x"),
         unit => format!("{quantity} {unit}"),

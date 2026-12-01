@@ -128,7 +128,9 @@ pub fn render_document(doc: DocumentType, data: &serde_json::Value) -> Result<Ve
     if doc == DocumentType::Invoice {
         check_full_invoice(data)?;
     }
-    let mut b = EscposBuilder::new().with_money_decimals(money_decimals(data));
+    let mut b = EscposBuilder::new()
+        .with_money_decimals(money_decimals(data))
+        .with_locale(Locale::from_document(data));
     match doc {
         DocumentType::Receipt => render_receipt(&mut b, data, Fiscal::Ticket),
         // The same body as the ticket (lines, totals, QR, duplicate mark) plus what

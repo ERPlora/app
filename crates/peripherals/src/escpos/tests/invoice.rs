@@ -197,8 +197,8 @@ fn a_full_invoice_breaks_the_vat_down_per_rate_with_base_and_quota() {
     let ten = line_index(&lines, |l| l.starts_with("IVA 10%"), "the 10% row");
     let twenty_one = line_index(&lines, |l| l.starts_with("IVA 21%"), "the 21% row");
     assert!(header < ten && ten < twenty_one, "header, then the rates in the order sent");
-    assert_eq!(lines[ten].0, format!("{:<8}{:>12}{:>12}", "IVA 10%", "10.00", "1.00"));
-    assert_eq!(lines[twenty_one].0, format!("{:<8}{:>12}{:>12}", "IVA 21%", "10.00", "2.10"));
+    assert_eq!(lines[ten].0, format!("{:<8}{:>12}{:>12}", "IVA 10%", "10,00", "1,00"));
+    assert_eq!(lines[twenty_one].0, format!("{:<8}{:>12}{:>12}", "IVA 21%", "10,00", "2,10"));
     for row in [header, ten, twenty_one] {
         assert_eq!(lines[row].0.chars().count(), LINE_WIDTH, "a row fills the 80 mm line exactly");
     }
@@ -206,9 +206,9 @@ fn a_full_invoice_breaks_the_vat_down_per_rate_with_base_and_quota() {
     assert!(twenty_one < total, "the breakdown comes before the total");
 }
 
-/// A row may name itself (a surcharge, `RE 5.2%`) and a decimal rate prints as the rate, not
-/// as `5.20`. A label longer than the rate column gets a line of its own instead of pushing
-/// the amounts out of their columns.
+/// A row may name itself (a surcharge, `RE 5,2%`), and its label prints as the producer wrote it;
+/// a decimal rate prints as the rate, `5,2` on Spanish paper, not as `5,20`. A label longer than
+/// the rate column gets a line of its own instead of pushing the amounts out of their columns.
 #[test]
 fn a_breakdown_row_can_name_itself_and_keeps_its_columns() {
     let mut data = full_invoice();
@@ -217,9 +217,9 @@ fn a_breakdown_row_can_name_itself_and_keeps_its_columns() {
         { "rate": 1.4, "base": 10.0, "tax": 0.14, "label": "Recargo equivalencia 1.4%" }
     ]);
     let lines = invoice_paper(&data);
-    assert!(says(&lines, &format!("{:<8}{:>12}{:>12}", "IVA 5.2%", "10.00", "0.52")), "{lines:#?}");
+    assert!(says(&lines, &format!("{:<8}{:>12}{:>12}", "IVA 5,2%", "10,00", "0,52")), "{lines:#?}");
     let long = line_index(&lines, |l| l == "Recargo equivalencia 1.4%", "the long label");
-    assert_eq!(lines[long + 1].0, format!("{:<8}{:>12}{:>12}", "", "10.00", "0.14"));
+    assert_eq!(lines[long + 1].0, format!("{:<8}{:>12}{:>12}", "", "10,00", "0,14"));
 }
 
 /// English paper, English labels: the invoice is not a Spanish-only document.
