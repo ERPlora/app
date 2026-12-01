@@ -91,10 +91,11 @@ Los renderizadores escriben el documento una sola vez sobre `EscposBuilder`, que
   `ESC t` no hace nada. Si falta un carácter en la tabla, el trabajo entero pasa al modo gráfico
   (`GraphicFallback`).
 - **Modo gráfico** (`Graphic`): `escpos/graphic/` dibuja el papel en una imagen de un bit del ancho
-  del rollo (384 o 576 puntos) con la fuente Noto Sans Mono de `fonts/` (licencia SIL OFL 1.1 en
-  `fonts/OFL.txt`; unos 390 KB dentro del binario), el QR con `qrcode`, y la manda en bandas de
-  240 puntos con `GS v 0`, `GS ( L` o `ESC *`. El código de barras sigue siendo el `GS k` de la
-  impresora.
+  del rollo (384 o 576 puntos) con la fuente Noto Sans Mono Medium de `fonts/` (licencia SIL OFL
+  1.1 en `fonts/OFL.txt`; unos 390 KB dentro del binario), dibujada con `swash` y ajustada a la
+  rejilla de puntos para que cada trazo salga de dos o tres puntos, oscuro y parejo; el QR con
+  `qrcode`, y la manda en bandas de 240 puntos con `GS v 0`, `GS ( L` o `ESC *`. El
+  código de barras sigue siendo el `GS k` de la impresora.
 
 La hoja de prueba con `encoding_probe` en el documento es el tique de prueba de codificación
 (`escpos/probe.rs`), en lugar del de diagnóstico y siempre como texto de la impresora: una línea por
