@@ -95,7 +95,8 @@ Pasos:
    después de **apuntar en el dispositivo a qué pantalla lleva ese número** (los últimos 50 avisos), porque
    el plugin no guarda el aviso en el toque (ERPlora/hub#1039).
 Entra: título, cuerpo, número (si cabe en 32 bits) y ruta (solo pantallas del propio hub).
-Sale: la notificación. **Nunca falla hacia arriba**: permiso negado o plataforma que no puede mostrarla se pierde sin rastro y la comanda o la cita siguen. Un número fuera de rango no impide el aviso, solo le quita su destino.
+Sale: la notificación; en Android, con la silueta blanca del logotipo de ERPlora en la barra de estado y en la
+bandeja, no con la «i» genérica de Android (ERPlora/app#96). **Nunca falla hacia arriba**: permiso negado o plataforma que no puede mostrarla se pierde sin rastro y la comanda o la cita siguen. Un número fuera de rango no impide el aviso, solo le quita su destino.
 Si falla: un navegador sin aplicación no tiene aviso del sistema. Sin permiso negado no hay otra señal que
 el que el aviso no sale (la fila «Los avisos están desactivados» de Sistema lo cuenta).
 Implicados: HUB-F60, HUB_SHELL-F64, HUB_SHELL-F65, HUB_SHELL-F66, KITCHEN-F05
