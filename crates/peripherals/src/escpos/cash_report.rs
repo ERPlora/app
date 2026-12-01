@@ -47,7 +47,7 @@ pub(super) fn render_cash_report(b: &mut EscposBuilder, data: &serde_json::Value
     };
     b.set(Align::Center, true, false, false);
     b.text(&format!("{}\n", t.label(title)));
-    b.text("================================\n");
+    b.rule('=');
 
     b.set(Align::Left, false, false, false);
     b.text(&format!("{}{}\n", t.label(Label::Session), str_field(data, "receipt_id", "")));
@@ -57,7 +57,7 @@ pub(super) fn render_cash_report(b: &mut EscposBuilder, data: &serde_json::Value
         b.text(&format!("{}{}\n", t.label(Label::Cashier), str_field(data, "cashier", "")));
     }
 
-    b.text("--------------------------------\n");
+    b.rule('-');
 
     let opening = data.get("opening_balance").and_then(|v| v.as_f64()).unwrap_or(0.0);
     b.total_line(t.label(Label::Opening), opening);
@@ -66,7 +66,7 @@ pub(super) fn render_cash_report(b: &mut EscposBuilder, data: &serde_json::Value
         b.total_line(t.label(Label::Closing), closing);
     }
 
-    b.text("--------------------------------\n");
+    b.rule('-');
 
     if let Some(transactions) = data.get("transactions").and_then(|v| v.as_array()) {
         for tx in transactions {
@@ -80,6 +80,6 @@ pub(super) fn render_cash_report(b: &mut EscposBuilder, data: &serde_json::Value
         }
     }
 
-    b.text("================================\n\n");
+    b.rule('=').text("\n");
     b.cut();
 }

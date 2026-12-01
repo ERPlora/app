@@ -3,7 +3,7 @@
 
 use erplora_peripherals::print_target;
 use erplora_peripherals::drawer;
-use erplora_peripherals::escpos::{self, DocumentType};
+use erplora_peripherals::escpos::{self, DocumentType, PrintProfile};
 use erplora_peripherals::queue::{PrintJob, PrintQueue};
 
 use crate::hardware::{HardwareError, PeripheralsState};
@@ -80,6 +80,36 @@ async fn print_to_network(
     Ok(())
 }
 
+/// The bytes of a document on this printer's paper. Its profile is optional (a hub that predates
+/// it sends none, and the paper stays as it always was); a profile with a value this app does not
+/// know is refused like any other bad payload.
+fn document_bytes(
+    document_type: &str,
+    data: &serde_json::Value,
+    profile: Option<serde_json::Value>,
+) -> Result<Vec<u8>, HardwareError> {
+    let doc = DocumentType::parse(document_type).ok_or_else(|| {
+        HardwareError::from(erplora_peripherals::PeripheralError::UnknownDocumentType(
+            document_type.to_string(),
+        ))
+    })?;
+    let profile = PrintProfile::from_json(profile)?;
+    Ok(escpos::render_document_with(doc, data, profile.as_ref())?.bytes)
+}
+
+/// The test page, or with a profile the diagnostic ticket that shows what that profile prints.
+fn test_page_bytes(
+    printer_id: &str,
+    data: Option<serde_json::Value>,
+    profile: Option<serde_json::Value>,
+) -> Result<Vec<u8>, HardwareError> {
+    // An `erplora-app` newer than the module that calls it gets `None` here — and the renderer
+    // reads an empty document exactly as it reads a missing field, so the sheet still prints.
+    let data = data.unwrap_or_else(|| serde_json::json!({}));
+    let profile = PrintProfile::from_json(profile)?;
+    Ok(escpos::render_test_page_with(printer_id, &data, profile.as_ref())?.bytes)
+}
+
 /// `erplora_print` — renders the ESC/POS document and sends it (same command as the bridge's
 /// `Command::Print`): through the [`PrintQueue`] and its retries for a network printer, directly
 /// for a Bluetooth or USB one. Every failure, a bad printer_id or payload included, comes back to
@@ -103,14 +133,10 @@ pub(crate) async fn erplora_print(
     document_type: String,
     data: serde_json::Value,
     job_id: Option<String>,
+    profile: Option<serde_json::Value>,
 ) -> Result<(), HardwareError> {
     let target = print_target::parse_print_target(&printer_id)?;
-    let doc = DocumentType::parse(&document_type).ok_or_else(|| {
-        HardwareError::from(erplora_peripherals::PeripheralError::UnknownDocumentType(
-            document_type.clone(),
-        ))
-    })?;
-    let payload = escpos::render_document(doc, &data)?;
+    let payload = document_bytes(&document_type, &data, profile)?;
     match target {
         print_target::PrintTarget::Network(target) => {
             print_to_network(&state.queue, target, payload, job_id).await?;
@@ -121,7 +147,8 @@ pub(crate) async fn erplora_print(
     Ok(())
 }
 
-/// `erplora_test_print` — prints a test page on the given printer (over SPP when it is Bluetooth).
+/// `erplora_test_print` — prints a test page on the given printer (over SPP when it is Bluetooth);
+/// with the printer's profile, the diagnostic ticket.
 /// `async` for the same reasons as `erplora_print`: «Probar» on a switched-off network printer
 /// says it did not print.
 #[tauri::command]
@@ -130,12 +157,10 @@ pub(crate) async fn erplora_test_print(
     state: tauri::State<'_, PeripheralsState>,
     printer_id: String,
     data: Option<serde_json::Value>,
+    profile: Option<serde_json::Value>,
 ) -> Result<(), HardwareError> {
     let target = print_target::parse_print_target(&printer_id)?;
-    // An `erplora-app` newer than the module that calls it gets `None` here — and the renderer
-    // reads an empty document exactly as it reads a missing field, so the sheet still prints.
-    let data = data.unwrap_or_else(|| serde_json::json!({}));
-    let payload = escpos::render_test_page(&printer_id, &data);
+    let payload = test_page_bytes(&printer_id, data, profile)?;
     match target {
         print_target::PrintTarget::Network(target) => {
             print_to_network(&state.queue, target, payload, None).await?;
@@ -225,6 +250,51 @@ mod tests {
         assert_eq!(denied.code(), "bluetooth_permission_denied");
         let silent = bluetooth_error("read failed, socket might closed or timeout".into());
         assert_eq!(silent.code(), "printer_unreachable");
+    }
+
+    // ── The printer's profile reaches the paper; without one the paper does not move ──────────
+
+    fn text_profile() -> serde_json::Value {
+        serde_json::json!({
+            "paperWidth": 80, "printMode": "text", "graphicCommand": "raster",
+            "encoding": "cp858", "codeTable": 19, "autoCut": true,
+        })
+    }
+
+    #[test]
+    fn a_document_without_a_profile_prints_as_it_always_did() {
+        let data = serde_json::json!({ "title": "Nota" });
+        let bytes = document_bytes("generic", &data, None).expect("printed");
+        assert_eq!(bytes, escpos::render_document(DocumentType::Generic, &data).unwrap());
+    }
+
+    #[test]
+    fn a_document_with_a_profile_prints_on_that_profile() {
+        let data = serde_json::json!({ "title": "Nota 12 €" });
+        let bytes = document_bytes("generic", &data, Some(text_profile())).expect("printed");
+        assert_eq!(&bytes[..5], &[0x1b, 0x40, 0x1b, 0x74, 19]);
+        assert!(bytes.contains(&0xD5), "the euro of cp858");
+    }
+
+    #[test]
+    fn the_test_print_with_a_profile_is_the_diagnostic_ticket() {
+        let legacy = test_page_bytes("network:10.0.0.9:9100", None, None).expect("printed");
+        assert!(legacy.starts_with(&[0x1b, 0x61]), "the test page as always: no reset first");
+        let diagnostic = test_page_bytes("network:10.0.0.9:9100", None, Some(text_profile())).expect("printed");
+        assert_eq!(&diagnostic[..5], &[0x1b, 0x40, 0x1b, 0x74, 19]);
+        assert!(diagnostic.windows(5).any(|w| w == b"cp858"), "it names its profile");
+    }
+
+    #[test]
+    fn a_profile_with_an_unknown_value_is_refused_before_printing() {
+        let mut profile = text_profile();
+        profile["printMode"] = serde_json::json!("pdf");
+        for refused in [
+            document_bytes("generic", &serde_json::json!({}), Some(profile.clone())),
+            test_page_bytes("network:10.0.0.9:9100", None, Some(profile.clone())),
+        ] {
+            assert_eq!(refused.expect_err("refused").code(), "invalid_payload");
+        }
     }
 
     #[test]

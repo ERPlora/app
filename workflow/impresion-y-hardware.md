@@ -148,17 +148,27 @@ Pantalla: ninguna
 Pasos:
 1. Una venta cobrada, una comanda disparada o un trabajo de la cola llegan a la aplicación con la
    impresora de su función, el tipo de documento y el documento estructurado.
-2. La aplicación comprueba el identificador, que el tipo es uno de los ocho conocidos y que el documento
-   se puede componer; si no, **rechaza ya** y el error vuelve a quien pidió el papel. Al componer, una
-   letra con tilde que el juego de caracteres de la impresora (cp437) no tiene sale sin la tilde
-   (Á → A, Õ → O), nunca como «?»; las que tiene (á, é, í, ó, ú, ñ, Ñ, É, Ü) salen con ella.
+2. La aplicación comprueba el identificador, que el tipo es uno de los ocho conocidos, el perfil de la
+   impresora si llega y que el documento se puede componer; si no, **rechaza ya** y el error vuelve a
+   quien pidió el papel. Cómo compone depende del perfil (HUB_PERIPHERALS-F16):
+   - **Sin perfil** (un Hub o una web anteriores al perfil), el papel de siempre, byte a byte: 32
+     columnas, juego cp437, el euro como «EUR» y una letra con tilde que cp437 no tiene sin la tilde
+     (Á → A, Õ → O); las que tiene (á, é, í, ó, ú, ñ, Ñ, É, Ü) salen con ella.
+   - **Con perfil en modo texto**, al ancho del rollo (32 columnas en 58 mm, 48 en 80 mm), con la
+     codificación y la tabla del perfil y el euro de verdad si la tabla lo tiene. Si el trabajo lleva un
+     carácter que la tabla no tiene, sale entero como imagen en vez de con un «?».
+   - **Con perfil en modo gráfico**, como una imagen del ancho del rollo dibujada por la aplicación,
+     con todos los caracteres.
 3. **Red**: pone los bytes en una cola interna en memoria y **espera** a que salgan (`erplora_print` →
    `print_to_network`, hub#2494). Un único trabajador la vacía: 3 intentos, 3 s para conectar, 10 s para
    escribir, 2 s entre intentos. Contesta «correcto» cuando la impresora se queda los bytes y el error
    cuando se agotan los intentos.
 4. **Bluetooth**: manda los bytes por el canal serie y contesta cuando se han escrito; el fallo vuelve.
 5. **USB**: la orden existe pero la puerta no se la da (HUB_APP-F16).
-Entra: el identificador de la impresora, el tipo de documento y el documento (nunca HTML).
+Entra: el identificador de la impresora, el tipo de documento, el documento (nunca HTML) y,
+   opcionalmente, el perfil de la impresora (`profile`: ancho de papel, modo, comando gráfico,
+   codificación, tabla y corte automático). Un perfil con un valor desconocido se rechaza con
+   `invalid_payload`; un campo que la aplicación no conoce se ignora.
    En la comanda (`kitchen_order`), bajo el número y en este orden: la marca de urgencia (el texto de
    `priority` tal como llega del Hub; `HIGH`, la palabra del contrato anterior, sale como «!! URGENTE !!»
    en el idioma del papel), la de alergia (el texto de `allergy`) y la de copia («DUPLICADO», la misma
@@ -178,7 +188,7 @@ Sale: lo que **se le devuelve a la pantalla** por caso:
 
    | Caso | Qué recibe quien pidió el papel |
    |---|---|
-   | Identificador mal formado, tipo desconocido, documento que no compone | Error al instante: `invalid_printer_address`, `unknown_document_type`, `invalid_payload` |
+   | Identificador mal formado, tipo desconocido, perfil con un valor desconocido, documento que no compone | Error al instante: `invalid_printer_address`, `unknown_document_type`, `invalid_payload` |
    | Red, impresora apagada, IP equivocada, sin permiso de red local en Android 17 o en macOS 15 | Error `printer_unreachable` tras los 3 intentos (unos 13 s) (hub#2494); el motivo del sistema («Connection refused», «timed out»…) solo en el registro |
    | Red, impresora encendida pero sin papel o con la tapa abierta | **«Correcto» y nada más**: no se consulta el estado de la impresora; escribir en el socket funciona |
    | Bluetooth fuera de alcance o apagado; sin permiso | Error `printer_unreachable`; `bluetooth_permission_denied` |
@@ -203,8 +213,12 @@ Pantalla: printing: Impresoras
 Pasos:
 1. Pulsa «Probar» en la tarjeta de la impresora (o se envía sola al añadir por IP).
 2. La aplicación compone la hoja (idioma y nombre del negocio, si llegan; si no, «ERPlora» en español) y
-   la manda: por la cola interna si es de red, directa si es USB o Bluetooth.
-Entra: el identificador de la impresora y, opcionalmente, el nombre del negocio y el idioma.
+   la manda: por la cola interna si es de red, directa si es USB o Bluetooth. Con el perfil de la
+   impresora, la hoja es el **tique de diagnóstico** (HUB_PERIPHERALS-F14): símbolos de moneda, letras
+   del español y del rumano, tamaños, importes alineados, una regla del ancho, un QR, un código de barras
+   y el perfil escrito; nunca abre el cajón, y corta solo si el perfil tiene el corte automático.
+Entra: el identificador de la impresora y, opcionalmente, el nombre del negocio, el idioma y el perfil
+de la impresora.
 Sale: la hoja; nada guardado; no pasa por la cola del hub. Un módulo más antiguo que la aplicación
 no manda datos y la hoja sale igual con «ERPlora» en español.
 Si falla: de red, tras los intentos (unos 13 s) vuelve `printer_unreachable` (HUB_APP-F19,

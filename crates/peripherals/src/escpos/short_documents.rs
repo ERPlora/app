@@ -6,7 +6,7 @@ pub(super) fn render_delivery_note(b: &mut EscposBuilder, data: &serde_json::Val
     let t = Locale::from_document(data);
     b.set(Align::Center, true, false, false);
     b.text(&format!("{}\n", t.label(Label::DeliveryNoteTitle)));
-    b.text("================================\n");
+    b.rule('=');
 
     b.set(Align::Left, false, false, false);
     b.text(&format!("{}{}\n", t.label(Label::Number), str_field(data, "receipt_id", "")));
@@ -19,7 +19,7 @@ pub(super) fn render_delivery_note(b: &mut EscposBuilder, data: &serde_json::Val
         b.text(&format!("{}{}\n", t.label(Label::Address), str_field(data, "delivery_address", "")));
     }
 
-    b.text("--------------------------------\n");
+    b.rule('-');
 
     if let Some(items) = data.get("items").and_then(|v| v.as_array()) {
         for item in items {
@@ -29,7 +29,7 @@ pub(super) fn render_delivery_note(b: &mut EscposBuilder, data: &serde_json::Val
         }
     }
 
-    b.text("================================\n");
+    b.rule('=');
     b.text(&format!("\n{}\n\n", t.label(Label::Signature)));
     b.cut();
 }
@@ -58,7 +58,7 @@ pub(super) fn render_generic(b: &mut EscposBuilder, data: &serde_json::Value) {
     let t = Locale::from_document(data);
     b.set(Align::Center, true, false, false);
     b.text(&format!("{}\n", str_field(data, "title", t.label(Label::GenericTitle))));
-    b.text("================================\n");
+    b.rule('=');
 
     b.set(Align::Left, false, false, false);
     if let Some(obj) = data.as_object() {
@@ -73,6 +73,6 @@ pub(super) fn render_generic(b: &mut EscposBuilder, data: &serde_json::Value) {
         }
     }
 
-    b.text("================================\n\n");
+    b.rule('=').text("\n");
     b.cut();
 }

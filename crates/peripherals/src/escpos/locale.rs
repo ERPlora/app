@@ -55,6 +55,26 @@ pub(super) enum Label {
     // The test sheet.
     TestPageOk,
     TestPagePrinter,
+    // The diagnostic ticket: the test sheet of a printer with a profile.
+    CurrencySymbols,
+    Spanish,
+    Romanian,
+    MissingFromTable,
+    Normal,
+    Bold,
+    DoubleHeight,
+    DoubleWidth,
+    Width,
+    Columns,
+    Dots,
+    Mode,
+    Command,
+    Encoding,
+    CodeTable,
+    AutoCut,
+    Yes,
+    No,
+    NoTable,
 }
 
 /// **The language the paper is printed in.**
@@ -180,6 +200,29 @@ impl Locale {
             // the paper back (`strip_escpos` decodes the cp437 bytes as UTF-8).
             Label::TestPageOk => ("Test Print OK", "Prueba de impresion correcta"),
             Label::TestPagePrinter => ("Printer: ", "Impresora: "),
+            // The diagnostic ticket prints only with a profile, whose paper carries accents.
+            Label::CurrencySymbols => ("Currency symbols", "Símbolos de moneda"),
+            Label::Spanish => ("Spanish", "Español"),
+            Label::Romanian => ("Romanian", "Rumano"),
+            Label::MissingFromTable => (
+                "? = not in the printer's table: a ticket with it prints as an image",
+                "? = no está en la tabla de la impresora: un tique con él sale como imagen",
+            ),
+            Label::Normal => ("Normal", "Normal"),
+            Label::Bold => ("Bold", "Negrita"),
+            Label::DoubleHeight => ("Double height", "Doble alto"),
+            Label::DoubleWidth => ("Double width", "Doble ancho"),
+            Label::Width => ("Width: ", "Ancho: "),
+            Label::Columns => ("columns", "columnas"),
+            Label::Dots => ("dots", "puntos"),
+            Label::Mode => ("Mode: ", "Modo: "),
+            Label::Command => ("Command: ", "Comando: "),
+            Label::Encoding => ("Encoding: ", "Codificación: "),
+            Label::CodeTable => ("Code table: ", "Tabla: "),
+            Label::AutoCut => ("Auto cut: ", "Corte automático: "),
+            Label::Yes => ("yes", "sí"),
+            Label::No => ("no", "no"),
+            Label::NoTable => ("none", "ninguna"),
         };
         match self {
             Locale::En => en,

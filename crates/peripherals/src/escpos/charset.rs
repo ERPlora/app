@@ -1,0 +1,127 @@
+//! Text as the printer's character table carries it, for the paper printed with a profile.
+
+use super::profile::Encoding;
+use icu_normalizer::ComposingNormalizerBorrowed;
+use oem_cp::code_table::{
+    ENCODING_TABLE_CP437, ENCODING_TABLE_CP850, ENCODING_TABLE_CP852, ENCODING_TABLE_CP858,
+};
+use oem_cp::{encode_char_checked, OEMCPHashMap};
+
+/// The plain form of the typography a translator types (dashes, curly quotes, the ellipsis and
+/// the spaces that are not the plain one): a printer column does not care which one it was.
+pub(super) fn plain_typography(c: char) -> Option<&'static str> {
+    Some(match c {
+        // Hyphen..horizontal bar (en/em dash included) and the minus sign.
+        '\u{2010}'..='\u{2015}' | '\u{2212}' => "-",
+        '\u{2018}'..='\u{201B}' | '\u{2032}' => "'",
+        '\u{201C}'..='\u{201F}' | '\u{2033}' => "\"",
+        '\u{2026}' => "...",
+        '\u{00A0}' | '\u{2007}' | '\u{2009}' | '\u{202F}' => " ",
+        _ => return None,
+    })
+}
+
+/// The text a profiled paper prints: an accent typed apart joined to its letter, typography made
+/// plain, and the euro written `EUR` only where the paper cannot print `€`.
+pub(super) fn normalize(txt: &str, euro_prints: bool) -> String {
+    let mut out = String::with_capacity(txt.len());
+    for c in ComposingNormalizerBorrowed::new_nfc().normalize_iter(txt.chars()) {
+        match plain_typography(c) {
+            Some(plain) => out.push_str(plain),
+            None if c == '€' && !euro_prints => out.push_str("EUR"),
+            None => out.push(c),
+        }
+    }
+    out
+}
+
+/// The bytes of `txt` in `encoding`, or the first character the table does not have.
+pub(super) fn encode(txt: &str, encoding: Encoding) -> Result<Vec<u8>, char> {
+    let table: &OEMCPHashMap<char, u8> = match encoding {
+        Encoding::Utf8 => return Ok(txt.as_bytes().to_vec()),
+        Encoding::Cp1252 => return encode_windows_1252(txt),
+        Encoding::Cp437 => &ENCODING_TABLE_CP437,
+        Encoding::Cp850 => &ENCODING_TABLE_CP850,
+        Encoding::Cp852 => &ENCODING_TABLE_CP852,
+        Encoding::Cp858 => &ENCODING_TABLE_CP858,
+    };
+    txt.chars()
+        .map(|c| encode_char_checked(c, table).ok_or(c))
+        .collect()
+}
+
+fn encode_windows_1252(txt: &str) -> Result<Vec<u8>, char> {
+    use encoding_rs::EncoderResult;
+    let mut encoder = encoding_rs::WINDOWS_1252.new_encoder();
+    let (mut out, mut chunk, mut rest) = (Vec::with_capacity(txt.len()), [0u8; 256], txt);
+    loop {
+        let (result, read, written) =
+            encoder.encode_from_utf8_without_replacement(rest, &mut chunk, true);
+        out.extend_from_slice(&chunk[..written]);
+        rest = &rest[read..];
+        match result {
+            EncoderResult::InputEmpty => return Ok(out),
+            EncoderResult::Unmappable(c) => return Err(c),
+            EncoderResult::OutputFull => {}
+        }
+    }
+}
+
+/// Whether `€` reaches this table as the euro.
+pub(super) fn has_euro(encoding: Encoding) -> bool {
+    encode("€", encoding).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_euro_is_the_byte_of_each_table() {
+        assert_eq!(encode("€", Encoding::Cp858), Ok(vec![0xD5]));
+        assert_eq!(encode("€", Encoding::Cp1252), Ok(vec![0x80]));
+        assert_eq!(encode("€", Encoding::Utf8), Ok("€".as_bytes().to_vec()));
+        for without in [Encoding::Cp437, Encoding::Cp850, Encoding::Cp852] {
+            assert_eq!(encode("12 €", without), Err('€'), "{without:?}");
+            assert!(!has_euro(without), "{without:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_text_comes_out_whole_in_windows_1252() {
+        assert_eq!(
+            encode(&"é".repeat(300), Encoding::Cp1252),
+            Ok(vec![0xE9; 300])
+        );
+    }
+
+    #[test]
+    fn spanish_letters_are_the_bytes_of_each_table() {
+        assert_eq!(encode("ñÁ", Encoding::Cp858), Ok(vec![0xA4, 0xB5]));
+        assert_eq!(encode("ñÁ", Encoding::Cp1252), Ok(vec![0xF1, 0xC1]));
+        assert_eq!(encode("ñ", Encoding::Cp437), Ok(vec![0xA4]));
+        assert_eq!(
+            encode("Á", Encoding::Cp437),
+            Err('Á'),
+            "cp437 has no capital Á"
+        );
+    }
+
+    #[test]
+    fn romanian_letters_reach_the_table_that_has_them_and_name_the_one_missing() {
+        assert_eq!(encode("ăâî", Encoding::Cp852), Ok(vec![0xC7, 0x83, 0x8C]));
+        assert_eq!(encode("ăș", Encoding::Cp1252), Err('ă'));
+        assert_eq!(encode("₹", Encoding::Cp858), Err('₹'));
+    }
+
+    #[test]
+    fn the_euro_stays_a_euro_only_where_it_prints() {
+        assert_eq!(normalize("12 € — “ok”…", true), "12 € - \"ok\"...");
+        assert_eq!(normalize("12 €", false), "12 EUR");
+        assert_eq!(
+            normalize("cafe\u{301}", true),
+            "café",
+            "one column per letter"
+        );
+    }
+}
