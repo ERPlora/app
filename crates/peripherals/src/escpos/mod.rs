@@ -12,6 +12,7 @@ mod locale;
 mod native;
 mod paper;
 mod prebill;
+mod probe;
 mod profile;
 mod receipt;
 mod short_documents;
@@ -196,11 +197,19 @@ pub fn render_test_page(printer_id: &str, data: &serde_json::Value) -> Vec<u8> {
 
 /// [`render_test_page`] for a printer with its profile: the diagnostic ticket, which shows what
 /// that profile prints (see [`diagnostic::render_diagnostic`]). Without one, the test page.
+///
+/// A document with `encoding_probe` prints the encoding probe instead, with or without a profile
+/// and whatever its mode (see [`probe::render`]); the profile only decides the cut.
 pub fn render_test_page_with(
     printer_id: &str,
     data: &serde_json::Value,
     profile: Option<&PrintProfile>,
 ) -> Result<Printed> {
+    if let Some(candidates) = probe::candidates(data)? {
+        let auto_cut = profile.is_none_or(|p| p.auto_cut);
+        let bytes = probe::render(&candidates, Locale::from_document(data), auto_cut);
+        return Ok(Printed { bytes, path: PaperPath::Text });
+    }
     let Some(profile) = profile else {
         return Ok(Printed { bytes: render_test_page(printer_id, data), path: PaperPath::Legacy });
     };

@@ -72,7 +72,11 @@ fn every_single_byte_table_leaves_the_double_byte_mode_with_or_without_a_table()
             &[0x1b, 0x40, 0x1c, 0x2e],
             "{encoding:?}: ESC @ then FS ., the printer's own table"
         );
-        assert_ne!(&bytes[4..6], &[0x1b, 0x74], "{encoding:?}: no ESC t after FS .");
+        assert_ne!(
+            &bytes[4..6],
+            &[0x1b, 0x74],
+            "{encoding:?}: no ESC t after FS ."
+        );
         let bytes = print(&bill(), &text(encoding, Some(2))).bytes;
         assert_eq!(
             &bytes[..7],

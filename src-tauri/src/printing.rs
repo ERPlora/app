@@ -327,6 +327,20 @@ mod tests {
     }
 
     #[test]
+    fn the_test_print_with_an_encoding_probe_is_the_probe_ticket() {
+        let probe = |encoding: &str| {
+            Some(serde_json::json!({ "locale": "en",
+                "encoding_probe": [{ "label": "A", "encoding": encoding, "code_table": 16 }] }))
+        };
+        let bytes = test_page_bytes("network:10.0.0.9:9100", probe("cp1252"), Some(text_profile())).expect("printed");
+        assert!(bytes.starts_with(&[0x1b, 0x40, 0x1c, 0x2e]));
+        assert!(bytes.windows(4).any(|w| w == [0x1b, 0x74, 16, 0x1b]), "the candidate's table");
+        assert!(!bytes.windows(5).any(|w| w == b"cp858"), "not the diagnostic ticket");
+        let refused = test_page_bytes("network:10.0.0.9:9100", probe("latin9"), None);
+        assert_eq!(refused.expect_err("refused").code(), "invalid_payload");
+    }
+
+    #[test]
     fn a_profile_with_an_unknown_value_is_refused_before_printing() {
         let mut profile = text_profile();
         profile["printMode"] = serde_json::json!("pdf");

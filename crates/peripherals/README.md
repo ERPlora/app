@@ -96,6 +96,12 @@ Los renderizadores escriben el documento una sola vez sobre `EscposBuilder`, que
   240 puntos con `GS v 0`, `GS ( L` o `ESC *`. El código de barras sigue siendo el `GS k` de la
   impresora.
 
+La hoja de prueba con `encoding_probe` en el documento es el tique de prueba de codificación
+(`escpos/probe.rs`), en lugar del de diagnóstico y siempre como texto de la impresora: una línea por
+candidata del Hub, cada una con su tabla (`ESC t n`) y «€ á ñ» en su codificación, para elegir en el
+papel la tabla que la impresora no sabe decir. Cada línea arranca como un trabajo real en esa
+codificación: `FS .` para las de un byte y `ESC @` para UTF-8.
+
 Para ver el papel en modo gráfico sin impresora:
 `PAPER_PNG=/tmp/papel.png cargo test -p erplora-peripherals -- --ignored paper_png` escribe el tique
 de diagnóstico de 80 mm en un PNG.

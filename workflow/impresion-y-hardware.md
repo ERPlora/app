@@ -224,8 +224,12 @@ Pasos:
    impresora, la hoja es el **tique de diagnóstico** (HUB_PERIPHERALS-F14): símbolos de moneda, letras
    del español y del rumano, tamaños, importes alineados, una regla del ancho, un QR, un código de barras
    y el perfil escrito; nunca abre el cajón, y corta solo si el perfil tiene el corte automático.
-Entra: el identificador de la impresora y, opcionalmente, el nombre del negocio, el idioma y el perfil
-de la impresora.
+3. Si el Hub manda la lista de candidatas de codificación (`encoding_probe`), la hoja es en su lugar el
+   **tique de prueba de codificación** (HUB_PERIPHERALS-F14), haya perfil o no: una línea por
+   candidata, con su letra en grande y «€ á ñ» en su tabla, y en la pantalla las mismas letras, para
+   elegir en el papel la que sale bien, porque la impresora no dice qué tabla tiene.
+Entra: el identificador de la impresora y, opcionalmente, el nombre del negocio, el idioma, el perfil
+de la impresora y la lista de candidatas de codificación (hasta 12).
 Sale: la hoja; nada guardado; no pasa por la cola del hub. Un módulo más antiguo que la aplicación
 no manda datos y la hoja sale igual con «ERPlora» en español.
 Si falla: de red, tras los intentos (unos 13 s) vuelve `printer_unreachable` (HUB_APP-F19,
