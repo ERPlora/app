@@ -68,6 +68,28 @@ cargo run -p erplora-peripherals --example usb_queue_probe            # lista, n
 cargo run -p erplora-peripherals --example usb_queue_probe -- <cola>  # página de prueba REAL
 ```
 
+## El papel: perfil de la impresora
+
+Los renderizadores escriben el documento una sola vez sobre `EscposBuilder`, que apunta cada paso
+(estilo, texto, código de barras, QR, corte); después lo dibuja uno de tres caminos, y
+`render_document_with` / `render_test_page_with` dicen cuál tomó (`PaperPath`):
+
+- **Sin perfil** (`Legacy`): el papel de siempre, byte a byte. Lo fija la prueba
+  `escpos/tests/legacy_bytes.rs` contra los volcados de `escpos/tests/legacy_bytes/`, que no se
+  regeneran.
+- **Modo texto** (`Text`): `ESC @`, `ESC t n` si el perfil trae tabla, y el texto en su codificación
+  (`oem_cp` para cp437, cp850, cp852 y cp858; `encoding_rs` para Windows-1252; UTF-8 tal cual). Si
+  falta un carácter en la tabla, el trabajo entero pasa al modo gráfico (`GraphicFallback`).
+- **Modo gráfico** (`Graphic`): `escpos/graphic/` dibuja el papel en una imagen de un bit del ancho
+  del rollo (384 o 576 puntos) con la fuente Noto Sans Mono de `fonts/` (licencia SIL OFL 1.1 en
+  `fonts/OFL.txt`; unos 390 KB dentro del binario), el QR con `qrcode`, y la manda en bandas de
+  240 puntos con `GS v 0`, `GS ( L` o `ESC *`. El código de barras sigue siendo el `GS k` de la
+  impresora.
+
+Para ver el papel en modo gráfico sin impresora:
+`PAPER_PNG=/tmp/papel.png cargo test -p erplora-peripherals -- --ignored paper_png` escribe el tique
+de diagnóstico de 80 mm en un PNG.
+
 ## Mapeo Python → Rust (qué portar y de dónde)
 
 | Módulo Rust | Origen Python | Qué hace |
@@ -75,7 +97,7 @@ cargo run -p erplora-peripherals --example usb_queue_probe -- <cola>  # página 
 | `protocol` | `erplora_bridge/protocol.py`, `Protocol.kt` | Tipos `serde` de `Command`/`Event`/`PrinterInfo`/`Device`. **Elimina** `toggle_keyboard`, evento `barcode`, `keyboard_toggled`. |
 | `discovery` | `hardware/discovery.py` (solo rama `network`) | `parse_printer_id`, escaneo de subred /24 al 9100, mDNS, enriquecido MAC. |
 | `usb` | *(nuevo, hub#1083)* | Cola RAW del SO en macOS/Linux: `lp -d <cola> -o raw` y enumeración por `lpstat -v`. Sustituye al `_discover_usb` de `pyusb`, que sí era un driver. |
-| `escpos` | `hardware/printer.py` + `_RawNetworkPrinter` (`discovery.py`) | Comandos ESC/POS (align/bold/size/cut/barcode) + renderizadores por `document_type`. |
+| `escpos` | `hardware/printer.py` + `_RawNetworkPrinter` (`discovery.py`) | Renderizadores por `document_type` y el papel según el perfil de la impresora (ver [El papel](#el-papel-perfil-de-la-impresora)). |
 | `drawer` | `hardware/drawer.py` | Kick ESC/POS pin 2/5 por el socket de la impresora. |
 | `queue` | *(nuevo)* | Cola + reintentos (§2.7). En Python la impresión era síncrona. |
 | `registry` | `hardware/network.py` + `hardware/watchdog.py` | Registro persistente `devices.json`, MAC vía ARP, watchdog de re-localización por DHCP. |
@@ -88,8 +110,8 @@ propio: la cola del SO y el plugin Kotlin.
 
 **Implementado**: los módulos (`protocol`, `discovery`, `escpos`, `drawer`, `queue`,
 `registry`, `usb`, `lib`) tienen lógica real, no firmas con `todo!()`. `cargo test -p erplora-peripherals`
-corre en verde (render ESC/POS contra bytes esperados, cola/reintentos contra un socket, apertura
-de cajón, sonda del watchdog, discovery).
+corre en verde (render ESC/POS contra bytes esperados, los tres caminos del papel, el QR dibujado
+leído de vuelta, cola/reintentos contra un socket, apertura de cajón, sonda del watchdog, discovery).
 
 > 🪦 Hubo un módulo `printer` con una capa de traits (`Printer`/`CashDrawer`) y **su propia**
 > política de reintentos, propuesta en pm#4 y nunca consumida: la app instalable encola por `queue`

@@ -401,10 +401,18 @@ Actor: administrador, responsable, empleado
 Pantalla: printing: Impresoras
 Pasos:
 1. Pulsa «Probar» en la tarjeta de la impresora.
-2. Sale una hoja corta: una raya, el nombre del negocio en grande (o «ERPlora» si no llega), el
-   aviso de que la impresora responde, la fecha y la hora y el identificador de la impresora. Se corta.
-Entra: el identificador de la impresora, y opcionalmente el nombre del negocio y el idioma (si no
-llegan, sale «ERPlora» y en español).
+2. Sin perfil, sale una hoja corta: una raya, el nombre del negocio en grande (o «ERPlora» si no llega),
+   el aviso de que la impresora responde, la fecha y la hora y el identificador de la impresora. Se corta.
+3. Con el perfil de la impresora sale el **tique de diagnóstico**: la misma cabecera y, debajo, los
+   símbolos de moneda (€ $ £ ¥ ₹), las letras del español (á é í ó ú ñ Ñ ü ¿ ¡) y del rumano (ă â î ș ț),
+   las cuatro formas de letra (normal, negrita, doble alto, doble ancho), un bloque de importes
+   alineados a la derecha, una regla con un dígito por columna y el ancho («80 mm, 48 columnas, 576
+   puntos»), un QR, un código de barras y el perfil escrito (modo, comando, codificación, tabla y corte).
+   En modo texto, una muestra que la tabla de la impresora no tiene sale como «?» con una línea que lo
+   dice, para que se vea qué hace esa tabla; un tique normal con ese carácter saldría como imagen. Corta
+   solo con el corte automático y nunca abre el cajón.
+Entra: el identificador de la impresora, y opcionalmente el nombre del negocio, el idioma (si no
+llegan, sale «ERPlora» y en español) y el perfil de la impresora.
 Sale: la hoja, por la cola interna si es de red (F06) y directa si es USB o Bluetooth. Va en el idioma
 del hub, firmada con el nombre del negocio, y no pasa por la cola del hub.
 Si falla: con una impresora de red que no contesta, tras los intentos de HUB_PERIPHERALS-F06 (unos
@@ -434,27 +442,48 @@ Implicados: HUB-F207, HUB_APP-F21, HUB_SHELL-F71, PRINTING-F13, SALES-F01
 QA: qa-hub §8, qa-hub-restaurant §16
 
 ### HUB_PERIPHERALS-F16 Ajustar el papel: ancho, caracteres, idioma y corte
-Estado: parcial — el ancho es siempre de 32 columnas: el ancho de papel (80 o 58 mm) que se guarda en Impresión no llega aquí, y el logo del negocio no se imprime
+Estado: parcial — el logo del negocio no se imprime
 Actor: sistema
 Pantalla: ninguna
 Pasos:
-1. Cualquier documento sale compuesto a 32 columnas, sea el rollo de 58 o de 80 mm.
-2. Los textos salen en el idioma del documento (español o inglés; otro idioma sale en español) y con los
-   caracteres de la tabla clásica de las térmicas (cp437): las vocales con acento y la eñe salen bien; el
-   euro sale como «EUR», las comillas tipográficas, las rayas largas y los puntos suspensivos se
-   cambian por sus equivalentes simples. Los importes, las cantidades y el tipo de IVA llevan el
-   separador decimal de ese idioma, como la pantalla: «10,00» en español y «10.00» en inglés, sin
-   separador de miles; lo que el productor manda ya escrito como texto sale tal cual.
-3. Los textos largos (dirección, cabecera, pie, notas) se parten por palabras al ancho, sin cortar una
+1. Sin perfil (un Hub o una web anteriores al perfil), el papel es el de siempre, byte a byte: 32
+   columnas, la tabla clásica de las térmicas (cp437) sin reiniciar la impresora ni elegir tabla, el euro
+   como «EUR» y una letra con tilde que cp437 no tiene sin la tilde («CRUSTÁCEOS» sale «CRUSTACEOS»).
+2. Con perfil, el ancho es el del rollo: 32 columnas en 58 mm (384 puntos) y 48 en 80 mm (576 puntos),
+   la fuente A de la impresora; las rayas, los importes alineados a la derecha y el reparto de los textos
+   largos cuentan columnas, no bytes.
+3. **Modo texto**: primero se reinicia la impresora (`ESC @`), después se elige la tabla del perfil si
+   tiene una (`ESC t n`) y el texto va en la codificación del perfil (cp437, cp850, cp852, cp858,
+   Windows-1252 o UTF-8). El euro sale como el euro de esa tabla (cp858 y Windows-1252) y como «EUR» en
+   las que no lo tienen. Si el trabajo lleva un carácter que la tabla no tiene, sale entero en modo
+   gráfico, nunca con un «?».
+4. **Modo gráfico**: el papel se dibuja en la aplicación como una imagen de un bit del ancho del rollo,
+   con la fuente Noto Sans Mono incluida (latín con sus extensiones, griego, cirílico y los símbolos de
+   moneda), y se manda con el comando del perfil: `GS v 0`, `GS ( L` o `ESC *` (columnas de 24 puntos,
+   con el interlineado a 24 puntos y devuelto al de la impresora después). La imagen va en bandas de
+   240 puntos de alto como mucho, para no desbordar el búfer de una impresora barata. Negrita, doble
+   alto y doble ancho se distinguen como en el modo texto; el QR se dibuja en la imagen con su margen y
+   el mismo tamaño de módulo que el QR de la impresora; el código de barras sigue siendo el de la
+   impresora (`GS k`), entre dos bandas, porque cualquier impresora ESC/POS lo dibuja más nítido.
+5. Los textos salen en el idioma del documento (español o inglés; otro idioma sale en español) y las
+   comillas tipográficas, las rayas largas y los puntos suspensivos se cambian por sus equivalentes
+   simples. Los importes, las cantidades y el tipo de IVA llevan el separador decimal de ese idioma, como
+   la pantalla: «10,00» en español y «10.00» en inglés, sin separador de miles; lo que el productor manda
+   ya escrito como texto sale tal cual.
+6. Los textos largos (dirección, cabecera, pie, notas) se parten por palabras al ancho, sin cortar una
    palabra por la mitad.
-4. Al final se corta el papel: tres saltos de línea y el corte parcial.
-Entra: el documento y su `locale`; el ancho es fijo.
-Sale: bytes ESC/POS con alineación, negrita, doble alto y doble ancho; códigos de barras y QR nativos
-de la impresora (el QR en modelo 2, módulo de 4 puntos, el promocional de 3, corrección M, hasta
-7 KB). No hay imágenes: ni el logo ni gráficos de ningún tipo.
-Si falla: un carácter que no está en la tabla sale como `?`; un texto de una sola palabra más ancho que
-la línea se deja entero y la impresora lo dobla; en un rollo de 80 mm el papel queda estrecho (32 de
-las 48 columnas que cabrían).
+7. Al final, tres saltos de línea y el corte parcial; con un perfil sin corte automático, solo los saltos.
+Entra: el documento, su `locale` y, opcionalmente, el perfil de la impresora (`paperWidth`, `printMode`,
+`graphicCommand`, `encoding`, `codeTable`, `autoCut`). Un campo que no conoce se ignora; un valor
+desconocido se rechaza («invalid_payload»).
+Sale: bytes ESC/POS con alineación, negrita, doble alto y doble ancho y códigos de barras de la
+impresora; el QR de la impresora en modo texto (modelo 2, módulo de 4 puntos, el promocional de 3,
+corrección M, hasta 7 KB) y dibujado en la imagen en modo gráfico. Ni el logo ni otras imágenes.
+Si falla: sin perfil, un carácter que no está en cp437 sale como `?`; con perfil no. Un texto de una sola
+palabra más ancho que la línea se deja entero y la impresora lo dobla (en modo gráfico, la imagen lo
+pasa a la línea siguiente). Unas pocas letras dobles de un solo carácter (ǅ, ǈ, ǋ, ǲ, Ƣ) se dibujan
+cortadas en modo gráfico, porque la fuente les da dos celdas. Datos que no caben en un QR rechazan el
+trabajo en modo gráfico («invalid_payload»).
 Implicados: PRINTING-F06
 QA: ninguno
 
@@ -479,8 +508,9 @@ QA: ninguno
 | Cierre de caja, albarán, genérico | parcial: el informe X/Z lo pide Caja; albarán y genérico sin productor | F13 |
 | Hoja de prueba | hecho | F14 |
 | Cajón (pin 2 y pin 5) | parcial: nunca por USB, error descartado, sin plazo | F15 |
-| Ancho 58 y 80 mm | no hecho: siempre 32 columnas | F16 |
-| Logo e imágenes en el papel | no hecho | F16 |
+| Ancho 58 y 80 mm | hecho con perfil; sin perfil, 32 columnas | F16 |
+| Modo texto con tabla y codificación del perfil, y modo gráfico | hecho con perfil | F16 |
+| Logo en el papel | no hecho | F16 |
 | Báscula | no existe (dudas abiertas) | — |
 | Lector de códigos de barras | no aplica: es un teclado para el sistema | — |
 
@@ -527,7 +557,8 @@ QA: ninguno
   WebUSB, ni OPOS.
 - No maneja el escáner de códigos: lo trata el sistema como un teclado.
 - No habla lenguajes de impresoras de etiquetas (ZPL, TSPL, EPL) ni de oficina (PCL, PostScript).
-- No imprime imágenes ni el logo del negocio.
+- No imprime el logo del negocio ni imágenes que mande el Hub: la única imagen es el propio papel en
+  modo gráfico.
 - No guarda historial de lo que imprimió.
 - No lee ni maneja básculas.
 - No abre el cajón desde el hub ni de forma manual («sin venta»): solo con un cobro, desde el
@@ -542,12 +573,11 @@ Se resuelven con `market-decision`; no las decide el worker.
    `prio:P1` y `area:hardware`; `TODO-MVP.md` la sitúa en «Profundidad de vertical», que se vende
    después del primer cliente. ¿Es un flujo `no hecho` de este documento ahora, o una línea de «Lo que
    NO hace» hasta el cliente que la pida?
-2. ¿Entra el **logo del negocio** en el tique de la térmica dentro del MVP? Hoy no se imprime ninguna
-   imagen y ningún módulo ni issue lo pide.
+2. ¿Entra el **logo del negocio** en el tique de la térmica dentro del MVP? El modo gráfico ya dibuja el
+   papel como imagen, pero ningún módulo ni issue pide el logo.
 3. ¿Entra **Windows USB** (hub#1269) en el MVP, o basta la IP en esa plataforma?
 4. ¿Debe la hora del papel ser la del documento (la venta) y no la de imprimir? Hoy es la del
    dispositivo; una reimpresión o un tique que espera en cola sale con otra.
-5. ¿Debe cada impresora saber el ancho de su papel (58 o 80 mm) y componer el documento a él?
 
 ## Fuentes contrastadas
 
@@ -557,10 +587,8 @@ Contra `origin/develop` del hub (05/10/2026). Una línea por discrepancia; manda
   («impresora sin papel/offline: el trabajo queda pendiente y la UI informa»): con una impresora de red
   del propio dispositivo apagada, la caja avisa y deja reintentar (hub#2494), pero el trabajo no
   queda pendiente en la cola y uno que venía de la cola del hub vuelve «fallido» sin aviso (F06).
-- **`README.md` del crate y `usb/cups.rs`** hablan de «un recibo con logo»: no hay imágenes en el
-  renderizador (F16).
-- **Comentario de `escpos/mod.rs` («80 mm ≈ 32 caracteres»)**: en una térmica de 80 mm con la fuente A caben
-  48 columnas; el crate compone a 32 siempre (F16).
+- **`README.md` del crate y `usb/cups.rs`** hablan de «un recibo con logo»: el renderizador no imprime
+  el logo (F16).
 - **`architecture/hub/crates/peripherals.md`** presenta el crate como «el camino vivo» de la cola; hoy
   lo recorren la impresión directa de la caja y los trabajos que el hub entrega a un dispositivo con impresora de red o Bluetooth, la hoja de prueba y el cajón; una USB solo recibe la hoja de prueba («Probar»): ni tiques, ni comandas, ni trabajos de la cola, ni el cajón al cobrar (F07, F15).
 - **`hand-book/hub/11-app-instalada-y-hardware.md`** no nombra USB, Bluetooth, ni el cajón: la

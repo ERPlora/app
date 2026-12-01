@@ -1,8 +1,7 @@
-use super::builder::{wrap_to_width, Align, EscposBuilder};
+use super::builder::{Align, EscposBuilder};
 use super::fields::{fmt_qty, is_truthy, modifier_lines, paper_time, str_field};
 use super::locale::{Label, Locale};
 use super::receipt::print_duplicate_mark;
-use super::LINE_WIDTH;
 
 pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Value) {
     let t = Locale::from_document(data);
@@ -28,7 +27,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
     print_duplicate_mark(b, data, t);
 
     b.set(Align::Center, false, false, false);
-    b.text("================================\n");
+    b.rule('=');
 
     // **The room label.** The shell sends `label`; reading only `table`, a field no producer
     // sends, would print a chit that does not say which table it is for — useless paper at rush
@@ -48,7 +47,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
     // splits in two is the opposite of a field that exists to be read at a glance.
     if is_truthy(data, "label") {
         let label = str_field(data, "label", "");
-        let wide = label.chars().count() * 2 <= LINE_WIDTH;
+        let wide = b.columns_of(label) * 2 <= b.columns();
         b.set(Align::Left, true, true, wide);
         b.text(&format!("{label}\n"));
     } else if is_truthy(data, "table") {
@@ -77,7 +76,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
     }
 
     b.text(&format!("{}{}\n", t.label(Label::Time), paper_time(data)));
-    b.text("--------------------------------\n");
+    b.rule('-');
 
     if let Some(items) = data.get("items").and_then(|v| v.as_array()) {
         // The MENU is printed as a RUN of consecutive lines with the same `combo_ref`, like
@@ -130,7 +129,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
             if !supplements.is_empty() {
                 b.set(Align::Left, true, false, false);
                 for supplement in &supplements {
-                    for line in wrap_to_width(supplement, LINE_WIDTH - sub.len()) {
+                    for line in b.wrap(supplement, b.columns() - sub.len()) {
                         b.text(&format!("{sub}{line}\n"));
                     }
                 }
@@ -144,7 +143,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
         }
     }
 
-    b.text("================================\n");
+    b.rule('=');
     b.text("\n");
     b.cut();
 }

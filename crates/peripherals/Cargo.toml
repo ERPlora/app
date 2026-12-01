@@ -13,10 +13,17 @@ tracing = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 mdns-sd = "0.11"
 if-addrs = "0.13"    # the device's own addresses: which networks to sweep, without a route out (app#17)
-oem_cp = "2"          # cp437 encoding for escpos::text
+oem_cp = "2"          # the printer's code pages: cp437, cp850, cp852, cp858
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }  # strips the accent of a letter cp437 lacks (Á → A)
+encoding_rs = "0.8"   # windows-1252, the one code page oem_cp does not carry
+fontdue = { version = "0.9", features = ["std"] }  # draws the bundled font for the paper printed as an image
+qrcode = { version = "0.15", default-features = false }  # the QR drawn into that image
 
 # Inherits `[workspace.lints]` from the root manifest. Without these two lines the crate is
 # silently EXEMPT from the lint gate.
 [lints]
 workspace = true
+
+[dev-dependencies]
+png = "0.18"    # writes the paper printed as an image to a file, to look at it
+rqrr = "0.11"   # reads back the QR drawn into that image

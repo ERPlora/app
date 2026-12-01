@@ -6,14 +6,17 @@ mod cash_report;
 mod decimal_mark;
 mod delivery_note;
 mod document;
+mod graphic;
 mod invoice;
 mod item_lines;
 mod kitchen;
+mod legacy_bytes;
 mod paper_moment;
 mod paper_rules;
 mod payment_and_words;
 mod prebill;
 mod receipt;
+mod text_mode;
 
 /// Strips the ESC/POS commands and leaves the text a cook reads.
 ///
