@@ -267,7 +267,7 @@ fn print_fiscal_qr(b: &mut EscposBuilder, data: &serde_json::Value) {
             b.text(&format!("{}\n", str_field(data, "qr_heading", "")));
         }
         b.set(Align::Center, false, false, false);
-        b.qr(str_field(data, "qr_data", ""));
+        b.fiscal_qr(str_field(data, "qr_data", ""));
         // The legal legend of the fiscal QR («VERI*FACTU», RD 1619/2012 art. 6.5.b),
         // right under it (Orden HAC/1177/2024 art. 20.1.b). Only with the QR: alone it would
         // name nothing.

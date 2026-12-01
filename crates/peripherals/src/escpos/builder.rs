@@ -1,9 +1,10 @@
 use super::charset;
 use super::locale::Locale;
 use super::profile::{PrintMode, PrintProfile};
-use super::{LINE_WIDTH, QR_MODULE_DOTS};
+use super::{FISCAL_QR_SIDE_DOTS, LINE_WIDTH, QR_MODULE_DOTS};
 use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use oem_cp::Cp437;
+use qrcode::{EcLevel, QrCode};
 
 /// Horizontal alignment (`ESC a n`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +73,17 @@ const MAX_BARCODE_LEN: usize = 250;
 
 /// The most a QR symbol command carries (`GS ( k` fn 180).
 const MAX_QR_BYTES: usize = 7080;
+
+/// The whole number of dots a module of the fiscal QR takes so its symbol is the nearest to
+/// [`FISCAL_QR_SIDE_DOTS`]. Data no QR can carry keeps [`QR_MODULE_DOTS`]: the printer refuses it
+/// on its own, and the image refuses it with an error.
+fn fiscal_module_dots(data: &str) -> u8 {
+    let Ok(code) = QrCode::with_error_correction_level(data.as_bytes(), EcLevel::M) else {
+        return QR_MODULE_DOTS;
+    };
+    let modules = code.width();
+    u8::try_from((FISCAL_QR_SIDE_DOTS + modules / 2) / modules).unwrap_or(QR_MODULE_DOTS)
+}
 
 /// The currency scale a document declares in `decimals`: JPY 0, EUR 2, KWD 3.
 ///
@@ -158,10 +170,17 @@ impl EscposBuilder {
         self
     }
 
-    /// QR code, model 2, error correction M, with the fiscal module size. Empty data, or data over
-    /// the command's limit (~7 KB), prints nothing.
+    /// QR code, model 2, error correction M, with modules of [`QR_MODULE_DOTS`]. Empty data, or
+    /// data over the command's limit (~7 KB), prints nothing.
     pub fn qr(&mut self, data: &str) -> &mut Self {
         self.qr_sized(data, QR_MODULE_DOTS)
+    }
+
+    /// The VeriFactu QR: its module is chosen so the symbol measures [`FISCAL_QR_SIDE_DOTS`]
+    /// whatever the length of the link. A longer link needs more modules, and with a fixed module
+    /// a long series number would take it past 40 mm and off the 58 mm roll.
+    pub fn fiscal_qr(&mut self, data: &str) -> &mut Self {
+        self.qr_sized(data, fiscal_module_dots(data))
     }
 
     /// [`Self::qr`] with its module size in dots: a secondary code prints smaller so the one the

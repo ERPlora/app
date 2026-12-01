@@ -7,6 +7,7 @@ mod decimal_mark;
 mod delivery_note;
 mod document;
 mod encoding_probe;
+mod fiscal_qr;
 mod graphic;
 mod invoice;
 mod item_lines;

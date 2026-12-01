@@ -43,11 +43,16 @@ pub const LINE_WIDTH: usize = 32;
 /// be able to drift apart.
 pub const PRODUCT_NAME: &str = "ERPlora";
 
-/// Module size, in dots, of a QR on the paper (fiscal and «pide tu factura»).
+/// Module size, in dots, of a QR on the paper («pide tu factura» and the test page).
 const QR_MODULE_DOTS: u8 = 4;
 
-/// The promotional QR at 3 dots — 75 % of the fiscal one, the nearest whole dot to the
-/// 70 % `<ok-receipt>` draws on screen.
+/// The side of the fiscal QR in dots of a 203 dpi printer: 35 mm, the middle of the 30 to 40 mm
+/// of the VeriFactu order (Orden HAC/1177/2024, art. 21.1), so a printer that encodes the link in
+/// a symbol one size larger still prints it within range.
+const FISCAL_QR_SIDE_DOTS: usize = 280;
+
+/// The promotional QR at 3 dots, smaller than the fiscal one and «pide tu factura», like
+/// `<ok-receipt>` draws it on screen.
 const PROMO_QR_MODULE_DOTS: u8 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

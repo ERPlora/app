@@ -302,8 +302,9 @@ Actor: sistema
 Pantalla: ninguna
 Pasos:
 1. Un cobro, o una reimpresión desde Ventas o Facturas, manda el documento compuesto por Ventas.
-2. El papel sale así, de arriba abajo: si lleva QR fiscal, el texto «QR tributario:» y el QR, y
-   debajo la leyenda «VERI*FACTU»; el nombre del negocio, su dirección, su NIF y su teléfono; el
+2. El papel sale así, de arriba abajo: si lleva QR fiscal, el texto «QR tributario:» y el QR, de
+   unos 35 mm de lado en el rollo de 58 y en el de 80 mm (la norma de VeriFactu pide entre 30 y
+   40 mm), y debajo la leyenda «VERI*FACTU»; el nombre del negocio, su dirección, su NIF y su teléfono; el
    número del tique («Tique: …» en español, nunca «Ticket» ni «tiquet») y la fecha del cobro; el cajero y el cliente si vienen; las líneas con sus suplementos (el
    suplemento sin importe, bajo la línea); el subtotal, el IVA, el descuento y el total; el pago como en
    la pantalla: la forma de pago con su importe («Tarjeta 2,20», «Efectivo 5,00»; un cobro mixto,
@@ -515,8 +516,10 @@ Entra: el documento, su `locale` y, opcionalmente, el perfil de la impresora (`p
 `graphicCommand`, `encoding`, `codeTable`, `autoCut`). Un campo que no conoce se ignora; un valor
 desconocido se rechaza («invalid_payload»).
 Sale: bytes ESC/POS con alineación, negrita, doble alto y doble ancho y códigos de barras de la
-impresora; el QR de la impresora en modo texto (modelo 2, módulo de 4 puntos, el promocional de 3,
-corrección M, hasta 7 KB) y dibujado en la imagen en modo gráfico. Ni el logo ni otras imágenes.
+impresora; el QR de la impresora en modo texto (modelo 2, corrección M, hasta 7 KB) y dibujado en la
+imagen en modo gráfico. El QR fiscal lleva el módulo, en puntos enteros, que deja su lado más cerca
+de 35 mm según lo largo que sea su enlace (un enlace más largo necesita más módulos, cada uno más
+pequeño); el de «pide tu factura», módulo de 4 puntos, y el promocional, de 3. Ni el logo ni otras imágenes.
 Si falla: sin perfil, un carácter que no está en cp437 sale como `?`; con perfil no. Un texto de una sola
 palabra más ancho que la línea se deja entero y la impresora lo dobla (en modo gráfico, la imagen lo
 pasa a la línea siguiente). Unas pocas letras dobles de un solo carácter (ǅ, ǈ, ǋ, ǲ, Ƣ) se dibujan
