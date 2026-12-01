@@ -39,7 +39,7 @@ fn print(data: &serde_json::Value, profile: &PrintProfile) -> Printed {
 }
 
 /// The text lines of a UTF-8 paper, its reset and table selection skipped.
-fn utf8_lines(bytes: &[u8]) -> Vec<String> {
+pub(super) fn utf8_lines(bytes: &[u8]) -> Vec<String> {
     let body = bytes
         .strip_prefix(&[0x1b, 0x40])
         .expect("the paper starts with ESC @");

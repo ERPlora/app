@@ -198,7 +198,7 @@ fn ink(strip: &Strip) -> u32 {
     strip.bits.iter().map(|b| b.count_ones()).sum()
 }
 
-fn right_edge(image: &Strip, rows: std::ops::Range<usize>) -> usize {
+pub(super) fn right_edge(image: &Strip, rows: std::ops::Range<usize>) -> usize {
     (0..image.width)
         .rev()
         .find(|x| rows.clone().any(|y| image.get(*x, y)))

@@ -22,7 +22,7 @@ pub use paper::{PaperPath, Printed};
 pub use profile::{Encoding, GraphicCommand, PaperWidth, PrintMode, PrintProfile};
 
 use crate::Result;
-use builder::money_decimals;
+use builder::{currency_symbol, money_decimals};
 use cash_report::render_cash_report;
 use kitchen::render_kitchen_order;
 use locale::Locale;
@@ -120,6 +120,7 @@ fn lay_out(doc: DocumentType, data: &serde_json::Value, profile: Option<PrintPro
     check_document(doc, data)?;
     let mut b = EscposBuilder::for_paper(profile)
         .with_money_decimals(money_decimals(data))
+        .with_currency_symbol(currency_symbol(data))
         .with_locale(Locale::from_document(data));
     match doc {
         DocumentType::Receipt => render_receipt(&mut b, data, Fiscal::Ticket),

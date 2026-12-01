@@ -188,6 +188,10 @@ Entra: el identificador de la impresora, el tipo de documento, el documento (nun
    idioma del papel (`locale`), como la pantalla del negocio: «TOTAL 10,00» y «0,35 kg» en español,
    «TOTAL 10.00» y «0.35 kg» en inglés; sin `locale`, el papel español. Lo que el productor manda ya
    escrito como texto (la cantidad de la factura, la etiqueta de un tipo) sale tal cual.
+   Si el documento trae el símbolo de la moneda (`currency_symbol`, de uno a cinco caracteres), cada
+   importe del tique, la factura, la cuenta, el informe de caja y la etiqueta lo lleva como lo escribe ese
+   idioma: «TOTAL 26,50 €» en español, «TOTAL €26.50» en inglés y «CHF 26.50» si el símbolo acaba en
+   letra; sin él, o con uno que no vale, el importe sale como antes, sin símbolo.
    La fecha del tique, la factura, la cuenta y el informe de caja (`date`, «21/11/2026 15:41») y la hora de
    la comanda (`time`, «17:06») son las que manda el Hub, ya en el reloj del negocio, y salen tal cual: un
    tique reimpreso lleva la hora del cobro y una comanda reimpresa la del envío de la ronda. Sin el campo, o

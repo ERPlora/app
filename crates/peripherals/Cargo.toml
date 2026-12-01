@@ -15,6 +15,7 @@ mdns-sd = "0.11"
 if-addrs = "0.13"    # the device's own addresses: which networks to sweep, without a route out (app#17)
 oem_cp = "2"          # the printer's code pages: cp437, cp850, cp852, cp858
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }  # strips the accent of a letter cp437 lacks (Á → A)
+icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }  # whether a currency symbol ends in a letter (CLDR currency spacing)
 encoding_rs = "0.8"   # windows-1252, the one code page oem_cp does not carry
 fontdue = { version = "0.9", features = ["std"] }  # draws the bundled font for the paper printed as an image
 qrcode = { version = "0.15", default-features = false }  # the QR drawn into that image

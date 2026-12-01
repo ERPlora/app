@@ -1039,6 +1039,7 @@ dependencies = [
  "encoding_rs",
  "fontdue",
  "icu_normalizer",
+ "icu_properties",
  "if-addrs",
  "mdns-sd",
  "oem_cp",
