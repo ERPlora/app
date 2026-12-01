@@ -88,6 +88,25 @@ fn a_payment_line_needs_its_method_and_takes_the_amount_when_there_is_one() {
     assert!(unpaid.iter().any(|l| l == "Bizum"), "{unpaid:#?}");
 }
 
+/// What another app added to the payment (a tip) is its own line, under what was handed over
+/// and before the change, as the screen's ticket says it: never inside the sale's total.
+#[test]
+fn a_tip_prints_under_what_was_handed_over_and_before_the_change() {
+    let mut data = charged("es", Some("Efectivo"), Some(5.0), 2.3);
+    data["added"] = json!([{ "label": "Propina", "amount": 0.5 }]);
+    let paper = receipt_lines(&data);
+    let at = |label: &str| paper.iter().position(|l| l.starts_with(label)).unwrap_or(usize::MAX);
+    assert!(line_of(&paper, "Propina").ends_with(" 0,50"), "{paper:#?}");
+    assert!(line_of(&paper, "TOTAL").ends_with(" 2,20"), "{paper:#?}");
+    assert!(at("Efectivo") < at("Propina") && at("Propina") < at("Cambio"), "{paper:#?}");
+
+    let mut card = charged("es", Some("Tarjeta"), Some(2.7), 0.0);
+    card["added"] = json!([{ "label": "Propina", "amount": 0.5 }, { "label": " ", "amount": 1.0 }]);
+    let paper = receipt_lines(&card);
+    assert!(line_of(&paper, "Propina").ends_with(" 0,50"), "{paper:#?}");
+    assert!(!paper.iter().any(|l| l.ends_with("1,00")), "a row without a name prints nothing:\n{paper:#?}");
+}
+
 #[test]
 fn spanish_paper_calls_the_fiscal_paper_a_tique() {
     let paper = receipt_lines(&charged("es", Some("Tarjeta"), Some(2.2), 0.0));

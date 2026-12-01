@@ -174,7 +174,9 @@ pub(super) fn print_item_detail(b: &mut EscposBuilder, item: &serde_json::Value)
 /// 2,20», «Efectivo 5,00») and the change under it when there is any. The document names the
 /// method, not whether it was cash, so no line says «tendered»: the method's name says how it was
 /// paid, and a split payment («Efectivo + Tarjeta») is one line like any other. Without a method
-/// there is no payment line, as a sale nobody paid for has no payment row on the screen.
+/// there is no payment line, as a sale nobody paid for has no payment row on the screen. What
+/// another app added to the payment (`added`: a tip, with its name) goes under it, before the
+/// change: it was handed over with the payment but is not part of the sale's total.
 fn print_payment(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
     let method = str_field(data, "payment_method", "").trim();
     if !method.is_empty() {
@@ -182,6 +184,13 @@ fn print_payment(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
             Some(paid) => b.total_line(method, paid),
             None => b.text(&format!("{method}\n")),
         };
+    }
+    for row in data.get("added").and_then(|v| v.as_array()).into_iter().flatten() {
+        let label = str_field(row, "label", "").trim();
+        let amount = row.get("amount").and_then(|v| v.as_f64());
+        if let (false, Some(amount)) = (label.is_empty(), amount) {
+            b.total_line(label, amount);
+        }
     }
     if let Some(change) = data.get("change").and_then(|v| v.as_f64()) {
         if change > 0.0 {
