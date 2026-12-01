@@ -75,6 +75,8 @@ pub(super) enum Label {
     Yes,
     No,
     NoTable,
+    // The encoding probe.
+    EncodingProbeTitle,
 }
 
 /// **The language the paper is printed in.**
@@ -223,6 +225,11 @@ impl Locale {
             Label::Yes => ("yes", "sí"),
             Label::No => ("no", "no"),
             Label::NoTable => ("none", "ninguna"),
+            // It prints before any table is chosen: ASCII in both columns.
+            Label::EncodingProbeTitle => (
+                "Which line shows the euro right?",
+                "En que linea sale bien el euro?",
+            ),
         };
         match self {
             Locale::En => en,

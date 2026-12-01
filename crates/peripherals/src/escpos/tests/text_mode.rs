@@ -47,14 +47,54 @@ fn utf8_lines(bytes: &[u8]) -> Vec<String> {
 }
 
 #[test]
-fn text_mode_resets_the_printer_and_then_selects_its_table() {
+fn text_mode_resets_the_printer_leaves_the_double_byte_mode_and_then_selects_its_table() {
     let printed = print(&bill(), &text(Encoding::Cp858, Some(19)));
     assert_eq!(printed.path, PaperPath::Text);
     assert_eq!(
-        &printed.bytes[..5],
-        &[0x1b, 0x40, 0x1b, 0x74, 19],
-        "ESC @ first, then ESC t 19"
+        &printed.bytes[..7],
+        &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 19],
+        "ESC @ first, then FS ., then ESC t 19"
     );
+}
+
+#[test]
+fn every_single_byte_table_leaves_the_double_byte_mode_with_or_without_a_table() {
+    for encoding in [
+        Encoding::Cp437,
+        Encoding::Cp850,
+        Encoding::Cp852,
+        Encoding::Cp858,
+        Encoding::Cp1252,
+    ] {
+        let bytes = print(&bill(), &text(encoding, None)).bytes;
+        assert_eq!(
+            &bytes[..4],
+            &[0x1b, 0x40, 0x1c, 0x2e],
+            "{encoding:?}: ESC @ then FS ., the printer's own table"
+        );
+        assert_ne!(
+            &bytes[4..6],
+            &[0x1b, 0x74],
+            "{encoding:?}: no ESC t after FS ."
+        );
+        let bytes = print(&bill(), &text(encoding, Some(2))).bytes;
+        assert_eq!(
+            &bytes[..7],
+            &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 2],
+            "{encoding:?}"
+        );
+    }
+}
+
+#[test]
+fn utf8_mode_sends_no_double_byte_command() {
+    for code_table in [None, Some(255)] {
+        let bytes = print(&bill(), &text(Encoding::Utf8, code_table)).bytes;
+        assert!(
+            !bytes.windows(2).any(|w| w == [0x1c, 0x2e]),
+            "{code_table:?}: no FS ."
+        );
+    }
 }
 
 #[test]

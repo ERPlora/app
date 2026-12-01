@@ -6,6 +6,7 @@ mod cash_report;
 mod decimal_mark;
 mod delivery_note;
 mod document;
+mod encoding_probe;
 mod graphic;
 mod invoice;
 mod item_lines;

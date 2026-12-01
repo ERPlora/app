@@ -84,14 +84,23 @@ Los renderizadores escriben el documento una sola vez sobre `EscposBuilder`, que
 - **Sin perfil** (`Legacy`): el papel de siempre, byte a byte. Lo fija la prueba
   `escpos/tests/legacy_bytes.rs` contra los volcados de `escpos/tests/legacy_bytes/`, que no se
   regeneran.
-- **Modo texto** (`Text`): `ESC @`, `ESC t n` si el perfil trae tabla, y el texto en su codificación
-  (`oem_cp` para cp437, cp850, cp852 y cp858; `encoding_rs` para Windows-1252; UTF-8 tal cual). Si
-  falta un carácter en la tabla, el trabajo entero pasa al modo gráfico (`GraphicFallback`).
+- **Modo texto** (`Text`): `ESC @`, `FS .` si la codificación es de un byte, `ESC t n` si el perfil
+  trae tabla, y el texto en su codificación (`oem_cp` para cp437, cp850, cp852 y cp858; `encoding_rs`
+  para Windows-1252; UTF-8 tal cual, sin `FS .`). `FS .` va porque muchas térmicas baratas arrancan, y
+  vuelven tras `ESC @`, en el modo chino de dos bytes, donde todo byte desde 0x80 sale como «?» y
+  `ESC t` no hace nada. Si falta un carácter en la tabla, el trabajo entero pasa al modo gráfico
+  (`GraphicFallback`).
 - **Modo gráfico** (`Graphic`): `escpos/graphic/` dibuja el papel en una imagen de un bit del ancho
   del rollo (384 o 576 puntos) con la fuente Noto Sans Mono de `fonts/` (licencia SIL OFL 1.1 en
   `fonts/OFL.txt`; unos 390 KB dentro del binario), el QR con `qrcode`, y la manda en bandas de
   240 puntos con `GS v 0`, `GS ( L` o `ESC *`. El código de barras sigue siendo el `GS k` de la
   impresora.
+
+La hoja de prueba con `encoding_probe` en el documento es el tique de prueba de codificación
+(`escpos/probe.rs`), en lugar del de diagnóstico y siempre como texto de la impresora: una línea por
+candidata del Hub, cada una con su tabla (`ESC t n`) y «€ á ñ» en su codificación, para elegir en el
+papel la tabla que la impresora no sabe decir. Cada línea arranca como un trabajo real en esa
+codificación: `FS .` para las de un byte y `ESC @` para UTF-8.
 
 Para ver el papel en modo gráfico sin impresora:
 `PAPER_PNG=/tmp/papel.png cargo test -p erplora-peripherals -- --ignored paper_png` escribe el tique

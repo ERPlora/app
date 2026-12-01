@@ -431,13 +431,27 @@ Pasos:
    En modo texto, una muestra que la tabla de la impresora no tiene sale como «?» con una línea que lo
    dice, para que se vea qué hace esa tabla; un tique normal con ese carácter saldría como imagen. Corta
    solo con el corte automático y nunca abre el cajón.
+4. Si el documento trae `encoding_probe`, sale en su lugar el **tique de prueba de codificación**, haya
+   perfil o no y sea cual sea su modo, siempre como texto de la impresora: la impresora no dice qué
+   tabla tiene, así que se elige mirando el papel. Lleva un título («En que linea sale bien el euro?»,
+   sin tildes porque aún no hay tabla elegida) y una línea por candidata, en su orden: su tabla
+   (`ESC t n`, si la trae), su letra en doble alto y doble ancho y la muestra «€ á ñ» en su codificación.
+   Empieza por `ESC @` y `FS .`; una candidata UTF-8 empieza su línea con `ESC @`, como un trabajo
+   UTF-8, y la siguiente de un byte vuelve a mandar `FS .`, para que cada línea salga como saldrían
+   sus tiques. Donde la tabla no tiene el euro se escribe «EUR», como en sus tiques, y una letra que no
+   tiene se omite: nunca un «?». Al final vuelve a la tabla 0 y corta si el perfil tiene el corte
+   automático (sin perfil, siempre). Nunca abre el cajón.
 Entra: el identificador de la impresora, y opcionalmente el nombre del negocio, el idioma (si no
-llegan, sale «ERPlora» y en español) y el perfil de la impresora.
+llegan, sale «ERPlora» y en español), el perfil de la impresora y, para la prueba de codificación, la
+lista de candidatas que arma el Hub en `encoding_probe` (hasta 12, cada una
+`{ "label", "encoding", "code_table" }`, con `code_table` nulo si no elige tabla).
 Sale: la hoja, por la cola interna si es de red (F06) y directa si es USB o Bluetooth. Va en el idioma
 del hub, firmada con el nombre del negocio, y no pasa por la cola del hub.
 Si falla: con una impresora de red que no contesta, tras los intentos de HUB_PERIPHERALS-F06 (unos
 13 s) vuelve «impresora inalcanzable» (hub#2494). Con USB o Bluetooth, el error de la impresora vuelve
-en el momento. En los tres casos sale en rojo en la pantalla.
+en el momento. En los tres casos sale en rojo en la pantalla. Una prueba de codificación vacía, con
+más de 12 candidatas o con una codificación que la aplicación no conoce se rechaza antes de imprimir
+(`invalid_payload`).
 Implicados: HUB_APP-F15, HUB_APP-F20, PRINTING-F05
 QA: qa-hub §8
 
@@ -474,9 +488,11 @@ Pasos:
 2. Con perfil, el ancho es el del rollo: 32 columnas en 58 mm (384 puntos) y 48 en 80 mm (576 puntos),
    la fuente A de la impresora; las rayas, los importes alineados a la derecha y el reparto de los textos
    largos cuentan columnas, no bytes.
-3. **Modo texto**: primero se reinicia la impresora (`ESC @`), después se elige la tabla del perfil si
-   tiene una (`ESC t n`) y el texto va en la codificación del perfil (cp437, cp850, cp852, cp858,
-   Windows-1252 o UTF-8). El euro sale como el euro de esa tabla (cp858 y Windows-1252) y como «EUR» en
+3. **Modo texto**: primero se reinicia la impresora (`ESC @`); con una codificación de un byte (cp437,
+   cp850, cp852, cp858 o Windows-1252) se sale del modo chino de dos bytes (`FS .`), haya tabla o no,
+   porque muchas térmicas baratas arrancan en él, vuelven a él tras `ESC @` y en él cada byte desde 0x80
+   sale como «?» y la tabla elegida no se aplica; después se elige la tabla del perfil si tiene una
+   (`ESC t n`) y el texto va en la codificación del perfil. En UTF-8 no se manda `FS .`. El euro sale como el euro de esa tabla (cp858 y Windows-1252) y como «EUR» en
    las que no lo tienen. Si el trabajo lleva un carácter que la tabla no tiene, sale entero en modo
    gráfico, nunca con un «?».
 4. **Modo gráfico**: el papel se dibuja en la aplicación como una imagen de un bit del ancho del rollo,

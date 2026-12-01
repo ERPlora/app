@@ -313,7 +313,7 @@ mod tests {
     fn a_document_with_a_profile_prints_on_that_profile() {
         let data = serde_json::json!({ "title": "Nota 12 €" });
         let bytes = document_bytes("generic", &data, Some(text_profile())).expect("printed");
-        assert_eq!(&bytes[..5], &[0x1b, 0x40, 0x1b, 0x74, 19]);
+        assert_eq!(&bytes[..7], &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 19]);
         assert!(bytes.contains(&0xD5), "the euro of cp858");
     }
 
@@ -322,8 +322,22 @@ mod tests {
         let legacy = test_page_bytes("network:10.0.0.9:9100", None, None).expect("printed");
         assert!(legacy.starts_with(&[0x1b, 0x61]), "the test page as always: no reset first");
         let diagnostic = test_page_bytes("network:10.0.0.9:9100", None, Some(text_profile())).expect("printed");
-        assert_eq!(&diagnostic[..5], &[0x1b, 0x40, 0x1b, 0x74, 19]);
+        assert_eq!(&diagnostic[..7], &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 19]);
         assert!(diagnostic.windows(5).any(|w| w == b"cp858"), "it names its profile");
+    }
+
+    #[test]
+    fn the_test_print_with_an_encoding_probe_is_the_probe_ticket() {
+        let probe = |encoding: &str| {
+            Some(serde_json::json!({ "locale": "en",
+                "encoding_probe": [{ "label": "A", "encoding": encoding, "code_table": 16 }] }))
+        };
+        let bytes = test_page_bytes("network:10.0.0.9:9100", probe("cp1252"), Some(text_profile())).expect("printed");
+        assert!(bytes.starts_with(&[0x1b, 0x40, 0x1c, 0x2e]));
+        assert!(bytes.windows(4).any(|w| w == [0x1b, 0x74, 16, 0x1b]), "the candidate's table");
+        assert!(!bytes.windows(5).any(|w| w == b"cp858"), "not the diagnostic ticket");
+        let refused = test_page_bytes("network:10.0.0.9:9100", probe("latin9"), None);
+        assert_eq!(refused.expect_err("refused").code(), "invalid_payload");
     }
 
     #[test]

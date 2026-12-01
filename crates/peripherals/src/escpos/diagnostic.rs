@@ -273,7 +273,10 @@ mod tests {
             PaperPath::Text,
             "the samples do not turn it into an image"
         );
-        assert_eq!(&printed.bytes[..5], &[0x1b, 0x40, 0x1b, 0x74, 19]);
+        assert_eq!(
+            &printed.bytes[..7],
+            &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 19]
+        );
         assert!(
             !printed.bytes.windows(2).any(|w| w == [0x1b, 0x70]),
             "no ESC p, no drawer kick"

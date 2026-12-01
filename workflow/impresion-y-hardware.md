@@ -159,8 +159,10 @@ Pasos:
      columnas, juego cp437, el euro como «EUR» y una letra con tilde que cp437 no tiene sin la tilde
      (Á → A, Õ → O); las que tiene (á, é, í, ó, ú, ñ, Ñ, É, Ü) salen con ella.
    - **Con perfil en modo texto**, al ancho del rollo (32 columnas en 58 mm, 48 en 80 mm), con la
-     codificación y la tabla del perfil y el euro de verdad si la tabla lo tiene. Si el trabajo lleva un
-     carácter que la tabla no tiene, sale entero como imagen en vez de con un «?».
+     codificación y la tabla del perfil y el euro de verdad si la tabla lo tiene. Con una tabla de un
+     byte, antes de elegirla saca a la impresora del modo chino de dos bytes (`FS .`), en el que
+     arrancan muchas térmicas baratas y en el que el euro y las tildes salen como «?». Si el trabajo
+     lleva un carácter que la tabla no tiene, sale entero como imagen en vez de con un «?».
    - **Con perfil en modo gráfico**, como una imagen del ancho del rollo dibujada por la aplicación,
      con todos los caracteres.
 3. **Red**: espera su turno en la cola de esa impresora y **espera** a que salgan (`erplora_print` →
@@ -222,8 +224,12 @@ Pasos:
    impresora, la hoja es el **tique de diagnóstico** (HUB_PERIPHERALS-F14): símbolos de moneda, letras
    del español y del rumano, tamaños, importes alineados, una regla del ancho, un QR, un código de barras
    y el perfil escrito; nunca abre el cajón, y corta solo si el perfil tiene el corte automático.
-Entra: el identificador de la impresora y, opcionalmente, el nombre del negocio, el idioma y el perfil
-de la impresora.
+3. Si el Hub manda la lista de candidatas de codificación (`encoding_probe`), la hoja es en su lugar el
+   **tique de prueba de codificación** (HUB_PERIPHERALS-F14), haya perfil o no: una línea por
+   candidata, con su letra en grande y «€ á ñ» en su tabla, y en la pantalla las mismas letras, para
+   elegir en el papel la que sale bien, porque la impresora no dice qué tabla tiene.
+Entra: el identificador de la impresora y, opcionalmente, el nombre del negocio, el idioma, el perfil
+de la impresora y la lista de candidatas de codificación (hasta 12).
 Sale: la hoja; nada guardado; no pasa por la cola del hub. Un módulo más antiguo que la aplicación
 no manda datos y la hoja sale igual con «ERPlora» en español.
 Si falla: de red, tras los intentos (unos 13 s) vuelve `printer_unreachable` (HUB_APP-F19,

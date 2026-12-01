@@ -2,11 +2,16 @@
 
 use super::builder::{Align, Op, Style};
 use super::charset;
-use super::profile::PrintProfile;
+use super::profile::{Encoding, PrintProfile};
 use oem_cp::{Cp437, StrExt};
 
 /// `ESC @`: back to the printer's defaults, whatever the last job left set.
 pub(super) const RESET: [u8; 2] = [0x1b, 0x40];
+
+/// `FS .`: leaves the double-byte (Kanji or Chinese) character mode. Many cheap thermal printers
+/// power on in it, and `ESC @` brings it back: every byte from 0x80 up is then read as half of a
+/// two-byte character, and `ESC t n` has no visible effect until it is cancelled.
+pub(super) const CANCEL_DOUBLE_BYTE: [u8; 2] = [0x1c, 0x2e];
 
 /// The feed that takes the last line past the cutter, and the partial cut (`GS V 1`).
 pub(super) const FEED: &[u8] = b"\n\n\n";
@@ -27,11 +32,15 @@ pub(super) fn legacy_bytes(ops: &[Op]) -> Vec<u8> {
     }
 }
 
-/// The paper with a profile in text mode: reset, the table if one is asked for, the text in the
-/// profile's encoding. A character the encoding lacks comes back as the error, before any byte is
-/// sent, so the job can be drawn as an image instead of printing a `?`.
+/// The paper with a profile in text mode: reset, the single-byte mode for a single-byte table, the
+/// table if one is asked for, the text in the profile's encoding. A character the encoding lacks
+/// comes back as the error, before any byte is sent, so the job can be drawn as an image instead
+/// of printing a `?`.
 pub(super) fn text_bytes(ops: &[Op], profile: &PrintProfile) -> Result<Vec<u8>, char> {
     let mut buf = RESET.to_vec();
+    if profile.encoding != Encoding::Utf8 {
+        buf.extend_from_slice(&CANCEL_DOUBLE_BYTE);
+    }
     if let Some(table) = profile.code_table {
         buf.extend_from_slice(&[0x1b, 0x74, table]);
     }
@@ -163,12 +172,12 @@ mod tests {
     }
 
     #[test]
-    fn text_mode_puts_the_reset_before_the_table_and_the_table_before_the_text() {
+    fn text_mode_puts_the_reset_then_the_single_byte_mode_then_the_table_before_the_text() {
         let ops = [Op::Text("€\n".into()), Op::Cut];
         assert_eq!(
             text_bytes(&ops, &profile(Some(16))),
             Ok([
-                &[0x1b, 0x40, 0x1b, 0x74, 16, 0x80, b'\n'][..],
+                &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 16, 0x80, b'\n'][..],
                 b"\n\n\n",
                 &CUT
             ]
