@@ -90,8 +90,14 @@ Sale: la lista de impresoras; cada una de red queda en el registro de la aplicac
 el sistema la resuelve por ARP (en Android nunca; en un ordenador con VPN o cortafuegos, a veces
 no): sin MAC igualmente se registra, identificada por su dirección. Una que anuncia IPP (las de
 oficina y las AirPrint) sale con la categoría «a4»; las que solo contestan al 9100 salen «sin
-clasificar»: no se adivina que sea térmica. El barrido sondea de 64 en 64 con 1 s por dirección
-(unos 4 s si no hay nadie) porque con menos margen una impresora encendida se perdía sin error.
+clasificar»: no se adivina que sea térmica. Una impresora que se anuncia por mDNS sale además con su
+fabricante y su modelo cuando los dice en su anuncio (las claves de la especificación Bonjour
+Printing: `usb_MFG` y `usb_MDL`; sin el modelo de `usb_MDL`, el «fabricante y modelo» de `ty` o el
+`product` sin paréntesis) y con su nombre en la red local (`<nombre>.local`); no se le pregunta nada
+a la impresora (ni SNMP ni órdenes ESC/POS de estado). Una que solo contestó al 9100 no lleva
+fabricante ni modelo: es una candidata «sin clasificar», nunca una térmica comprobada. El barrido
+sondea de 64 en 64 con 1 s por dirección (unos 4 s si no hay nadie) porque con menos margen una
+impresora encendida se perdía sin error.
 Si falla: sin permiso de red local la búsqueda no se hace y la aplicación lo dice, en vez de devolver
 una lista vacía que se confunde con «no hay impresoras» (HUB_APP pinta el aviso); con cero
 resultados no se sabe si la impresora está apagada, en otra red o tras un cortafuegos: se prueba
@@ -157,8 +163,8 @@ Pasos:
 Entra: la impresora elegida y la función.
 Sale: una entrada por impresora en el fichero de dispositivos de la aplicación (`devices.json`, en
 su carpeta de datos), con su identificador (la MAC si se conoce y, si no, `network:<ip>:<puerto>` o
-`usb:<cola>`), su dirección, su nombre, su función, cuándo se vio por primera y última vez y si
-está en línea. Las impresoras Bluetooth entran con su MAC y sin dirección. Una impresora que se
+`usb:<cola>`), su dirección (y las que tuvo antes, si su MAC apareció en otra: HUB_PERIPHERALS-F05),
+su nombre, su función, cuándo se vio por primera y última vez y si está en línea. Las impresoras Bluetooth entran con su MAC y sin dirección. Una impresora que se
 vuelve a encontrar conserva su función y la fecha de alta; una MAC que aparece después enriquece la
 entrada, nunca la borra. Un fichero de una versión anterior se completa al cargarlo, sin perder las
 funciones ya puestas. La función que elige la persona es **solo de este dispositivo**: que el hub
@@ -183,19 +189,25 @@ Pasos:
    línea», y si vuelve a contestar, a «en línea».
 3. Cada 120 s, a las que siguen fuera de línea y de las que se conoce la MAC, las busca en las 254
    direcciones de la red: si aparece una con esa MAC en otra dirección (porque el router le dio una
-   nueva), actualiza la dirección y la marca «en línea».
+   nueva), actualiza la dirección, recuerda la anterior y la marca «en línea». Una búsqueda
+   (HUB_PERIPHERALS-F01) que encuentra la misma MAC en otra dirección hace lo mismo.
+4. Un documento, la hoja de prueba o el pulso del cajón que siguen nombrando la dirección vieja (la
+   que guardó el hub al darla de alta) salen por la nueva.
 Entra: el registro de impresoras y la red.
-Sale: el estado y la dirección actualizados en el registro; un registro técnico de cada cambio. El
+Sale: el estado, la dirección y las direcciones anteriores actualizados en el registro; un registro
+técnico de cada cambio y de cada trabajo que sale por la dirección nueva. El
 estado «fuera de línea» solo lo ve la persona en las impresoras escritas a mano por IP (las de la
 búsqueda salen siempre «Lista» porque se acaban de ver contestar).
 Si falla: si la aplicación no puede leer su red local, no recupera nada y no lo dice; con la
-impresora apagada el vigilante la marca fuera de línea y ningún trabajo de la cola lo sabe (los
-trabajos siguen yendo a esa dirección: HUB_PERIPHERALS-F06).
+impresora apagada el vigilante la marca fuera de línea y ningún trabajo lo sabe (siguen yendo a esa
+dirección: HUB_PERIPHERALS-F06). Si otra impresora tiene ahora la dirección vieja, los trabajos que la
+nombran son de esa otra; y si dos impresoras pasaron por la misma dirección, no se adivina cuál es:
+el trabajo va a la dirección tal como llega.
 Implicados: PRINTING-F02
 QA: ninguno
 
 ### HUB_PERIPHERALS-F06 Sacar un documento por una impresora de red
-Estado: parcial — desde hub#2494 la aplicación contesta lo que pasó con el papel (correcto cuando llegó a la impresora, «impresora inalcanzable» cuando se agotaron los intentos), y la caja que lo pidió directo avisa con «Reintentar» (HUB_SHELL-F70); pero la cola interna sigue en memoria (se pierde al cerrar la aplicación), tiene un solo trabajador (una impresora apagada retiene ~13 s los trabajos de otras impresoras del mismo dispositivo) y un trabajo de la cola del hub que falla vuelve «fallido» sin que nadie lo vea (HUB_SHELL-F74); y una impresora encendida sin papel se da por impresa (hub#2716)
+Estado: parcial — la aplicación contesta lo que pasó con el papel (correcto cuando llegó a la impresora, «impresora inalcanzable» cuando no le llegó nada, «no se sabe si salió» cuando se cortó a medias), y la caja que lo pidió directo avisa con «Reintentar» (HUB_SHELL-F70); pero lo que espera turno vive en memoria (se pierde al cerrar la aplicación), un trabajo de la cola del hub que falla vuelve «fallido» sin que nadie lo vea (HUB_SHELL-F74) y una impresora encendida sin papel se da por impresa (hub#2716)
 Actor: sistema
 Pantalla: ninguna
 Pasos:
@@ -205,11 +217,18 @@ Pasos:
    la cola. En los dos casos se lo pasa a la aplicación con la impresora de esa función, el tipo de documento y el documento.
 2. La aplicación comprueba que el tipo de documento es uno conocido y compone los bytes ESC/POS
    (HUB_PERIPHERALS-F09 a F13).
-3. Pone los bytes en su cola interna y **espera** a que salgan.
-4. Una cola con un solo trabajador los manda a `<ip>:<puerto>`: hasta 3 intentos seguidos, 2 s entre
-   intento e intento, 3 s para conectar y 10 s para escribir en cada uno. Cuando la impresora se los
-   queda contesta «correcto» al dispositivo; si los 3 intentos fallan, contesta el error (con la
-   impresora apagada, unos 13 s después de pedirlo).
+3. Espera su turno en la cola de **esa** impresora y **espera** a que salgan: los trabajos de una
+   misma impresora (documentos, hoja de prueba y pulso del cajón) salen de uno en uno y en el orden en
+   que llegaron, sin mezclar sus bytes; los de otra impresora no esperan. Una impresora sin nada que
+   imprimir no deja nada abierto.
+4. Los manda a `<ip>:<puerto>` (la dirección de ahora si la impresora cambió: HUB_PERIPHERALS-F05):
+   3 s para conectar y 10 s para escribir. Cuando la impresora se queda todos los bytes, la
+   aplicación cierra la conexión y contesta «correcto». Solo reintenta si no llegó a mandar nada
+   (no conecta, la rechazan o no contesta): hasta 3 intentos, 2 s entre uno y otro (con la impresora
+   apagada, unos 13 s después de pedirlo vuelve «impresora inalcanzable»). Si ya mandó una parte y la
+   conexión se corta o se queda parada, **no** lo vuelve a mandar: el papel puede haber salido entero
+   o a medias, y repetirlo lo imprimiría dos veces; contesta «no se sabe si salió» y decide una
+   persona.
 Entra: el identificador de la impresora (`network:<ip>:<puerto>`), el tipo de documento (uno de
 ocho: tique, factura, comanda, albarán, etiqueta, cierre de caja, cuenta, genérico) y el documento ya
 estructurado (nunca HTML).
@@ -217,19 +236,20 @@ Sale: los bytes en el papel y la respuesta a quien lo pidió: «correcto» solo 
 impresora, el error cuando no (hub#2494). Si venía de la cola del hub, el dispositivo la confirma
 «hecho» o «fallido» según esa respuesta; si salió directo de la caja, la caja avisa (HUB_SHELL-F70,
 F72, F78). El resultado de cada intento se sigue escribiendo también en el registro técnico de la
-aplicación. La cola interna vive en memoria: lo que está esperando se pierde si se cierra la
-aplicación. El trabajo no se deduplica aquí (la clave `jobId` viaja pero no se
+aplicación. Lo que espera turno vive en memoria: se pierde si se cierra la aplicación. El trabajo no se deduplica aquí (la clave `jobId` viaja pero no se
 comprueba): un mismo trabajo mandado dos veces saca dos papeles.
 Si falla: antes de ponerlo en la cola sí hay error y vuelve a quien lo pidió: identificador de
-impresora mal formado («printer id inválido»), tipo de documento que no se conoce («tipo de
-documento desconocido»), documento que no es un objeto, una cuenta sin líneas o una factura completa
+impresora mal formado (`invalid_printer_address`), tipo de documento que no se conoce
+(`unknown_document_type`), documento que no es un objeto, una cuenta sin líneas o una factura completa
 sin los datos que exige (emisor, número, cliente, NIF del cliente, desglose de IVA). Después, con la
-impresora apagada o fuera de la red, tras los 3 intentos vuelve «impresora inalcanzable» a quien lo
-pidió: la caja que lo mandó directo lo avisa y deja reintentar (HUB_SHELL-F70); un trabajo de la cola
+impresora apagada o fuera de la red, tras los 3 intentos vuelve «impresora inalcanzable»
+(`printer_unreachable`) a quien lo pidió: nada llegó a la impresora y se puede reintentar sin miedo.
+Con la conexión cortada o parada después de mandar una parte vuelve «no se sabe si salió»
+(`print_outcome_unknown`), sin reintento. La caja que lo mandó directo lo avisa y deja reintentar (HUB_SHELL-F70); un trabajo de la cola
 del hub vuelve «fallido» y hoy nadie lo ve (HUB_SHELL-F74). Una impresora sin papel que sigue
 aceptando la conexión se queda los bytes: el puerto 9100 no cuenta si hay papel, así que eso sigue sin
-detectarse (hub#2716). Mientras se agotan los intentos, la cola de un solo trabajador retiene los trabajos de las
-otras impresoras de red del mismo dispositivo.
+detectarse (hub#2716). Mientras se agotan los intentos, una impresora apagada solo retiene sus
+propios trabajos.
 Implicados: HUB-F199, HUB_APP-F19, HUB_SHELL-F70, HUB_SHELL-F72, HUB_SHELL-F74, HUB_SHELL-F77, HUB_SHELL-F78, PRINTING-F05, PRINTING-F07, PRINTING-F09, PRINTING-F10, PRINTING-F12, REC_ALTA-F17
 
 QA: qa-hub-restaurant §16, qa-hub §8
@@ -422,7 +442,7 @@ Implicados: HUB_APP-F15, HUB_APP-F20, PRINTING-F05
 QA: qa-hub §8
 
 ### HUB_PERIPHERALS-F15 Abrir el cajón
-Estado: parcial — al cobrar solo se abre con una impresora de «Recibo» de red o Bluetooth del dispositivo que cobró (una USB nunca); si no se abre nadie lo sabe (el error se descarta en `print-on-sale.ts:195`); con la impresora de red apagada el intento no tiene plazo propio
+Estado: parcial — al cobrar solo se abre con una impresora de «Recibo» de red o Bluetooth del dispositivo que cobró (una USB nunca); si no se abre nadie lo sabe (el error se descarta en `print-on-sale.ts:195`)
 Actor: sistema
 Pantalla: ninguna
 Pasos:
@@ -432,10 +452,12 @@ Pasos:
 3. El cajón se abre.
 Entra: la impresora (red o Bluetooth al cobrar; USB solo si alguien llamara a la orden directamente, y hoy nadie lo hace) y el pin (2 por omisión; cualquier valor distinto de 2 se
 trata como pin 5).
-Sale: cinco bytes en la impresora; nada guardado y nada avisado al hub. No pasa por ninguna cola: tiene
-que hacerse aquí y ahora, desde el dispositivo que está junto a la impresora.
-Si falla: una impresora de red que no contesta devuelve error a quien lo pidió («impresora
-inalcanzable»); una USB o Bluetooth, igual. Ese error se pierde antes de llegar a la persona (HUB-F207).
+Sale: cinco bytes en la impresora; nada guardado y nada avisado al hub. No pasa por la cola del hub:
+tiene que hacerse aquí y ahora, desde el dispositivo que está junto a la impresora. En una de red
+toma turno en la cola de esa impresora (HUB_PERIPHERALS-F06), así que nunca cae en medio de un tique
+que se está imprimiendo: sale justo después.
+Si falla: una impresora de red que no contesta devuelve error a quien lo pidió, con los plazos y los
+intentos de HUB_PERIPHERALS-F06 («impresora inalcanzable»); una USB o Bluetooth, igual. Ese error se pierde antes de llegar a la persona (HUB-F207).
 Un pulso por el pin equivocado no da error: el cajón simplemente no se abre.
 Implicados: HUB-F207, HUB_APP-F21, HUB_SHELL-F71, PRINTING-F13, SALES-F01
 
@@ -497,8 +519,8 @@ QA: ninguno
 | Impresora USB en Windows | no hecho | F08 |
 | Impresora Bluetooth (Android) | complemento de Android (HUB_APP); aquí solo se valida el identificador | F06 |
 | Función por impresora recordada | parcial: no se puede quitar | F04 |
-| Vigilar la impresora y recuperarla tras un cambio de IP | parcial: sin aviso, sin MAC no hay recuperación | F05 |
-| Cola con reintentos hacia la impresora de red | parcial: en memoria, un solo trabajador | F06 |
+| Vigilar la impresora y recuperarla tras un cambio de IP (y seguir imprimiendo en la nueva) | parcial: sin aviso, sin MAC no hay recuperación | F05 |
+| Cola por impresora de red, con reintento solo de lo que no llegó | parcial: en memoria | F06 |
 | Aviso cuando el papel no sale | parcial: la red devuelve el error a quien lo pidió (la caja avisa con «Reintentar»; la cola del hub no avisa); sin papel no se detecta por red; USB comprueba y cancela | F06, F07 |
 | Tique con QR fiscal, «DUPLICADO» y QR promocional | parcial: la hora es la de imprimir | F09 |
 | Factura completa con desglose de IVA | hecho | F09 |
@@ -518,7 +540,7 @@ QA: ninguno
 
 - **Propios del crate** (en el dispositivo, no en el hub): el registro de dispositivos
   (`devices.json`): impresoras de red, USB y Bluetooth conocidas, su función, su nombre, su MAC (cuando
-  se resuelve), su dirección y si están en línea. Una fila por impresora y dispositivo.
+  se resuelve), su dirección, las que tuvo antes y si están en línea. Una fila por impresora y dispositivo.
 - **Del hub**: la cola de trabajos, las funciones, el mapa documento → función y los «hosts» de
   impresión (HUB-F190 a HUB-F207). Este crate no los lee ni los escribe: recibe un trabajo ya
   entregado.

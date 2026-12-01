@@ -174,6 +174,9 @@ pub async fn add_network_printer(
         status: "ready".into(),
         paper_width: 80,
         mac: None,
+        vendor: None,
+        model: None,
+        hostname: None,
     })
 }
 
@@ -200,6 +203,9 @@ pub fn with_manual_printers(outcome: PrinterDiscovery, registry: &DeviceRegistry
             status: if device.status == "offline" { "offline" } else { "ready" }.into(),
             paper_width: 80,
             mac: device.mac,
+            vendor: None,
+            model: None,
+            hostname: None,
         });
     }
     PrinterDiscovery::Scanned { printers }
@@ -478,6 +484,9 @@ mod tests {
             status: "ready".into(),
             paper_width: 80,
             mac: None,
+            vendor: None,
+            model: None,
+            hostname: None,
         };
 
         let merged = with_manual_printers(scanned(vec![found]), &registry);

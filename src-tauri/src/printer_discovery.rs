@@ -55,6 +55,9 @@ fn bluetooth_printer_info(
         status: "ready".into(),
         paper_width: 80,
         mac: Some(p.mac.clone()),
+        vendor: None,
+        model: None,
+        hostname: None,
     }
 }
 
@@ -308,6 +311,9 @@ mod tests {
             status: "ready".into(),
             paper_width: 80,
             mac: None,
+            vendor: None,
+            model: None,
+            hostname: None,
         }
     }
 

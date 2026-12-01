@@ -82,6 +82,9 @@ pub fn parse_usb_queues(destinations: &str, devices: &str) -> Vec<PrinterInfo> {
                 status: QUEUE_STATUS_UNKNOWN.into(),
                 paper_width: DEFAULT_PAPER_WIDTH,
                 mac: None,
+                vendor: None,
+                model: None,
+                hostname: None,
             })
         })
         .collect()

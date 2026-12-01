@@ -7,53 +7,30 @@
 //! `BridgeDevice`/`PrinterDiscovery`); `print`/`testPrint`/`openDrawer` return nothing.
 //!
 //! The registry's `Watchdog` runs as an async task of the shell (it recovers a device whose IP DHCP
-//! changed), and the `PrintQueue` drains with retries in the background. Job outcomes and watchdog
-//! events are only logged; nothing forwards them to the UI.
+//! changed); its events are only logged. A print waits for its own job in the `PrintQueue`, so its
+//! outcome goes back to the page that asked.
 
 use std::path::PathBuf;
 
 use serde::Serialize;
 
 use erplora_peripherals::protocol::Device;
-use erplora_peripherals::queue::{JobOutcome, PrintQueue, RetryPolicy};
+use erplora_peripherals::queue::{PrintQueue, RetryPolicy};
 use erplora_peripherals::registry::DeviceRegistry;
 
 /// Hardware state shared by the `invoke` handlers: the persistent device registry plus the print
-/// queue with retries. It lives in Tauri's managed state (`app.manage`). Registry and queue sit
-/// behind `Arc` so that the background tasks (watchdog and queue worker) share the same instances
-/// as the `invoke` handlers.
+/// queue with retries. It lives in Tauri's managed state (`app.manage`). The registry sits behind
+/// `Arc` so that the watchdog shares the same instance as the `invoke` handlers.
 pub(crate) struct PeripheralsState {
     pub(crate) registry: std::sync::Arc<DeviceRegistry>,
-    pub(crate) queue: std::sync::Arc<PrintQueue>,
+    pub(crate) queue: PrintQueue,
 }
 
-/// Builds the hardware state and **spawns** the background tasks on the current tokio runtime:
-///   - the `PrintQueue` worker (sending with retries; every `JobOutcome` is logged),
-///   - the registry's `Watchdog` (health check plus recovery by MAC when DHCP changes an IP).
+/// Builds the hardware state and **spawns** the registry's `Watchdog` (health check plus recovery
+/// by MAC when DHCP changes an IP) on the current tokio runtime.
 pub(crate) fn build_peripherals_state(devices_path: PathBuf) -> PeripheralsState {
     let registry = std::sync::Arc::new(DeviceRegistry::load(devices_path));
-    let queue = std::sync::Arc::new(PrintQueue::new(RetryPolicy::default()));
-
-    // Print queue worker: drains and retries, logging every outcome. `async_runtime::spawn` uses
-    // Tauri's global tokio runtime, so it works from the `setup` hook.
-    let worker_queue = queue.clone();
-    tauri::async_runtime::spawn(async move {
-        let (outcomes_tx, mut outcomes_rx) = tokio::sync::mpsc::unbounded_channel::<JobOutcome>();
-        tauri::async_runtime::spawn(async move {
-            while let Some(outcome) = outcomes_rx.recv().await {
-                match outcome {
-                    JobOutcome::Completed { job_id } => {
-                        eprintln!("peripherals: print job completed ({job_id:?})")
-                    }
-                    JobOutcome::Failed { job_id, error } => {
-                        eprintln!("peripherals: print job failed ({job_id:?}): {error}")
-                    }
-                }
-            }
-        });
-        worker_queue.run(outcomes_tx).await;
-        eprintln!("peripherals: print queue worker stopped (queue closed)");
-    });
+    let queue = PrintQueue::new(RetryPolicy::default());
 
     // Registry watchdog: recovers devices after DHCP changes their IP.
     let watchdog_registry = registry.clone();
@@ -237,6 +214,10 @@ mod tests {
             (
                 PeripheralError::Unreachable("192.168.1.50:9100: Connection refused (os error 111)".into()),
                 "printer_unreachable",
+            ),
+            (
+                PeripheralError::OutcomeUnknown("192.168.1.50:9100: Broken pipe, after 4096 of 9000 bytes".into()),
+                "print_outcome_unknown",
             ),
             (PeripheralError::InvalidPrinterId("not an IPv4 address".into()), "invalid_printer_address"),
             (PeripheralError::UnknownDocumentType("menu".into()), "unknown_document_type"),

@@ -1,46 +1,29 @@
-//! Print queue with retries, so a job is not lost when the printer is switched off or out of paper
-//! and does not answer.
+//! Network print queue: one lane per printer address. Jobs for the same printer take turns in the
+//! order they arrived, so their bytes never mix on the wire, and a printer that is off or slow
+//! holds up only its own jobs. Only a job that never reached the printer is sent again.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
-use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
-use tokio::sync::{oneshot, Mutex};
 
 use crate::print_target::NetworkTarget;
 use crate::{PeripheralError, Result};
 
-#[derive(Debug, Clone)]
-pub struct PrintJob {
-    pub job_id: Option<String>,
-    pub target: NetworkTarget,
-    /// Bytes already rendered by `escpos::render_document`.
-    pub payload: Vec<u8>,
-    /// Attempts made so far.
-    pub attempts: u32,
-}
-
-/// What happened to a job; the consumer reports it as `print_complete` / `print_error`.
-#[derive(Debug, Clone)]
-pub enum JobOutcome {
-    Completed { job_id: Option<String> },
-    Failed { job_id: Option<String>, error: String },
-}
-
-/// Retry policy plus the per-attempt deadlines that keep the worker from ever blocking on the
-/// OS network timeouts.
+/// Retry policy plus the per-attempt deadlines that keep a job from ever waiting on the OS network
+/// timeouts.
 #[derive(Debug, Clone, Copy)]
 pub struct RetryPolicy {
     pub max_attempts: u32,
     pub backoff_ms: u64,
     /// Deadline for the TCP `connect` of a single attempt. Without it, a printer that absorbs
-    /// the SYN — loose cable, IP that is no longer hers, filtered port — parks the worker for
-    /// the OS connect timeout (tens of seconds) and stalls every other printer's jobs. A LAN
-    /// printer that is up answers in milliseconds.
+    /// the SYN — loose cable, IP that is no longer hers, filtered port — holds its lane for the OS
+    /// connect timeout (tens of seconds). A LAN printer that is up answers in milliseconds.
     pub connect_timeout_ms: u64,
     /// Deadline for writing the payload once connected. A printer that accepts the connection
-    /// and then wedges (never reads) would otherwise hold the worker until TCP retransmission
+    /// and then wedges (never reads) would otherwise hold its lane until TCP retransmission
     /// gives up, which takes minutes.
     pub write_timeout_ms: u64,
 }
@@ -51,148 +34,174 @@ impl Default for RetryPolicy {
     }
 }
 
-/// A job in the worker's channel, with where to answer its outcome when someone waits for it.
-type Queued = (PrintJob, Option<oneshot::Sender<JobOutcome>>);
+/// The printers with a job printing or waiting, by address. A printer with nothing to print has
+/// no entry: the last job to leave its lane removes it.
+type Lanes = Mutex<HashMap<String, LaneEntry>>;
 
-/// Queues jobs and sends them to the printer's TCP socket, retrying by the policy.
+#[derive(Default)]
+struct LaneEntry {
+    /// Tokio's mutex hands the lock out in the order it was asked for: that order is the queue.
+    turn: Arc<tokio::sync::Mutex<()>>,
+    jobs: usize,
+}
+
+/// Sends jobs to network printers over their raw TCP socket, retrying by the policy.
 pub struct PrintQueue {
     policy: RetryPolicy,
-    /// Producer side: `enqueue` and `print` push jobs here.
-    tx: UnboundedSender<Queued>,
-    /// Consumer side, behind a `Mutex` so that `run(&self)` can take `&mut` to receive.
-    rx: Mutex<UnboundedReceiver<Queued>>,
+    lanes: Lanes,
 }
 
 impl PrintQueue {
     pub fn new(policy: RetryPolicy) -> Self {
-        let (tx, rx) = mpsc::unbounded_channel();
-        Self { policy, tx, rx: Mutex::new(rx) }
+        Self { policy, lanes: Lanes::default() }
     }
 
-    /// Queues a job and answers on the hand-over, before anything is printed.
-    pub fn enqueue(&self, job: PrintJob) -> Result<()> {
-        self.push(job, None)
+    /// Prints `payload` on the printer at `target`, after the jobs already printing or waiting for
+    /// it, and answers with what happened to the paper: `Ok` once the printer took every byte,
+    /// [`PeripheralError::Unreachable`] when no attempt reached it, and
+    /// [`PeripheralError::OutcomeUnknown`] when the connection failed with part of the job sent.
+    pub async fn print(&self, target: &NetworkTarget, payload: &[u8]) -> Result<()> {
+        let lane = Lane::join(&self.lanes, target.socket_addr());
+        let _turn = lane.turn.lock().await;
+        self.deliver(target, payload).await
     }
 
-    /// Prints a job and answers with what happened to the PAPER: `Ok` once the bytes
-    /// are on the printer, the unreachable error once every retry failed. The job still goes
-    /// through the single worker, so it never interleaves with another job's bytes, and its
-    /// outcome still reaches the `run` stream.
-    ///
-    /// `enqueue` answers on the hand-over: with the network printer switched off it says «done»
-    /// for a ticket that never comes out, so the till is not told and the device draining the
-    /// hub's queue would confirm it printed.
-    pub async fn print(&self, job: PrintJob) -> Result<()> {
-        let (reply, outcome) = oneshot::channel();
-        self.push(job, Some(reply))?;
-        match outcome.await {
-            Ok(JobOutcome::Completed { .. }) => Ok(()),
-            Ok(JobOutcome::Failed { error, .. }) => Err(PeripheralError::Unreachable(error)),
-            // The worker dropped the job without an outcome: it stopped, nothing was printed.
-            Err(_) => Err(PeripheralError::Unreachable(
-                "the print queue stopped before printing the job".into(),
+    /// Retries only what never reached the printer: once a byte of the job is on the socket the
+    /// paper may already be out, and sending it whole again would print it twice.
+    async fn deliver(&self, target: &NetworkTarget, payload: &[u8]) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            match self.send_once(target, payload).await {
+                Ok(()) => return Ok(()),
+                Err(Undelivered::PartlySent(why)) => {
+                    return Err(PeripheralError::OutcomeUnknown(why))
+                }
+                Err(Undelivered::NothingSent(why)) if attempt >= self.policy.max_attempts => {
+                    return Err(PeripheralError::Unreachable(why))
+                }
+                Err(Undelivered::NothingSent(why)) => {
+                    tracing::debug!(attempt, error = %why, "retrying print job");
+                    attempt += 1;
+                    tokio::time::sleep(Duration::from_millis(self.policy.backoff_ms)).await;
+                }
+            }
+        }
+    }
+
+    /// One attempt, within its own deadlines. A finished job is flushed and its connection closed,
+    /// so the printer sees where it ends.
+    async fn send_once(
+        &self,
+        target: &NetworkTarget,
+        payload: &[u8],
+    ) -> std::result::Result<(), Undelivered> {
+        let addr = target.socket_addr();
+        let mut stream = self.connect(&addr).await.map_err(Undelivered::NothingSent)?;
+        let mut sent = 0;
+        let written = tokio::time::timeout(
+            Duration::from_millis(self.policy.write_timeout_ms),
+            write_and_close(&mut stream, payload, &mut sent),
+        )
+        .await;
+        let why = match written {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(e)) => format!("{addr}: {e}"),
+            // Accepted the connection and then stopped reading.
+            Err(_elapsed) => {
+                format!("{addr}: write timed out after {} ms", self.policy.write_timeout_ms)
+            }
+        };
+        Err(Undelivered::after(why, sent, payload.len()))
+    }
+
+    async fn connect(&self, addr: &str) -> std::result::Result<TcpStream, String> {
+        let deadline = Duration::from_millis(self.policy.connect_timeout_ms);
+        match tokio::time::timeout(deadline, TcpStream::connect(addr)).await {
+            Ok(Ok(stream)) => Ok(stream),
+            Ok(Err(e)) => Err(format!("{addr}: {e}")),
+            // The connect was absorbed (loose cable, stale IP, filtered port).
+            Err(_elapsed) => Err(format!(
+                "{addr}: connect timed out after {} ms",
+                self.policy.connect_timeout_ms
             )),
         }
     }
+}
 
-    fn push(&self, job: PrintJob, reply: Option<oneshot::Sender<JobOutcome>>) -> Result<()> {
-        self.tx.send((job, reply)).map_err(|e| {
-            PeripheralError::InvalidPayload(format!("cola de impresión cerrada: {e}"))
-        })
+/// A job's place in its printer's lane. Leaving it, done or cancelled, removes the lane when no
+/// other job is printing or waiting there.
+struct Lane<'q> {
+    lanes: &'q Lanes,
+    key: String,
+    turn: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl<'q> Lane<'q> {
+    fn join(lanes: &'q Lanes, key: String) -> Self {
+        let mut map = lanes.lock().unwrap_or_else(PoisonError::into_inner);
+        let entry = map.entry(key.clone()).or_default();
+        entry.jobs += 1;
+        let turn = entry.turn.clone();
+        Self { lanes, key, turn }
     }
+}
 
-    /// Sends one job: opens the socket to the target and writes the payload. One attempt, with
-    /// its own deadlines — this call must never hang on the OS network timeouts,
-    /// because the worker processes jobs serially and every other printer waits behind it. A
-    /// timed-out attempt returns `Err`, so `process` retries it under the same `job_id` instead of
-    /// duplicating the print.
-    pub async fn send_once(&self, job: &PrintJob) -> Result<()> {
-        let addr = job.target.socket_addr();
-        let mut stream = match tokio::time::timeout(
-            Duration::from_millis(self.policy.connect_timeout_ms),
-            TcpStream::connect(&addr),
-        )
-        .await
-        {
-            Ok(Ok(stream)) => stream,
-            Ok(Err(e)) => return Err(e.into()),
-            // The connect was absorbed (loose cable, stale IP, filtered port): unreachable.
-            Err(_elapsed) => {
-                return Err(PeripheralError::Unreachable(format!(
-                    "{addr}: connect timed out after {} ms",
-                    self.policy.connect_timeout_ms
-                )))
-            }
-        };
-        match tokio::time::timeout(
-            Duration::from_millis(self.policy.write_timeout_ms),
-            stream.write_all(&job.payload),
-        )
-        .await
-        {
-            Ok(result) => result.map_err(Into::into),
-            // Accepted the connection and then wedged without reading: unreachable too.
-            Err(_elapsed) => Err(PeripheralError::Unreachable(format!(
-                "{addr}: write timed out after {} ms",
-                self.policy.write_timeout_ms
-            ))),
-        }
-    }
-
-    /// Worker loop: drains the queue, retrying by the policy, and sends every `JobOutcome` to
-    /// `outcomes` (the consumer maps it to `print_complete` / `print_error`).
-    pub async fn run(&self, outcomes: UnboundedSender<JobOutcome>) {
-        while let Some((job, reply)) = {
-            let mut rx = self.rx.lock().await;
-            rx.recv().await
-        } {
-            let outcome = self.process(job).await;
-            match &outcome {
-                JobOutcome::Completed { job_id } => {
-                    tracing::info!(?job_id, "print job completed");
-                }
-                JobOutcome::Failed { job_id, error } => {
-                    tracing::warn!(?job_id, %error, "print job failed");
-                }
-            }
-            // Whoever waits on `print` hears it first; one that gave up only loses its answer.
-            if let Some(reply) = reply {
-                let _ = reply.send(outcome.clone());
-            }
-            // If the consumer is gone, only the report is lost, not the processing of the queue.
-            let _ = outcomes.send(outcome);
-        }
-    }
-
-    async fn process(&self, mut job: PrintJob) -> JobOutcome {
-        loop {
-            match self.send_once(&job).await {
-                Ok(()) => return JobOutcome::Completed { job_id: job.job_id },
-                Err(e) => {
-                    job.attempts += 1;
-                    if job.attempts < self.policy.max_attempts {
-                        tracing::debug!(
-                            attempts = job.attempts,
-                            max = self.policy.max_attempts,
-                            error = %e,
-                            "retrying print job",
-                        );
-                        tokio::time::sleep(Duration::from_millis(self.policy.backoff_ms)).await;
-                    } else {
-                        return JobOutcome::Failed { job_id: job.job_id, error: e.to_string() };
-                    }
-                }
+impl Drop for Lane<'_> {
+    fn drop(&mut self) {
+        let mut map = self.lanes.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = map.get_mut(&self.key) {
+            entry.jobs -= 1;
+            if entry.jobs == 0 {
+                map.remove(&self.key);
             }
         }
     }
+}
+
+/// Why an attempt did not deliver its job.
+#[derive(Debug)]
+enum Undelivered {
+    /// Nothing reached the socket: sending again cannot print the job twice.
+    NothingSent(String),
+    /// Some of the job reached the socket before the failure.
+    PartlySent(String),
+}
+
+impl Undelivered {
+    /// A write that failed with `sent` of `total` bytes on the socket.
+    fn after(why: String, sent: usize, total: usize) -> Self {
+        if sent == 0 {
+            Self::NothingSent(why)
+        } else {
+            Self::PartlySent(format!("{why}, after {sent} of {total} bytes"))
+        }
+    }
+}
+
+/// Writes the whole payload, counting in `sent` what the socket took, then flushes and closes the
+/// sending side.
+async fn write_and_close(
+    stream: &mut TcpStream,
+    payload: &[u8],
+    sent: &mut usize,
+) -> std::io::Result<()> {
+    while *sent < payload.len() {
+        match stream.write(&payload[*sent..]).await? {
+            0 => return Err(std::io::ErrorKind::WriteZero.into()),
+            n => *sent += n,
+        }
+    }
+    stream.flush().await?;
+    stream.shutdown().await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::escpos::{self, DocumentType};
-    use crate::test_support::{unreachable_target, MockPrinter};
-    use std::sync::Arc;
+    use crate::test_support::{GatedPrinter, MockPrinter};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Instant;
     use tokio::io::AsyncReadExt;
     use tokio::net::TcpListener;
 
@@ -205,6 +214,11 @@ mod tests {
             connect_timeout_ms: 1000,
             write_timeout_ms: 1000,
         }
+    }
+
+    /// Larger than what loopback socket buffers absorb, so writing it really waits on the printer.
+    fn ticket_bigger_than_the_socket_buffers(byte: u8) -> Vec<u8> {
+        vec![byte; 16 * 1024 * 1024]
     }
 
     /// A "black hole" printer: a local address whose SYNs are absorbed — neither accepted nor
@@ -296,39 +310,51 @@ mod tests {
         }
     }
 
-    /// Starts the queue's worker and returns the receiver of its outcomes.
-    fn spawn_worker(queue: Arc<PrintQueue>) -> UnboundedReceiver<JobOutcome> {
-        let (tx, rx) = mpsc::unbounded_channel();
-        tokio::spawn(async move { queue.run(tx).await });
-        rx
-    }
-
-    fn job(target: NetworkTarget, payload: &[u8]) -> PrintJob {
-        PrintJob {
-            job_id: Some("j1".into()),
-            target,
-            payload: payload.to_vec(),
-            attempts: 0,
+    /// A switched-on printer serves EVERY connection, as a real one does, and hands back the bytes
+    /// of the first one that brought any. One that arrives empty — the late handshake of an
+    /// attempt that already gave up — is neither the job nor a reason to switch off again: a
+    /// printer that served ONE connection and then closed its port would turn it into a lost job
+    /// (app#3). The listener comes back still switched on, so the test can check what else
+    /// reached the paper afterwards.
+    async fn serve_until_a_job(listener: TcpListener) -> (Vec<u8>, TcpListener) {
+        loop {
+            let (mut sock, _) = listener.accept().await.expect("the printer accepts");
+            let mut buf = Vec::new();
+            let _ = sock.read_to_end(&mut buf).await;
+            if !buf.is_empty() {
+                return (buf, listener);
+            }
         }
     }
 
-    /// **What was queued reaches the printer byte for byte.** That is the whole point of the
-    /// queue: if the worker mangles or loses the payload, nobody notices until they look at the
-    /// paper.
+    /// What the switched-on printer receives AFTER the job is on paper, within `wait`: a second
+    /// copy of the job is a ticket printed twice, which a printer that accepts once and switches
+    /// off could not tell from one. Empty handshakes (attempts that gave up) are not paper.
+    async fn printed_afterwards(printer: &TcpListener, wait: Duration) -> Option<Vec<u8>> {
+        tokio::time::timeout(wait, async {
+            loop {
+                let (mut sock, _) = printer.accept().await.expect("the printer accepts");
+                let mut buf = Vec::new();
+                let _ = sock.read_to_end(&mut buf).await;
+                if !buf.is_empty() {
+                    return buf;
+                }
+            }
+        })
+        .await
+        .ok()
+    }
+
+    /// **What is printed reaches the printer byte for byte**, and the caller hears it only then:
+    /// if the payload is mangled or lost, nobody notices until they look at the paper.
     #[tokio::test]
-    async fn an_enqueued_job_reaches_the_printer_byte_for_byte() {
+    async fn a_printed_job_reaches_the_printer_byte_for_byte() {
         let mock = MockPrinter::start().await;
-        let queue = Arc::new(PrintQueue::new(fast_policy(3)));
-        let mut outcomes = spawn_worker(queue.clone());
+        let queue = PrintQueue::new(fast_policy(3));
 
-        let payload = b"hello escpos";
-        queue.enqueue(job(mock.target.clone(), payload)).unwrap();
+        queue.print(&mock.target, b"hello escpos").await.expect("a printer that takes the bytes");
 
-        assert!(
-            matches!(outcomes.recv().await, Some(JobOutcome::Completed { .. })),
-            "a send that arrives is reported as completed"
-        );
-        assert_eq!(mock.captured_bytes().await, payload);
+        assert_eq!(mock.captured_bytes().await, b"hello escpos");
         assert!(mock.accepted(), "the connection to the printer was opened");
     }
 
@@ -337,8 +363,7 @@ mod tests {
     #[tokio::test]
     async fn a_rendered_receipt_travels_whole_including_the_paper_cut() {
         let mock = MockPrinter::start().await;
-        let queue = Arc::new(PrintQueue::new(fast_policy(3)));
-        let mut outcomes = spawn_worker(queue.clone());
+        let queue = PrintQueue::new(fast_policy(3));
 
         let bytes = escpos::render_document(
             DocumentType::Receipt,
@@ -350,8 +375,7 @@ mod tests {
             }),
         )
         .expect("a well-formed receipt renders");
-        queue.enqueue(job(mock.target.clone(), &bytes)).unwrap();
-        outcomes.recv().await.expect("there is an outcome");
+        queue.print(&mock.target, &bytes).await.expect("printed");
 
         let got = mock.captured_bytes().await;
         assert!(
@@ -390,44 +414,9 @@ mod tests {
         accepted.expect("and the listener sees the connection");
     }
 
-    /// A switched-on printer serves EVERY connection, as a real one does, and hands back the bytes
-    /// of the first one that brought any. One that arrives empty — the late handshake of an
-    /// attempt that already gave up — is neither the job nor a reason to switch off again: a
-    /// printer that served ONE connection and then closed its port would turn it into a lost job
-    /// (app#3). The listener comes back still switched on, so the test can check what else
-    /// reached the paper afterwards.
-    async fn serve_until_a_job(listener: TcpListener) -> (Vec<u8>, TcpListener) {
-        loop {
-            let (mut sock, _) = listener.accept().await.expect("the printer accepts");
-            let mut buf = Vec::new();
-            let _ = sock.read_to_end(&mut buf).await;
-            if !buf.is_empty() {
-                return (buf, listener);
-            }
-        }
-    }
-
-    /// What the switched-on printer receives AFTER the job is on paper, within `wait`: a second
-    /// copy of the job is a ticket printed twice, which a printer that accepts once and switches
-    /// off could not tell from one. Empty handshakes (attempts that gave up) are not paper.
-    async fn printed_afterwards(printer: &TcpListener, wait: Duration) -> Option<Vec<u8>> {
-        tokio::time::timeout(wait, async {
-            loop {
-                let (mut sock, _) = printer.accept().await.expect("the printer accepts");
-                let mut buf = Vec::new();
-                let _ = sock.read_to_end(&mut buf).await;
-                if !buf.is_empty() {
-                    return buf;
-                }
-            }
-        })
-        .await
-        .ok()
-    }
-
-    /// **A printer switched off for a moment does not lose the job.** This is what the queue is
-    /// for: the first attempt fails with the port closed and a later retry, with the printer back,
-    /// delivers. Without it a ticket is lost every time someone trips over the cable.
+    /// **A printer switched off for a moment does not lose the job.** The first attempt fails with
+    /// the port closed (nothing was sent, so trying again is safe) and a later one, with the
+    /// printer back, delivers. Without it a ticket is lost every time someone trips over the cable.
     #[tokio::test]
     async fn a_printer_that_comes_back_still_gets_its_job() {
         // Off for longer than one attempt's connect deadline, so the first attempt FAILS while the
@@ -451,24 +440,19 @@ mod tests {
             serve_until_a_job(listener).await
         });
 
-        // Deterministic by ORDER, not by speed: the worker and the printer share this test's one
+        // Deterministic by ORDER, not by speed: the job and the printer share this test's one
         // thread (`#[tokio::test]` is current-thread) and its timer, which fires deadlines in
         // order. The printer's 300 ms falls after the first attempt's 100 ms deadline and before
         // the 49 back-offs of 20 ms (980 ms) the queue waits at least before giving up, however
         // late a loaded runner wakes the thread.
-        let queue = Arc::new(PrintQueue::new(RetryPolicy {
+        let queue = PrintQueue::new(RetryPolicy {
             max_attempts: 50,
             backoff_ms: 20,
             connect_timeout_ms: CONNECT_DEADLINE_MS,
             write_timeout_ms: 1000,
-        }));
-        let mut outcomes = spawn_worker(queue.clone());
-        queue.enqueue(job(target, b"resilient job")).unwrap();
+        });
+        queue.print(&target, b"resilient job").await.expect("printed after the recovery");
 
-        assert!(
-            matches!(outcomes.recv().await, Some(JobOutcome::Completed { .. })),
-            "the job completes after the recovery, it is not dropped"
-        );
         let (paper, printer) = revive.await.unwrap();
         assert_eq!(
             paper,
@@ -476,7 +460,7 @@ mod tests {
             "and the delivered payload is the original, not one truncated by the failed attempts"
         );
         // And ONCE: a queue that went on sending after the success would hand the printer a
-        // second copy — it is already in the printer's backlog by the time `Completed` arrives.
+        // second copy.
         assert_eq!(
             printed_afterwards(&printer, Duration::from_millis(50)).await,
             None,
@@ -484,25 +468,20 @@ mod tests {
         );
     }
 
-    /// **When the attempts run out the job is reported as failed, it does not disappear.** The
-    /// consumer maps this outcome to `print_error`; an optimistic `Completed` here would be a
-    /// ticket nobody printed and nobody missed.
+    /// **A switched-off printer is an error for whoever printed**, with the stable unreachable
+    /// code the shell maps to «not printed» and a reason in the message.
     #[tokio::test]
-    async fn a_job_that_never_lands_ends_as_failed_with_the_reason() {
-        let queue = Arc::new(PrintQueue::new(fast_policy(3)));
-        let mut outcomes = spawn_worker(queue.clone());
+    async fn printing_to_a_switched_off_printer_fails_for_the_caller() {
+        let printer = SwitchedOffPrinter::new();
+        let queue = PrintQueue::new(RetryPolicy { connect_timeout_ms: 100, ..fast_policy(2) });
 
-        queue
-            .enqueue(job(unreachable_target(), b"never lands"))
-            .unwrap();
+        let err = queue
+            .print(&printer.target, b"ticket")
+            .await
+            .expect_err("a ticket that never reached the printer cannot be reported as printed");
 
-        match outcomes.recv().await {
-            Some(JobOutcome::Failed { job_id, error }) => {
-                assert_eq!(job_id.as_deref(), Some("j1"), "the id comes back so it can be correlated");
-                assert!(!error.is_empty(), "the failure has to say why");
-            }
-            other => panic!("an unreachable printer cannot complete: {other:?}"),
-        }
+        assert_eq!(err.code(), "printer_unreachable", "got {err}");
+        assert!(err.to_string().contains(&printer.target.socket_addr()), "it says which printer: {err}");
     }
 
     /// The policy is **honoured**: with `max_attempts: 1` there is no retry. Pinning it stops a
@@ -515,34 +494,20 @@ mod tests {
     /// test about the retry, not about how fast each OS says «refused».
     #[tokio::test]
     async fn a_single_attempt_policy_does_not_retry() {
-        let policy = RetryPolicy {
-            backoff_ms: 10_000,
-            ..fast_policy(1)
-        };
+        let printer = SwitchedOffPrinter::new();
+        let policy = RetryPolicy { backoff_ms: 10_000, connect_timeout_ms: 100, ..fast_policy(1) };
         let backoff = Duration::from_millis(policy.backoff_ms);
-        let queue = Arc::new(PrintQueue::new(policy));
-        let started = std::time::Instant::now();
-        let outcome = queue
-            .process(job(unreachable_target(), b"one shot"))
-            .await;
+        let queue = PrintQueue::new(policy);
+        let started = Instant::now();
 
-        assert!(matches!(outcome, JobOutcome::Failed { .. }));
+        let printed = queue.print(&printer.target, b"one shot").await;
+
+        assert!(matches!(printed, Err(PeripheralError::Unreachable(_))), "got {printed:?}");
         assert!(
             started.elapsed() < backoff,
             "a single attempt must not wait any backoff (took {:?}, backoff {backoff:?})",
             started.elapsed()
         );
-    }
-
-    /// Queueing into a queue whose worker died is an explicit error, not a job that evaporates.
-    #[tokio::test]
-    async fn enqueueing_into_a_closed_queue_is_refused() {
-        let queue = PrintQueue::new(fast_policy(1));
-        queue.rx.lock().await.close();
-        let err = queue
-            .enqueue(job(unreachable_target(), b"nowhere"))
-            .expect_err("a closed queue takes no jobs");
-        assert!(matches!(err, PeripheralError::InvalidPayload(_)));
     }
 
     /// The black hole really absorbs the connect on this OS: neither accepted nor
@@ -557,32 +522,20 @@ mod tests {
         assert!(probe.is_err(), "a black hole must leave the connect hanging, got {probe:?}");
     }
 
-    /// **The connect deadline is the queue's own, not the OS one.** Against a printer
-    /// that absorbs the connection without accepting or refusing it, `send_once` must give up
-    /// within its configured deadline; inheriting the OS timeout means tens of seconds with the
-    /// worker parked and every other printer's jobs behind it.
+    /// **The connect deadline is the queue's own, not the OS one.** Against a printer that absorbs
+    /// the connection without accepting or refusing it, an attempt gives up within its configured
+    /// deadline, and as an attempt that sent nothing: trying again is safe.
     #[tokio::test]
-    async fn send_once_gives_up_within_its_own_connect_deadline() {
+    async fn an_attempt_gives_up_within_its_own_connect_deadline() {
         let hole = BlackHolePrinter::start().await;
-        let queue = PrintQueue::new(RetryPolicy {
-            max_attempts: 1,
-            backoff_ms: 10,
-            connect_timeout_ms: 100,
-            write_timeout_ms: 1000,
-        });
+        let queue = PrintQueue::new(RetryPolicy { connect_timeout_ms: 100, ..fast_policy(1) });
 
-        let started = std::time::Instant::now();
-        let result = tokio::time::timeout(
-            Duration::from_secs(2),
-            queue.send_once(&job(hole.target.clone(), b"stuck")),
-        )
-        .await
-        .expect("send_once must give up within its own connect deadline, not the OS one");
+        let started = Instant::now();
+        let result = tokio::time::timeout(Duration::from_secs(2), queue.send_once(&hole.target, b"stuck"))
+            .await
+            .expect("an attempt must give up within its own connect deadline, not the OS one");
 
-        assert!(
-            matches!(result, Err(PeripheralError::Unreachable(_))),
-            "an absorbed connect is the printer being unreachable, got {result:?}"
-        );
+        assert!(matches!(result, Err(Undelivered::NothingSent(_))), "got {result:?}");
         assert!(
             started.elapsed() < Duration::from_secs(1),
             "the 100 ms deadline must bound the attempt (took {:?})",
@@ -590,204 +543,194 @@ mod tests {
         );
     }
 
-    /// **A printer that accepts and then wedges cannot hold the worker either.** The write gets
-    /// its own deadline: a payload bigger than the socket buffers against a peer that never
-    /// reads would otherwise block `write_all` until TCP retransmission gives up (minutes).
+    /// A write that fails before the socket took a byte sent nothing, so it may be tried again;
+    /// one byte on the socket is enough for the paper to be in doubt.
+    #[test]
+    fn a_failed_write_is_safe_to_retry_only_with_nothing_on_the_socket() {
+        let why = || "reset".to_string();
+        assert!(matches!(Undelivered::after(why(), 0, 512), Undelivered::NothingSent(_)));
+        match Undelivered::after(why(), 1, 512) {
+            Undelivered::PartlySent(message) => assert!(message.contains("1 of 512"), "{message}"),
+            other => panic!("one byte on the socket is not «nothing sent»: {other:?}"),
+        }
+    }
+
+    /// **A printer that accepts, takes part of the ticket and wedges is not sent it again.** The
+    /// write has its own deadline, so the lane is not held for minutes; and since part of the
+    /// ticket may be on the paper, the caller hears that nobody can tell whether it came out, and
+    /// the printer sees one connection however many attempts the policy allows.
     ///
     /// Not on Windows: there the premise does not hold. Winsock takes the whole 16 MiB of a
-    /// non-blocking send into its own buffers while the peer reads nothing, so `write_all` returns
+    /// non-blocking send into its own buffers while the peer reads nothing, so the write returns
     /// `Ok` and no stall exists for the deadline to cut. The deadline is the same code on every OS
-    /// (`tokio::time::timeout` around the write) and Linux and macOS still exercise it.
+    /// and Linux and macOS still exercise it.
     #[tokio::test]
     #[cfg_attr(
         windows,
         ignore = "Winsock buffers the whole payload of a non-blocking send: the write never stalls"
     )]
-    async fn send_once_gives_up_on_a_printer_that_accepts_but_never_reads() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let wedged = tokio::spawn(async move {
-            let (_sock, _) = listener.accept().await.unwrap();
-            // Hold the socket open without reading a byte: the sender's buffers fill and stay full.
-            tokio::time::sleep(Duration::from_secs(10)).await;
-        });
+    async fn a_wedged_printer_that_took_part_of_the_ticket_is_not_sent_it_again() {
+        let printer = GatedPrinter::start().await;
+        let queue = PrintQueue::new(RetryPolicy { write_timeout_ms: 100, ..fast_policy(3) });
 
-        let queue = PrintQueue::new(RetryPolicy {
-            max_attempts: 1,
-            backoff_ms: 10,
-            connect_timeout_ms: 1000,
-            write_timeout_ms: 100,
-        });
-        // Well past what loopback socket buffers absorb, so the write really stalls.
-        let payload = vec![0x20u8; 16 * 1024 * 1024];
-
-        let result = tokio::time::timeout(
+        let err = tokio::time::timeout(
             Duration::from_secs(2),
-            queue.send_once(&job(
-                NetworkTarget {
-                    host: addr.ip().to_string(),
-                    port: addr.port(),
-                },
-                &payload,
-            )),
+            queue.print(&printer.target, &ticket_bigger_than_the_socket_buffers(0x20)),
         )
         .await
-        .expect("the write must give up within its own deadline, not the OS retransmission one");
+        .expect("the write must give up within its own deadline, not the OS retransmission one")
+        .expect_err("a ticket the printer stopped reading is not a printed one");
 
-        assert!(
-            matches!(result, Err(PeripheralError::Unreachable(_))),
-            "a wedged printer is unreachable for the queue, got {result:?}"
-        );
-        wedged.abort();
+        assert_eq!(err.code(), "print_outcome_unknown", "got {err}");
+        assert_eq!(printer.accepted(), 1, "the ticket was sent again");
     }
 
-    /// **One dead printer does not stop the drain for the healthy ones** (bar, kitchen and till
-    /// share the one serial worker). The job against the black hole fails within its
-    /// bounded retries and the next job — a different, healthy printer — still prints.
-    #[tokio::test]
-    async fn one_dead_printer_does_not_stall_the_healthy_ones_jobs() {
-        let hole = BlackHolePrinter::start().await;
-        let mock = MockPrinter::start().await;
-        let queue = Arc::new(PrintQueue::new(RetryPolicy {
-            max_attempts: 3,
-            backoff_ms: 10,
-            connect_timeout_ms: 100,
-            write_timeout_ms: 1000,
-        }));
-        let mut outcomes = spawn_worker(queue.clone());
-
-        let started = std::time::Instant::now();
-        queue
-            .enqueue(PrintJob {
-                job_id: Some("dead".into()),
-                target: hole.target.clone(),
-                payload: b"never lands".to_vec(),
-                attempts: 0,
-            })
-            .unwrap();
-        queue
-            .enqueue(PrintJob {
-                job_id: Some("alive".into()),
-                target: mock.target.clone(),
-                payload: b"bar ticket".to_vec(),
-                attempts: 0,
-            })
-            .unwrap();
-
-        let first = tokio::time::timeout(Duration::from_secs(2), outcomes.recv())
-            .await
-            .expect("the dead printer's job must fail within its bounded retries, not the OS timeout")
-            .unwrap();
-        match first {
-            JobOutcome::Failed { job_id, .. } => {
-                assert_eq!(job_id.as_deref(), Some("dead"), "the failed job keeps its id for retry")
+    /// A printer that takes the first `after` bytes of every job and then drops the connection with
+    /// the rest unread, which makes its side answer with a reset: what a printer does when it jams
+    /// or loses power halfway through a ticket. Counts the connections it was offered.
+    async fn printer_that_resets_after(after: usize) -> (NetworkTarget, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let connections = Arc::new(AtomicUsize::new(0));
+        let counted = connections.clone();
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let mut head = vec![0u8; after];
+                let _ = sock.read_exact(&mut head).await;
             }
-            other => panic!("a black-holed printer cannot complete: {other:?}"),
-        }
-        // The failure must have waited out the connect deadline on every attempt: an instant
-        // refusal or reset would also end as `Failed`, without exercising it.
-        assert!(
-            started.elapsed() >= Duration::from_millis(300),
-            "three attempts must each wait out the 100 ms connect deadline (took {:?})",
-            started.elapsed()
-        );
-
-        let second = tokio::time::timeout(Duration::from_secs(2), outcomes.recv())
-            .await
-            .expect("the healthy printer's job must follow right behind the bounded failure")
-            .unwrap();
-        match second {
-            JobOutcome::Completed { job_id } => assert_eq!(job_id.as_deref(), Some("alive")),
-            other => panic!("the healthy printer must still get its job: {other:?}"),
-        }
-        assert_eq!(mock.captured_bytes().await, b"bar ticket");
+        });
+        (NetworkTarget { host: addr.ip().to_string(), port: addr.port() }, connections)
     }
 
-    // ── Whoever prints hears what happened to the PAPER, not to the hand-over ───────────────────
-    // `enqueue` answers as soon as the job is in memory: with the network printer switched off the
-    // till would hear «done» and the device draining the hub's queue would confirm «printed» for a
-    // ticket that never came out. `print` waits for the job's own outcome, retries included.
-
-    /// A switched-off printer is an ERROR for whoever asked, with the stable unreachable code the
-    /// shell already maps to «not printed».
+    /// **A ticket cut halfway is never sent again on its own.** Part of it may already be on the
+    /// paper; sending it whole again prints it twice. The caller hears that nobody can tell whether
+    /// it came out, so a person decides.
     #[tokio::test]
-    async fn printing_to_a_switched_off_printer_fails_for_the_caller() {
-        let printer = SwitchedOffPrinter::new();
-        let queue = Arc::new(PrintQueue::new(fast_policy(2)));
-        let _outcomes = spawn_worker(queue.clone());
+    #[cfg_attr(
+        windows,
+        ignore = "Winsock buffers the whole payload of a non-blocking send: the write never meets the reset"
+    )]
+    async fn a_printer_that_resets_halfway_through_a_ticket_is_not_sent_it_again() {
+        let (target, connections) = printer_that_resets_after(1024).await;
+        let queue = PrintQueue::new(fast_policy(3));
 
         let err = queue
-            .print(job(printer.target.clone(), b"ticket"))
+            .print(&target, &ticket_bigger_than_the_socket_buffers(0x20))
             .await
-            .expect_err("a ticket that never reached the printer cannot be reported as printed");
+            .expect_err("a reset in the middle of the ticket is not a printed ticket");
 
-        assert_eq!(err.code(), "printer_unreachable", "got {err}");
+        assert_eq!(err.code(), "print_outcome_unknown", "got {err}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(connections.load(Ordering::SeqCst), 1, "the ticket was sent again");
     }
 
-    /// `print` answers only once the bytes are on the printer, never on the hand-over.
+    // ── One lane per printer ─────────────────────────────────────────────────────────────────
+
+    /// **Jobs for one printer never overlap and keep their order**, however many callers print at
+    /// once: while a ticket is half-written the next ones do not even connect, and once it is done
+    /// they follow in the order they were asked for.
     #[tokio::test]
-    async fn printing_answers_after_the_paper_reached_the_printer() {
-        let mock = MockPrinter::start().await;
-        let queue = Arc::new(PrintQueue::new(fast_policy(3)));
-        let _outcomes = spawn_worker(queue.clone());
+    #[cfg_attr(
+        windows,
+        ignore = "Winsock buffers the whole payload of a non-blocking send: the first job never holds the printer"
+    )]
+    async fn jobs_for_one_printer_never_overlap_and_keep_their_order() {
+        let printer = GatedPrinter::start().await;
+        let queue = Arc::new(PrintQueue::new(RetryPolicy { write_timeout_ms: 5000, ..fast_policy(3) }));
+        let first = ticket_bigger_than_the_socket_buffers(b'A');
+        let print = |payload: Vec<u8>| {
+            let (queue, target) = (queue.clone(), printer.target.clone());
+            tokio::spawn(async move { queue.print(&target, &payload).await })
+        };
 
-        queue
-            .print(job(mock.target.clone(), b"kitchen order"))
-            .await
-            .expect("a printer that takes the bytes is a printed job");
-
-        assert_eq!(mock.captured_bytes().await, b"kitchen order");
-    }
-
-    /// The retries still happen before the answer: a printer that comes back on during them prints,
-    /// and the caller hears «printed», not the first failed attempt.
-    #[tokio::test]
-    async fn a_printer_switched_on_during_the_retries_is_a_printed_job() {
-        let printer = SwitchedOffPrinter::new();
-        let target = printer.target.clone();
-        let policy = RetryPolicy { max_attempts: 20, backoff_ms: 50, connect_timeout_ms: 100, write_timeout_ms: 1000 };
-        let queue = Arc::new(PrintQueue::new(policy));
-        let _outcomes = spawn_worker(queue.clone());
-
-        let printing = tokio::spawn({
-            let queue = queue.clone();
-            async move { queue.print(job(target, b"late")).await }
-        });
+        let mut printing = vec![print(first.clone())];
+        printer.wait_for_connections(1).await;
+        for next in [b"second ticket".to_vec(), b"third ticket".to_vec()] {
+            printing.push(print(next));
+            // Lets the job ask for its turn before the next one does.
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let (got, _printer) = serve_until_a_job(printer.switch_on()).await;
+        assert_eq!(printer.accepted(), 1, "a job connected while another was half-written");
 
-        printing.await.unwrap().expect("printed on a later attempt");
-        assert_eq!(got, b"late");
+        printer.release();
+        for job in printing {
+            job.await.unwrap().expect("printed");
+        }
+        assert_eq!(
+            printer.jobs(3).await,
+            vec![first, b"second ticket".to_vec(), b"third ticket".to_vec()]
+        );
     }
 
-    /// The other producers of the worker (the outcome stream the app logs) keep hearing every job.
+    /// The same turns hold for a printer that never answers, on every system: the second job only
+    /// starts trying once the first one ran out of attempts.
     #[tokio::test]
-    async fn a_printed_job_is_still_reported_on_the_outcome_stream() {
-        let mock = MockPrinter::start().await;
-        let queue = Arc::new(PrintQueue::new(fast_policy(3)));
-        let mut outcomes = spawn_worker(queue.clone());
+    async fn jobs_for_a_printer_that_never_answers_wait_their_turn() {
+        let hole = BlackHolePrinter::start().await;
+        let queue = Arc::new(PrintQueue::new(RetryPolicy { connect_timeout_ms: 150, ..fast_policy(2) }));
+        let started = Instant::now();
 
-        queue.print(job(mock.target.clone(), b"x")).await.unwrap();
-
-        assert!(matches!(outcomes.recv().await, Some(JobOutcome::Completed { .. })));
-    }
-
-    /// A job the worker dropped without an outcome (it stopped mid-job) was NOT printed: the caller
-    /// hears the unreachable error, never «printed». It is the only test that catches the dropped
-    /// reply mapped to `Ok(())`.
-    #[tokio::test]
-    async fn a_job_the_worker_dropped_without_an_outcome_is_not_printed() {
-        let queue = Arc::new(PrintQueue::new(fast_policy(1)));
-        // No worker running: the job is pulled by hand and its reply dropped unanswered, which is
-        // what a worker that dies between taking the job and reporting it leaves behind.
-        let printing = tokio::spawn({
-            let queue = queue.clone();
-            async move { queue.print(job(unreachable_target(), b"x")).await }
+        let first = tokio::spawn({
+            let (queue, target) = (queue.clone(), hole.target.clone());
+            async move { queue.print(&target, b"first").await }
         });
-        let (_job, reply) = queue.rx.lock().await.recv().await.expect("the job was handed over");
-        drop(reply);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let second = queue.print(&hole.target, b"second").await;
 
-        let err = printing.await.unwrap().expect_err("a job nobody printed cannot be «printed»");
-        assert_eq!(err.code(), "printer_unreachable", "got {err}");
+        assert!(matches!(first.await.unwrap(), Err(PeripheralError::Unreachable(_))));
+        assert!(matches!(second, Err(PeripheralError::Unreachable(_))));
+        assert!(
+            started.elapsed() >= Duration::from_millis(600),
+            "two jobs of two 150 ms attempts each, one after the other (took {:?})",
+            started.elapsed()
+        );
+    }
+
+    /// **A printer that never answers does not hold up another printer's ticket**: the bar's
+    /// printer being unplugged must not leave the kitchen waiting out its retries.
+    #[tokio::test]
+    async fn a_dead_printer_does_not_hold_up_another_printers_job() {
+        let hole = BlackHolePrinter::start().await;
+        let mock = MockPrinter::start().await;
+        let queue = Arc::new(PrintQueue::new(RetryPolicy { connect_timeout_ms: 2000, ..fast_policy(3) }));
+
+        let dead = tokio::spawn({
+            let (queue, target) = (queue.clone(), hole.target.clone());
+            async move { queue.print(&target, b"never lands").await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        tokio::time::timeout(Duration::from_secs(1), queue.print(&mock.target, b"kitchen ticket"))
+            .await
+            .expect("the healthy printer's job must not wait behind the dead one")
+            .expect("printed");
+        assert_eq!(mock.captured_bytes().await, b"kitchen ticket");
+        assert!(!dead.is_finished(), "the dead printer's job is still trying meanwhile");
+        dead.abort();
+    }
+
+    /// **A printer with nothing to print keeps no lane**, also when a caller gave up waiting its
+    /// turn: a till that has printed to many addresses over a day does not keep one per address.
+    #[tokio::test]
+    async fn a_printer_with_nothing_to_print_keeps_no_lane() {
+        let (bar, kitchen) = (MockPrinter::start().await, MockPrinter::start().await);
+        let queue = Arc::new(PrintQueue::new(RetryPolicy { connect_timeout_ms: 300, ..fast_policy(1) }));
+        queue.print(&bar.target, b"bar").await.expect("printed");
+        queue.print(&kitchen.target, b"kitchen").await.expect("printed");
+        assert!(queue.lanes.lock().unwrap().is_empty(), "a lane outlived its jobs");
+
+        let hole = BlackHolePrinter::start().await;
+        let print = |payload: &'static [u8]| {
+            let (queue, target) = (queue.clone(), hole.target.clone());
+            tokio::spawn(async move { queue.print(&target, payload).await })
+        };
+        let (holding, waiting) = (print(b"first"), print(b"second"));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        waiting.abort();
+        assert!(waiting.await.is_err(), "the waiting caller gave up");
+        let _ = holding.await;
+        assert!(queue.lanes.lock().unwrap().is_empty(), "a caller that gave up left its lane behind");
     }
 }

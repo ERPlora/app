@@ -30,7 +30,7 @@ driver**, y por ahí han vuelto los dos:
 
 | `printer_id` | Dónde | Transporte | Cola + reintentos |
 |---|---|---|---|
-| `network:{ip}:{port}` | en todas partes | ESC/POS por TCP al 9100 | **sí** (`queue`) |
+| `network:{ip}:{port}` | en todas partes | ESC/POS por TCP al 9100 | **sí** (`queue`: una por impresora) |
 | `bluetooth:{mac}` | **solo Android** (ADR-0204, hub#388) | SPP, en el plugin Kotlin | no — fase 1 |
 | `usb:{queue}` | **solo escritorio** (hub#1083) | `lp -o raw` a la cola del SO (`usb`) | no — fase 1 |
 
@@ -40,8 +40,15 @@ transporte. Lo que cambia es por dónde salen los bytes.
 - **USB no lleva driver nuestro.** El transporte genérico es la cola RAW del SO (CUPS en macOS y
   Linux); el driver lo escriben Star y Epson, y ESC/POS ya es el lenguaje universal que generamos
   entero. Descartados por reintroducir el problema del driver: `libusb`, WebUSB, OPOS/JavaPOS.
-- **Fase 1 = sin cola** para Bluetooth y USB: `PrintJob.target` es `NetworkTarget` y la política de
-  reintentos de `queue` está escrita alrededor de un `connect` TCP. El fallo no se pierde: vuelve
+- **La cola de red es una por impresora** (`queue`): los trabajos de una misma dirección, el pulso
+  del cajón incluido, salen de uno en uno y en orden, sin mezclar sus bytes, y una impresora apagada
+  solo retiene los suyos. Solo se reintenta lo que no llegó a mandarse (no conecta): con una parte del
+  trabajo ya en el socket, una conexión que se corta o se queda parada vuelve
+  `print_outcome_unknown` y no se repite, porque el papel puede haber salido y repetirlo lo imprime
+  dos veces. Un trabajo que nombra la dirección vieja de una impresora que el vigilante encontró por
+  su MAC en otra sale por la nueva (`DeviceRegistry::current_target`).
+- **Fase 1 = sin cola** para Bluetooth y USB: la política de reintentos de `queue` está escrita
+  alrededor de un `connect` TCP. El fallo no se pierde: vuelve
   al llamante y el print host marca el trabajo `failed`. Matiz del USB: el `Ok` de `lp` significa
   que **el spooler aceptó el trabajo**, que es hasta donde ve `lp`; sin papel o con el cable fuera
   el trabajo se queda **retenido en la cola del SO** (con el título `ERPlora`, para reconocerlo
@@ -95,12 +102,12 @@ de diagnóstico de 80 mm en un PNG.
 | Módulo Rust | Origen Python | Qué hace |
 |---|---|---|
 | `protocol` | `erplora_bridge/protocol.py`, `Protocol.kt` | Tipos `serde` de `Command`/`Event`/`PrinterInfo`/`Device`. **Elimina** `toggle_keyboard`, evento `barcode`, `keyboard_toggled`. |
-| `discovery` | `hardware/discovery.py` (solo rama `network`) | `parse_printer_id`, escaneo de subred /24 al 9100, mDNS, enriquecido MAC. |
+| `discovery` | `hardware/discovery.py` (solo rama `network`) | `parse_printer_id`, escaneo de subred /24 al 9100, mDNS (con fabricante, modelo y nombre en la red del anuncio), enriquecido MAC. |
 | `usb` | *(nuevo, hub#1083)* | Cola RAW del SO en macOS/Linux: `lp -d <cola> -o raw` y enumeración por `lpstat -v`. Sustituye al `_discover_usb` de `pyusb`, que sí era un driver. |
 | `escpos` | `hardware/printer.py` + `_RawNetworkPrinter` (`discovery.py`) | Renderizadores por `document_type` y el papel según el perfil de la impresora (ver [El papel](#el-papel-perfil-de-la-impresora)). |
-| `drawer` | `hardware/drawer.py` | Kick ESC/POS pin 2/5 por el socket de la impresora. |
-| `queue` | *(nuevo)* | Cola + reintentos (§2.7). En Python la impresión era síncrona. |
-| `registry` | `hardware/network.py` + `hardware/watchdog.py` | Registro persistente `devices.json`, MAC vía ARP, watchdog de re-localización por DHCP. |
+| `drawer` | `hardware/drawer.py` | Kick ESC/POS pin 2/5, por la cola de la impresora. |
+| `queue` | *(nuevo)* | Una cola por impresora de red, con reintento solo de lo que no llegó. En Python la impresión era síncrona. |
+| `registry` | `hardware/network.py` + `hardware/watchdog.py` | Registro persistente `devices.json`, MAC vía ARP, watchdog de re-localización por DHCP y la dirección de ahora de una impresora que se movió. |
 
 Lo que **no** se porta: `hardware/scanner.py` y `toggle_keyboard`/teclado virtual. El USB
 (`pyusb`) y el Bluetooth (`pyserial`) no se portaron tampoco — volvieron por otra vía, sin driver
@@ -111,7 +118,8 @@ propio: la cola del SO y el plugin Kotlin.
 **Implementado**: los módulos (`protocol`, `discovery`, `escpos`, `drawer`, `queue`,
 `registry`, `usb`, `lib`) tienen lógica real, no firmas con `todo!()`. `cargo test -p erplora-peripherals`
 corre en verde (render ESC/POS contra bytes esperados, los tres caminos del papel, el QR dibujado
-leído de vuelta, cola/reintentos contra un socket, apertura de cajón, sonda del watchdog, discovery).
+leído de vuelta, la cola por impresora contra sockets que se cortan a medias o no contestan, apertura
+de cajón, sonda del watchdog, discovery).
 
 > 🪦 Hubo un módulo `printer` con una capa de traits (`Printer`/`CashDrawer`) y **su propia**
 > política de reintentos, propuesta en pm#4 y nunca consumida: la app instalable encola por `queue`

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 
 use self::mac::normalize_mac;
+use crate::print_target::NetworkTarget;
 use crate::protocol::Device;
 use crate::Result;
 
@@ -135,7 +136,8 @@ impl DeviceRegistry {
                  registry (an OS print queue registers through its printer_id)"
             )));
         }
-        self.upsert(device_key(mac.as_deref(), ip, port), mac, ip, port, name, kind, false)
+        let key = device_key(mac.as_deref(), ip, port);
+        self.upsert(Entry { key, mac, ip, port, name, kind, manual: false })
     }
 
     /// Adds or updates an **OS print queue** (`usb:{queue}`), identified by its whole
@@ -164,7 +166,8 @@ impl DeviceRegistry {
             }
             Err(exc) => return Err(exc),
         }
-        self.upsert(printer_id.to_string(), None, "", 0, name, KIND_USB, false)
+        let key = printer_id.to_string();
+        self.upsert(Entry { key, mac: None, ip: "", port: 0, name, kind: KIND_USB, manual: false })
     }
 
     /// Adds a network printer whose address the owner TYPED: the same entry a scan would leave,
@@ -175,63 +178,69 @@ impl DeviceRegistry {
                 "`{name}` has no address to register"
             )));
         }
-        self.upsert(device_key(None, ip, port), None, ip, port, name, "network", true)
+        let key = device_key(None, ip, port);
+        self.upsert(Entry { key, mac: None, ip, port, name, kind: "network", manual: true })
     }
 
     /// The write itself, once the identity is settled. Keeps `first_seen`, `role` and the
     /// [`Device::manual`] mark: a scan that sees a typed printer does not demote it to scanned.
-    #[expect(clippy::too_many_arguments, reason = "excused until its fields travel as one struct")]
-    fn upsert(
-        &self,
-        key: String,
-        mac: Option<String>,
-        ip: &str,
-        port: u16,
-        name: &str,
-        kind: &str,
-        manual: bool,
-    ) -> Result<Device> {
+    fn upsert(&self, entry: Entry<'_>) -> Result<Device> {
         let now = now_iso();
-
         let device = {
             let mut map = self.devices.write().expect("registry lock poisoned");
-            match map.get_mut(&key) {
+            match map.get_mut(&entry.key) {
                 Some(existing) => {
-                    existing.ip = ip.to_string();
-                    existing.port = port;
-                    existing.name = name.to_string();
-                    existing.kind = kind.to_string();
+                    move_to(existing, entry.ip);
+                    existing.port = entry.port;
+                    existing.name = entry.name.to_string();
+                    existing.kind = entry.kind.to_string();
                     existing.last_seen = now;
-                    existing.manual |= manual;
+                    existing.manual |= entry.manual;
                     // A MAC that shows up later (e.g. ARP answers on the second scan) enriches
                     // the entry, but a known one is never erased.
-                    if mac.is_some() {
-                        existing.mac = mac;
+                    if entry.mac.is_some() {
+                        existing.mac = entry.mac;
                     }
                     existing.clone()
                 }
                 None => {
                     let device = Device {
-                        key: key.clone(),
-                        mac,
-                        ip: ip.to_string(),
-                        port,
-                        name: name.to_string(),
+                        key: entry.key.clone(),
+                        mac: entry.mac,
+                        ip: entry.ip.to_string(),
+                        previous_ips: Vec::new(),
+                        port: entry.port,
+                        name: entry.name.to_string(),
                         role: None,
-                        kind: kind.to_string(),
+                        kind: entry.kind.to_string(),
                         first_seen: now.clone(),
                         last_seen: now,
                         status: "online".to_string(),
-                        manual,
+                        manual: entry.manual,
                     };
-                    map.insert(key.clone(), device.clone());
+                    map.insert(entry.key, device.clone());
                     device
                 }
             }
         };
-
         self.save()?;
         Ok(device)
+    }
+
+    /// Where the printer a job addresses as `target` is now: a printer whose MAC turned up at
+    /// another IP is reached there by any address it had. An address some printer has now, or
+    /// one the registry cannot tie to a single printer, is used as it is.
+    pub fn current_target(&self, target: NetworkTarget) -> NetworkTarget {
+        let map = self.devices.read().expect("registry lock poisoned");
+        let on_port = || map.values().filter(|d| d.port == target.port);
+        if on_port().any(|d| d.ip == target.host) {
+            return target;
+        }
+        let mut moved = on_port().filter(|d| d.previous_ips.contains(&target.host));
+        match (moved.next(), moved.next()) {
+            (Some(device), None) => NetworkTarget { host: device.ip.clone(), port: target.port },
+            _ => target,
+        }
     }
 
     /// Resolves an entry from its key **or** its MAC.
@@ -353,7 +362,7 @@ impl DeviceRegistry {
             let mut map = self.devices.write().expect("registry lock poisoned");
             match map.get_mut(&key) {
                 Some(device) => {
-                    device.ip = new_ip.to_string();
+                    move_to(device, new_ip);
                     device.last_seen = now_iso();
                     true
                 }
@@ -380,6 +389,29 @@ impl DeviceRegistry {
         }
         Ok(())
     }
+}
+
+/// Puts `device` at `ip`, remembering the address it leaves.
+fn move_to(device: &mut Device, ip: &str) {
+    if device.ip == ip {
+        return;
+    }
+    let left = std::mem::replace(&mut device.ip, ip.to_string());
+    device.previous_ips.retain(|old| old != ip && *old != left);
+    if !left.is_empty() {
+        device.previous_ips.push(left);
+    }
+}
+
+/// What a registration writes, once its identity is settled.
+struct Entry<'a> {
+    key: String,
+    mac: Option<String>,
+    ip: &'a str,
+    port: u16,
+    name: &'a str,
+    kind: &'a str,
+    manual: bool,
 }
 
 /// The `{ "devices": { key: Device } }` file, as read from disk.
@@ -730,5 +762,100 @@ mod tests {
             .register(None, "10.1.1.1", 9100, "Network Printer (10.1.1.1)", "network")
             .expect("scanned");
         assert!(!device.manual);
+    }
+
+    // ── A job sent to where a printer used to be reaches it where it is now ─────────────────────
+    // The hub keeps the address the printer had when it was added; DHCP may have moved it since.
+
+    fn at(host: &str) -> NetworkTarget {
+        NetworkTarget { host: host.into(), port: 9100 }
+    }
+
+    const BAR: &str = "AA:BB:CC:00:00:01";
+    const KITCHEN: &str = "AA:BB:CC:00:00:02";
+
+    #[test]
+    fn a_printer_recovered_at_a_new_ip_is_reached_by_its_old_address() {
+        let (registry, path) = temp_registry("moved-by-mac");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+
+        registry.update_ip(BAR, "10.0.0.31").unwrap();
+
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("10.0.0.31"));
+        assert_eq!(
+            DeviceRegistry::load(path).current_target(at("10.0.0.20")),
+            at("10.0.0.31"),
+            "the old address has to survive a restart of the app"
+        );
+    }
+
+    #[test]
+    fn a_printer_that_moved_twice_is_reached_by_any_address_it_had() {
+        let (registry, _) = temp_registry("moved-twice");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.update_ip(BAR, "10.0.0.31").unwrap();
+        registry.update_ip(BAR, "10.0.0.42").unwrap();
+
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("10.0.0.42"));
+        assert_eq!(registry.current_target(at("10.0.0.31")), at("10.0.0.42"));
+    }
+
+    #[test]
+    fn a_rescan_that_finds_the_same_mac_at_another_ip_is_a_move_too() {
+        let (registry, _) = temp_registry("moved-by-rescan");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+
+        registry.register(Some(BAR), "10.0.0.31", 9100, "Bar", "network").unwrap();
+
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("10.0.0.31"));
+    }
+
+    #[test]
+    fn a_printer_back_at_its_first_address_is_reached_there() {
+        let (registry, _) = temp_registry("moved-back");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.update_ip(BAR, "10.0.0.31").unwrap();
+        registry.update_ip(BAR, "10.0.0.20").unwrap();
+
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("10.0.0.20"));
+        assert_eq!(registry.current_target(at("10.0.0.31")), at("10.0.0.20"));
+        assert_eq!(registry.get(BAR).unwrap().previous_ips, vec!["10.0.0.31".to_string()]);
+    }
+
+    #[test]
+    fn an_address_another_printer_has_now_is_that_printers() {
+        let (registry, _) = temp_registry("address-taken");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.update_ip(BAR, "10.0.0.31").unwrap();
+        registry.register(Some(KITCHEN), "10.0.0.20", 9100, "Kitchen", "network").unwrap();
+
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("10.0.0.20"));
+    }
+
+    #[test]
+    fn an_address_the_registry_cannot_tie_to_one_printer_is_used_as_it_is() {
+        let (registry, _) = temp_registry("address-unknown");
+        assert_eq!(registry.current_target(at("10.0.0.99")), at("10.0.0.99"), "unknown");
+
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.update_ip(BAR, "10.0.0.31").unwrap();
+        let other_port = NetworkTarget { host: "10.0.0.20".into(), port: 9101 };
+        assert_eq!(registry.current_target(other_port.clone()), other_port, "another port");
+
+        registry.register(Some(KITCHEN), "10.0.0.20", 9100, "Kitchen", "network").unwrap();
+        registry.update_ip(KITCHEN, "10.0.0.42").unwrap();
+        assert_eq!(
+            registry.current_target(at("10.0.0.20")),
+            at("10.0.0.20"),
+            "two printers were there: guessing could print the bar's ticket in the kitchen"
+        );
+    }
+
+    #[test]
+    fn a_printer_that_never_moved_carries_no_previous_addresses_in_its_record() {
+        let (registry, _) = temp_registry("never-moved");
+        let device = registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        let json = serde_json::to_value(&device).unwrap();
+        assert!(json.get("previous_ips").is_none(), "{json}");
     }
 }
