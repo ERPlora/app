@@ -313,7 +313,7 @@ mod tests {
     fn a_document_with_a_profile_prints_on_that_profile() {
         let data = serde_json::json!({ "title": "Nota 12 €" });
         let bytes = document_bytes("generic", &data, Some(text_profile())).expect("printed");
-        assert_eq!(&bytes[..5], &[0x1b, 0x40, 0x1b, 0x74, 19]);
+        assert_eq!(&bytes[..7], &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 19]);
         assert!(bytes.contains(&0xD5), "the euro of cp858");
     }
 
@@ -322,7 +322,7 @@ mod tests {
         let legacy = test_page_bytes("network:10.0.0.9:9100", None, None).expect("printed");
         assert!(legacy.starts_with(&[0x1b, 0x61]), "the test page as always: no reset first");
         let diagnostic = test_page_bytes("network:10.0.0.9:9100", None, Some(text_profile())).expect("printed");
-        assert_eq!(&diagnostic[..5], &[0x1b, 0x40, 0x1b, 0x74, 19]);
+        assert_eq!(&diagnostic[..7], &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 19]);
         assert!(diagnostic.windows(5).any(|w| w == b"cp858"), "it names its profile");
     }
 

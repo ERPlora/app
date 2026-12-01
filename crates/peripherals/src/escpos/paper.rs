@@ -94,4 +94,15 @@ mod tests {
             PaperPath::GraphicFallback
         );
     }
+
+    #[test]
+    fn a_text_job_that_falls_back_is_the_same_image_as_the_graphic_one() {
+        let fallback = print(paper(PrintMode::Text, "120 ₹\n")).unwrap();
+        assert_eq!(fallback.path, PaperPath::GraphicFallback);
+        assert_eq!(
+            fallback.bytes,
+            print(paper(PrintMode::Graphic, "120 ₹\n")).unwrap().bytes,
+            "none of the text mode's start reaches the image"
+        );
+    }
 }

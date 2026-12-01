@@ -159,8 +159,10 @@ Pasos:
      columnas, juego cp437, el euro como «EUR» y una letra con tilde que cp437 no tiene sin la tilde
      (Á → A, Õ → O); las que tiene (á, é, í, ó, ú, ñ, Ñ, É, Ü) salen con ella.
    - **Con perfil en modo texto**, al ancho del rollo (32 columnas en 58 mm, 48 en 80 mm), con la
-     codificación y la tabla del perfil y el euro de verdad si la tabla lo tiene. Si el trabajo lleva un
-     carácter que la tabla no tiene, sale entero como imagen en vez de con un «?».
+     codificación y la tabla del perfil y el euro de verdad si la tabla lo tiene. Con una tabla de un
+     byte, antes de elegirla saca a la impresora del modo chino de dos bytes (`FS .`), en el que
+     arrancan muchas térmicas baratas y en el que el euro y las tildes salen como «?». Si el trabajo
+     lleva un carácter que la tabla no tiene, sale entero como imagen en vez de con un «?».
    - **Con perfil en modo gráfico**, como una imagen del ancho del rollo dibujada por la aplicación,
      con todos los caracteres.
 3. **Red**: espera su turno en la cola de esa impresora y **espera** a que salgan (`erplora_print` →

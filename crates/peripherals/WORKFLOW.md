@@ -474,9 +474,11 @@ Pasos:
 2. Con perfil, el ancho es el del rollo: 32 columnas en 58 mm (384 puntos) y 48 en 80 mm (576 puntos),
    la fuente A de la impresora; las rayas, los importes alineados a la derecha y el reparto de los textos
    largos cuentan columnas, no bytes.
-3. **Modo texto**: primero se reinicia la impresora (`ESC @`), después se elige la tabla del perfil si
-   tiene una (`ESC t n`) y el texto va en la codificación del perfil (cp437, cp850, cp852, cp858,
-   Windows-1252 o UTF-8). El euro sale como el euro de esa tabla (cp858 y Windows-1252) y como «EUR» en
+3. **Modo texto**: primero se reinicia la impresora (`ESC @`); con una codificación de un byte (cp437,
+   cp850, cp852, cp858 o Windows-1252) se sale del modo chino de dos bytes (`FS .`), haya tabla o no,
+   porque muchas térmicas baratas arrancan en él, vuelven a él tras `ESC @` y en él cada byte desde 0x80
+   sale como «?» y la tabla elegida no se aplica; después se elige la tabla del perfil si tiene una
+   (`ESC t n`) y el texto va en la codificación del perfil. En UTF-8 no se manda `FS .`. El euro sale como el euro de esa tabla (cp858 y Windows-1252) y como «EUR» en
    las que no lo tienen. Si el trabajo lleva un carácter que la tabla no tiene, sale entero en modo
    gráfico, nunca con un «?».
 4. **Modo gráfico**: el papel se dibuja en la aplicación como una imagen de un bit del ancho del rollo,
