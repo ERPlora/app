@@ -109,6 +109,50 @@ fn the_offline_page_retry_asks_the_app_instead_of_reloading_itself() {
     );
 }
 
+#[test]
+fn the_offline_page_script_keeps_its_names_off_the_window() {
+    // A top-level `var` in a classic script becomes a property of `window`, and some of those names
+    // already belong to the browser. `var status` is `window.status`, which only stores text: the
+    // status line turned into the string "[object HTMLParagraphElement]" and «Try again» never
+    // said a word. Inside one strict function every name is the script's own, whatever it is
+    // called, and writing to something that is not an element throws instead of doing nothing.
+    let scripts = inline_scripts();
+    assert!(
+        !scripts.is_empty(),
+        "found no inline script in shell-dist/index.html — this guard would pass vacuously"
+    );
+    for script in scripts {
+        assert!(
+            script.starts_with("(function () {")
+                && script.ends_with("})();")
+                && script.contains("\"use strict\";"),
+            "an inline script of shell-dist/index.html is not wrapped in one strict function: its \
+             top-level names land on `window`, where a name the browser already owns (`status`, \
+             `name`) silently swallows what the page writes to it"
+        );
+    }
+}
+
+/// The code of every inline `<script>` of the page, without its whole-line `//` comments.
+fn inline_scripts() -> Vec<String> {
+    let mut scripts = Vec::new();
+    let mut rest = SHELL_PAGE;
+    while let Some(open) = rest.find("<script") {
+        let after_tag = &rest[open..];
+        let (Some(tag_end), Some(close)) = (after_tag.find('>'), after_tag.find("</script>")) else {
+            break;
+        };
+        let code = after_tag[tag_end + 1..close]
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        scripts.push(code.trim().to_string());
+        rest = &after_tag[close + "</script>".len()..];
+    }
+    scripts
+}
+
 /// The page with its prose removed: HTML comments and whole-line `//` comments gone, so an
 /// assertion about what the page DOES cannot be satisfied — or broken — by what it says about
 /// itself. Only whole-line `//` is stripped: a trailing `//` would eat the `https://` inside a

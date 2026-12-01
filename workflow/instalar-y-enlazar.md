@@ -234,7 +234,9 @@ Pasos:
    un cambio de wifi o un portal cautivo se ven igual.
 4. Mientras la pantalla de espera está puesta, la aplicación vuelve a comprobar a los 4, 8 y 16 s y
    después cada 30 s (`connectivity.rs:93-100`); en cuanto contesta, **devuelve sola la ventana** a donde estaba.
-5. «Reintentar» comprueba ya: si hay red, la ventana vuelve; si no, «Sigue sin conexión…».
+5. «Reintentar» comprueba ya: el botón se desactiva y sale «Comprobando la conexión…», que se queda al menos
+   1 s a la vista para que cada toque se note (sin red, la comprobación falla en milésimas). Si hay red, la
+   ventana vuelve; si no, «Sigue sin conexión…» y el botón se puede volver a pulsar.
 Entra: el último origen al que fue la ventana.
 Sale: la ventana en la pantalla de espera o de vuelta; sin datos guardados.
 Si falla: si no puede construir la comprobación se queda en la pantalla de espera sin dejar rastro del motivo. Con red pero con el servidor del negocio caído y el borde contestando, no hay pantalla
