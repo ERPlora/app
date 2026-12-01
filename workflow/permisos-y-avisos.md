@@ -120,7 +120,9 @@ Pasos:
    un enlace propio (`erplora://notice?...`) que la ya abierta recibe.
 Entra: el número del aviso y la ruta con que salió.
 Sale: la pantalla abierta; el toque se entrega **una vez**. Si la página es nueva y no recuerda el número,
-usa la ruta que el aviso trae, tras comprobar de nuevo que es una pantalla del hub.
+usa la ruta que el aviso trae, tras comprobar de nuevo que es una pantalla del hub. **El aviso tocado sale
+de la bandeja**, también en Android cuando el toque arranca la aplicación cerrada: lo quita el propio
+Android, porque el aviso sale pidiéndoselo (ERPlora/app#95).
 Si falla: un aviso sin número solo trae la ventana al frente; en Android, también uno cuyo número ya no
 está entre los 50 apuntados o cuya pantalla no se pudo apuntar. Una ruta que no es de una pantalla del hub
 (otra dirección, `//…`) se descarta. Un aviso que pasó sin clic (macOS, Linux) no abre nada. Solo oye los
