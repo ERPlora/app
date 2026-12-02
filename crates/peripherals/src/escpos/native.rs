@@ -65,6 +65,7 @@ fn write_ops(
             Op::Text(txt) => buf.extend(encode(txt)?),
             Op::Barcode(code) => buf.extend(barcode_bytes(code)),
             Op::Qr { data, module_dots } => buf.extend(qr_bytes(data.as_bytes(), *module_dots)),
+            Op::Logo(_) => {}
             Op::Cut => buf.extend(cut_bytes(auto_cut)),
         }
     }

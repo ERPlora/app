@@ -46,7 +46,7 @@ fn receipt() -> serde_json::Value {
 
 /// One document per type, with every field its renderer reads, so a change to any line of any
 /// renderer shows up here.
-fn documents() -> Vec<(&'static str, DocumentType, serde_json::Value)> {
+pub(super) fn documents() -> Vec<(&'static str, DocumentType, serde_json::Value)> {
     let receipt = receipt();
     let mut receipt_en = receipt.clone();
     receipt_en["locale"] = json!("en");
