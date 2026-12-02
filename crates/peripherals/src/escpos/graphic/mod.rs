@@ -21,6 +21,9 @@ pub(super) const CELL_HEIGHT_DOTS: usize = 24;
 /// line, where a capital with a ring or a stacked accent can rise into it.
 const LINE_GAP_DOTS: usize = 6;
 
+/// Half a line under a picture, so the line after it does not stick to it.
+const PICTURE_GAP_DOTS: usize = 12;
+
 /// Rows of `width` dots, one bit per dot, the leftmost dot in the high bit of each row's first byte.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Strip {
@@ -114,6 +117,10 @@ pub(super) fn draw(ops: &[Op], profile: &PrintProfile, out: &mut impl Dots) -> c
                 flush(&mut painter, &mut line, width, out);
                 out.rows(&qr::strip(data, *module_dots, style.align, width)?);
             }
+            Op::Logo(logo) => {
+                flush(&mut painter, &mut line, width, out);
+                out.rows(&centred(logo, width));
+            }
             Op::Cut => {
                 flush(&mut painter, &mut line, width, out);
                 out.native(&native::cut_bytes(profile.auto_cut));
@@ -187,6 +194,18 @@ fn cell_size(style: Style) -> (usize, usize) {
         CELL_WIDTH_DOTS * scale(style.double_w),
         CELL_HEIGHT_DOTS * scale(style.double_h),
     )
+}
+
+/// A picture across the roll, centred, with a gap under it before what follows.
+fn centred(picture: &Strip, width: usize) -> Strip {
+    let left = offset(Align::Center, width, picture.width);
+    let mut strip = Strip::new(width, picture.height + PICTURE_GAP_DOTS);
+    for y in 0..picture.height {
+        for x in (0..picture.width).filter(|x| picture.get(*x, y)) {
+            strip.fill(left + x, y, 1, 1);
+        }
+    }
+    strip
 }
 
 /// Where something `used` dots wide starts on a roll `width` dots wide.

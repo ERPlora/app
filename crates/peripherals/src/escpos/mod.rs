@@ -9,6 +9,7 @@ mod fields;
 mod graphic;
 mod kitchen;
 mod locale;
+mod logo;
 mod native;
 mod paper;
 mod prebill;

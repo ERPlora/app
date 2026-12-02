@@ -14,6 +14,7 @@ mod invoice;
 mod item_lines;
 mod kitchen;
 mod legacy_bytes;
+mod logo;
 mod paper_moment;
 mod paper_rules;
 mod payment_and_words;

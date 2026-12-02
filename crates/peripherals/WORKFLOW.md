@@ -480,7 +480,7 @@ Implicados: HUB-F207, HUB_APP-F21, HUB_SHELL-F71, PRINTING-F13, SALES-F01
 QA: qa-hub §8, qa-hub-restaurant §16
 
 ### HUB_PERIPHERALS-F16 Ajustar el papel: ancho, caracteres, idioma y corte
-Estado: parcial — el logo del negocio no se imprime
+Estado: parcial — el logo del negocio solo sale con el papel en modo gráfico
 Actor: sistema
 Pantalla: ninguna
 Pasos:
@@ -521,20 +521,33 @@ Pasos:
    palabra por la mitad. Los importes acaban en la última columna del rollo, con su símbolo; un concepto
    que no cabe con su importe se parte por palabras y el importe se queda en su primera línea (una sola
    palabra más ancha que el hueco sale sola y el importe debajo), así la impresora nunca parte un importe.
-7. Al final, tres saltos de línea y el corte parcial; con un perfil sin corte automático, solo los saltos.
-Entra: el documento, su `locale`, su `currency_symbol` y, opcionalmente, el perfil de la impresora (`paperWidth`, `printMode`,
+7. **Logo**: si el tique, la factura completa o la cuenta traen `logo` y el papel sale en modo gráfico
+   (también el que pasa a gráfico porque a su tabla le falta un carácter), el logo se dibuja centrado en
+   lo alto del papel, con medio renglón de aire debajo, en los dos anchos de rollo. En el tique y la
+   factura con QR fiscal va justo debajo del QR y su leyenda, encima del nombre del negocio: la AEAT
+   quiere el QR antes que todo lo que imprime el sistema, y el logo lo imprime el sistema. La aplicación
+   no descarga ni decodifica imágenes: `logo` trae `width` (en puntos, múltiplo de 8, hasta 384, el
+   ancho del rollo de 58 mm), `height` (hasta 200 puntos) y `data`, en base64, con `height` filas de
+   `width / 8` bytes, de izquierda a derecha, el bit más alto primero y 1 para negro. En modo texto y sin
+   perfil no sale, y el papel es el mismo byte a byte que sin el campo; la comanda y los demás
+   documentos no lo dibujan nunca.
+8. Al final, tres saltos de línea y el corte parcial; con un perfil sin corte automático, solo los saltos.
+Entra: el documento, su `locale`, su `currency_symbol`, su `logo` y, opcionalmente, el perfil de la impresora (`paperWidth`, `printMode`,
 `graphicCommand`, `encoding`, `codeTable`, `autoCut`). Un campo que no conoce se ignora; un valor
 desconocido se rechaza («invalid_payload»).
 Sale: bytes ESC/POS con alineación, negrita, doble alto y doble ancho y códigos de barras de la
 impresora; el QR de la impresora en modo texto (modelo 2, corrección M, hasta 7 KB) y dibujado en la
 imagen en modo gráfico. El QR fiscal lleva el módulo, en puntos enteros, que deja su lado más cerca
 de 35 mm según lo largo que sea su enlace (un enlace más largo necesita más módulos, cada uno más
-pequeño); el de «pide tu factura», módulo de 4 puntos, y el promocional, de 3. Ni el logo ni otras imágenes.
+pequeño); el de «pide tu factura», módulo de 4 puntos, y el promocional, de 3. El logo del documento,
+solo en modo gráfico; ninguna otra imagen.
 Si falla: sin perfil, un carácter que no está en cp437 sale como `?`; con perfil no. Un texto de una sola
 palabra más ancho que la línea se deja entero y la impresora lo dobla (en modo gráfico, la imagen lo
 pasa a la línea siguiente). Unas pocas letras dobles de un solo carácter (ǅ, ǈ, ǋ, ǲ, Ƣ) se dibujan
 cortadas en modo gráfico, porque la fuente les da dos celdas. Datos que no caben en un QR rechazan el
-trabajo en modo gráfico («invalid_payload»).
+trabajo en modo gráfico («invalid_payload»). Un logo mal formado (un ancho que no es múltiplo de 8 o
+pasa de 384, un alto de más de 200, un `data` que no es base64 o no mide `width / 8 × height` bytes) se
+deja fuera con una línea en el registro: el papel sale sin logo y el trabajo no se rechaza.
 Implicados: PRINTING-F06
 QA: ninguno
 
@@ -561,7 +574,7 @@ QA: ninguno
 | Cajón (pin 2 y pin 5) | parcial: nunca por USB, error descartado, sin plazo | F15 |
 | Ancho 58 y 80 mm | hecho con perfil; sin perfil, 32 columnas | F16 |
 | Modo texto con tabla y codificación del perfil, y modo gráfico | hecho con perfil | F16 |
-| Logo en el papel | no hecho | F16 |
+| Logo en el papel | parcial: solo en modo gráfico; en modo texto y sin perfil no sale | F16 |
 | Báscula | no existe (dudas abiertas) | — |
 | Lector de códigos de barras | no aplica: es un teclado para el sistema | — |
 
@@ -608,8 +621,8 @@ QA: ninguno
   WebUSB, ni OPOS.
 - No maneja el escáner de códigos: lo trata el sistema como un teclado.
 - No habla lenguajes de impresoras de etiquetas (ZPL, TSPL, EPL) ni de oficina (PCL, PostScript).
-- No imprime el logo del negocio ni imágenes que mande el Hub: la única imagen es el propio papel en
-  modo gráfico.
+- No descarga ni decodifica imágenes: el logo del negocio llega del Hub ya en puntos, y no imprime
+  ninguna otra imagen.
 - No guarda historial de lo que imprimió.
 - No lee ni maneja básculas.
 - No abre el cajón desde el hub ni de forma manual («sin venta»): solo con un cobro, desde el
@@ -624,10 +637,8 @@ Se resuelven con `market-decision`; no las decide el worker.
    `prio:P1` y `area:hardware`; `TODO-MVP.md` la sitúa en «Profundidad de vertical», que se vende
    después del primer cliente. ¿Es un flujo `no hecho` de este documento ahora, o una línea de «Lo que
    NO hace» hasta el cliente que la pida?
-2. ¿Entra el **logo del negocio** en el tique de la térmica dentro del MVP? El modo gráfico ya dibuja el
-   papel como imagen, pero ningún módulo ni issue pide el logo.
-3. ¿Entra **Windows USB** (hub#1269) en el MVP, o basta la IP en esa plataforma?
-4. ¿Debe la hora del papel ser la del documento (la venta) y no la de imprimir? Hoy es la del
+2. ¿Entra **Windows USB** (hub#1269) en el MVP, o basta la IP en esa plataforma?
+3. ¿Debe la hora del papel ser la del documento (la venta) y no la de imprimir? Hoy es la del
    dispositivo; una reimpresión o un tique que espera en cola sale con otra.
 
 ## Fuentes contrastadas
@@ -638,8 +649,6 @@ Contra `origin/develop` del hub (05/10/2026). Una línea por discrepancia; manda
   («impresora sin papel/offline: el trabajo queda pendiente y la UI informa»): con una impresora de red
   del propio dispositivo apagada, la caja avisa y deja reintentar (hub#2494), pero el trabajo no
   queda pendiente en la cola y uno que venía de la cola del hub vuelve «fallido» sin aviso (F06).
-- **`README.md` del crate y `usb/cups.rs`** hablan de «un recibo con logo»: el renderizador no imprime
-  el logo (F16).
 - **`architecture/hub/crates/peripherals.md`** presenta el crate como «el camino vivo» de la cola; hoy
   lo recorren la impresión directa de la caja y los trabajos que el hub entrega a un dispositivo con impresora de red o Bluetooth, la hoja de prueba y el cajón; una USB solo recibe la hoja de prueba («Probar»): ni tiques, ni comandas, ni trabajos de la cola, ni el cajón al cobrar (F07, F15).
 - **`hand-book/hub/11-app-instalada-y-hardware.md`** no nombra USB, Bluetooth, ni el cajón: la

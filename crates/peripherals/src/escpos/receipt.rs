@@ -1,6 +1,7 @@
 use super::builder::{print_wrapped, Align, EscposBuilder};
 use super::fields::{fmt_qty, is_truthy, modifier_lines, paper_date, str_field};
 use super::locale::{Label, Locale};
+use super::logo::print_logo;
 use super::{PRODUCT_NAME, PROMO_QR_MODULE_DOTS};
 use crate::Result;
 
@@ -204,6 +205,7 @@ fn print_payment(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
 pub(super) fn render_receipt(b: &mut EscposBuilder, data: &serde_json::Value, kind: Fiscal) {
     let t = Locale::from_document(data);
     print_fiscal_qr(b, data);
+    print_logo(b, data);
     print_issuer(b, data, t);
 
     b.rule('=');

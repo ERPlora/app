@@ -1,4 +1,5 @@
 use super::charset;
+use super::graphic::Strip;
 use super::locale::Locale;
 use super::profile::{PrintMode, PrintProfile};
 use super::{FISCAL_QR_SIDE_DOTS, LINE_WIDTH, QR_MODULE_DOTS};
@@ -37,6 +38,8 @@ pub(super) enum Op {
     Text(String),
     Barcode(String),
     Qr { data: String, module_dots: u8 },
+    /// A picture already in dots, centred across the roll; only the paper drawn as an image has it.
+    Logo(Strip),
     Cut,
 }
 
@@ -216,6 +219,11 @@ impl EscposBuilder {
         if !data.is_empty() && data.len() <= MAX_QR_BYTES {
             self.ops.push(Op::Qr { data: data.to_string(), module_dots });
         }
+        self
+    }
+
+    pub(super) fn logo(&mut self, logo: Strip) -> &mut Self {
+        self.ops.push(Op::Logo(logo));
         self
     }
 

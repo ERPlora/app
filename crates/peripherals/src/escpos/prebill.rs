@@ -1,6 +1,7 @@
 use super::builder::{print_wrapped, Align, EscposBuilder};
 use super::fields::{fmt_qty, is_truthy, paper_date, str_field};
 use super::locale::{Label, Locale};
+use super::logo::print_logo;
 use super::receipt::print_item_detail;
 use super::PRODUCT_NAME;
 
@@ -23,6 +24,7 @@ use super::PRODUCT_NAME;
 /// its own wording for the notice sends it in `notice`.
 pub(super) fn render_prebill(b: &mut EscposBuilder, data: &serde_json::Value) {
     let t = Locale::from_document(data);
+    print_logo(b, data);
     // The title is the first thing anyone reads and the cheapest way to tell this paper from a
     // ticket at a glance — the same job `COCINA` does for the kitchen order.
     b.set(Align::Center, true, true, false);
