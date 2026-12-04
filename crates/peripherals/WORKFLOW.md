@@ -498,8 +498,10 @@ Pasos:
    las que no lo tienen. Si el trabajo lleva un carácter que la tabla no tiene, sale entero en modo
    gráfico, nunca con un «?».
 4. **Modo gráfico**: el papel se dibuja en la aplicación como una imagen de un bit del ancho del rollo,
-   con la fuente Noto Sans Mono incluida (latín con sus extensiones, griego, cirílico y los símbolos de
-   moneda), y se manda con el comando del perfil: `GS v 0`, `GS ( L` o `ESC *` (columnas de 24 puntos,
+   con la fuente Noto Sans Mono Medium incluida (latín con sus extensiones, griego, cirílico y los
+   símbolos de moneda), ajustada a la rejilla de puntos para que cada trazo salga de dos o tres puntos,
+   oscuro y parejo (dibujada sin ajustar, un trazo caía entre dos puntos y salía de uno en unas letras
+   y de dos en otras), y se manda con el comando del perfil: `GS v 0`, `GS ( L` o `ESC *` (columnas de 24 puntos,
    con el interlineado a 24 puntos y devuelto al de la impresora después). La imagen va en bandas de
    240 puntos de alto como mucho, para no desbordar el búfer de una impresora barata. Negrita, doble
    alto y doble ancho se distinguen como en el modo texto; el QR se dibuja en la imagen con su margen y
