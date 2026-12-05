@@ -30,9 +30,9 @@
     <!-- Which network the till is on, so the sweep knows the subnet to walk. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- mDNS. Android drops multicast packets unless a multicast lock is held, and taking that
-         lock needs this permission: without it the Bonjour half of discovery finds nothing and
-         only the port-9100 sweep is left. -->
+    <!-- The printers' answers on the network: mDNS (multicast) and the broadcast with which a
+         Zywell network module tells its MAC. Android drops both unless a multicast lock is held
+         (`MainActivity` holds it), and taking that lock needs this permission. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- 🔴 Load-bearing, same trap as the NFC feature below: the multicast permission makes Google

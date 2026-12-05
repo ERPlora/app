@@ -5,11 +5,13 @@
 //! parsed by [`crate::print_target`].
 //!
 //! Methods: a /24 subnet sweep on port 9100 ([`sweep`]) plus mDNS (`_pdl-datastream._tcp`,
-//! `_ipp._tcp`; [`mdns`]), deduplicated and enriched with the MAC (ARP) so they can be registered
-//! in `registry::DeviceRegistry`.
+//! `_ipp._tcp`; [`mdns`]), deduplicated and enriched with the MAC so they can be registered in
+//! `registry::DeviceRegistry`: the MAC the printer gives when asked with its maker's broadcast
+//! ([`zywell`]) or, failing that, the one ARP resolves.
 
 pub mod mdns;
 pub mod sweep;
+pub mod zywell;
 
 use std::collections::HashSet;
 use std::net::SocketAddr;
@@ -46,6 +48,29 @@ impl LocalNetworkAccess {
             Self::Denied { permission } => Some(permission),
         }
     }
+}
+
+/// A printer that answered its maker's discovery broadcast: its MAC and the address it answered
+/// from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnouncedPrinter {
+    pub mac: String,
+    pub ip: String,
+}
+
+/// How long the printers get to answer the broadcast: a printer on the same network answers in
+/// milliseconds.
+const ANNOUNCE_WINDOW: Duration = Duration::from_millis(1500);
+
+/// Asks the printers on the device's networks for their MAC with their maker's broadcast. ARP
+/// cannot give it on Android, which keeps the neighbour table to itself.
+pub async fn announced_printers() -> Vec<AnnouncedPrinter> {
+    ask_printers(&zywell::broadcast_targets(&sweep::local_subnet_prefixes())).await
+}
+
+/// Asks the printers at `targets` for their MAC.
+pub(crate) async fn ask_printers(targets: &[SocketAddr]) -> Vec<AnnouncedPrinter> {
+    zywell::find(targets, ANNOUNCE_WINDOW).await
 }
 
 /// Outcome of a discovery run.
@@ -211,10 +236,11 @@ pub fn with_manual_printers(outcome: PrinterDiscovery, registry: &DeviceRegistry
     PrinterDiscovery::Scanned { printers }
 }
 
-/// The scan itself: mDNS + subnet sweep, deduplicated, MAC-enriched and registered.
+/// The scan itself: mDNS + subnet sweep, deduplicated, enriched with the MAC and registered.
 async fn scan_network(registry: &DeviceRegistry) -> Result<Vec<PrinterInfo>> {
     // mDNS wins when both find the same printer: it goes in first and the sweep only adds new ids.
-    let mut printers = discover_mdns().await?;
+    let (mdns, announced) = tokio::join!(discover_mdns(), announced_printers());
+    let mut printers = mdns?;
 
     let mut seen_ids: HashSet<String> = printers.iter().map(|p| p.id.clone()).collect();
     for p in discover_subnet_scan(ESCPOS_NETWORK_PORT).await? {
@@ -223,27 +249,34 @@ async fn scan_network(registry: &DeviceRegistry) -> Result<Vec<PrinterInfo>> {
         }
     }
 
-    // Enrich every network printer with its MAC (ARP) and register it. A failure to resolve or to
-    // register is ignored: it must not break the discovery.
-    for p in printers.iter_mut() {
-        if p.kind != "network" {
-            continue;
-        }
-        let (ip, port) = match parse_printer_id(&p.id) {
-            Ok(t) => (t.host, t.port),
-            Err(_) => continue,
-        };
-
-        // The MAC is an ENRICHMENT, not a requirement: the printer is always registered. On
-        // Android ARP never resolves (there is no `arp` binary and `/proc/net/arp` is restricted
-        // since Android 10), so registering only with a MAC would leave no printer in
-        // `devices.json`: `get_devices` would return `[]` and no kitchen/bar/till role could be
-        // assigned.
-        p.mac = crate::registry::mac::get_mac_for_ip(&ip);
-        let _ = registry.register(p.mac.as_deref(), &ip, port, &p.name, "network");
-    }
+    register_found(registry, &mut printers, &announced, crate::registry::mac::get_mac_for_ip);
 
     Ok(printers)
+}
+
+/// Registers every network printer found, with its MAC when it is known: the one it announced
+/// ([`announced_printers`]) or, failing that, the one `arp` resolves. The MAC is an enrichment,
+/// not a requirement: without one the printer is registered by its address and can still take a
+/// role. A printer that cannot be registered is logged and stays in the list.
+fn register_found(
+    registry: &DeviceRegistry,
+    printers: &mut [PrinterInfo],
+    announced: &[AnnouncedPrinter],
+    arp: impl Fn(&str) -> Option<String>,
+) {
+    for p in printers.iter_mut().filter(|p| p.kind == "network") {
+        let Ok(target) = parse_printer_id(&p.id) else { continue };
+        p.mac = announced
+            .iter()
+            .find(|a| a.ip == target.host)
+            .map(|a| a.mac.clone())
+            .or_else(|| arp(&target.host));
+        let registered =
+            registry.register(p.mac.as_deref(), &target.host, target.port, &p.name, "network");
+        if let Err(e) = registered {
+            tracing::warn!("could not register the printer {}: {e}", p.id);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -451,6 +484,53 @@ mod tests {
             .expect("added");
 
         assert_eq!(printer.id, format!("network:127.0.0.1:{port}"));
+    }
+
+    // ── Every printer found is registered with the MAC it announced or ARP gives ──────────────
+
+    fn found_at(ip: &str) -> PrinterInfo {
+        PrinterInfo {
+            id: format!("network:{ip}:9100"),
+            name: format!("Network Printer ({ip})"),
+            kind: "network".into(),
+            category: crate::protocol::default_printer_category(),
+            status: "ready".into(),
+            paper_width: 80,
+            mac: None,
+            vendor: None,
+            model: None,
+            hostname: None,
+        }
+    }
+
+    fn no_arp(_ip: &str) -> Option<String> {
+        None
+    }
+
+    #[test]
+    fn a_printer_found_where_arp_answers_nothing_keeps_the_mac_it_announced() {
+        let registry = temp_registry("announced-mac");
+        let mut printers = vec![found_at("10.0.0.7"), found_at("10.0.0.8")];
+        let announced =
+            [AnnouncedPrinter { mac: "00:52:2C:AA:32:C5".into(), ip: "10.0.0.7".into() }];
+
+        register_found(&registry, &mut printers, &announced, no_arp);
+
+        assert_eq!(printers[0].mac.as_deref(), Some("00:52:2C:AA:32:C5"));
+        assert_eq!(printers[1].mac, None, "it announced nothing");
+        assert!(registry.get("00:52:2C:AA:32:C5").is_some(), "registered by its MAC");
+        assert!(registry.get("network:10.0.0.8:9100").is_some(), "registered by its address");
+    }
+
+    #[test]
+    fn a_printer_that_announced_nothing_gets_its_mac_from_arp() {
+        let registry = temp_registry("arp-mac");
+        let mut printers = vec![found_at("10.0.0.8")];
+
+        register_found(&registry, &mut printers, &[], |_| Some("aa-bb-cc-00-00-08".into()));
+
+        assert_eq!(printers[0].mac.as_deref(), Some("aa-bb-cc-00-00-08"));
+        assert!(registry.get("AA:BB:CC:00:00:08").is_some());
     }
 
     fn scanned(printers: Vec<PrinterInfo>) -> PrinterDiscovery {
