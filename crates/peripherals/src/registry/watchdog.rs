@@ -19,17 +19,25 @@ pub enum WatchdogEvent {
     Lost(Device),
 }
 
-/// Watchdog intervals.
+/// Watchdog intervals, and whether the recovery may sweep the network by ARP.
 #[derive(Debug, Clone, Copy)]
 pub struct WatchdogConfig {
     pub check_interval_s: u64,
     pub recovery_interval_s: u64,
     pub connect_timeout_ms: u64,
+    /// Android never resolves a MAC through ARP, so there the sweep would knock on 254 addresses
+    /// every cycle without ever finding a printer, and hold up the health checks meanwhile.
+    pub arp_recovery: bool,
 }
 
 impl Default for WatchdogConfig {
     fn default() -> Self {
-        Self { check_interval_s: 30, recovery_interval_s: 120, connect_timeout_ms: 1000 }
+        Self {
+            check_interval_s: 30,
+            recovery_interval_s: 120,
+            connect_timeout_ms: 1000,
+            arp_recovery: !cfg!(target_os = "android"),
+        }
     }
 }
 
@@ -173,14 +181,17 @@ impl Watchdog {
     }
 
     /// Full recovery scan: asks the printers for their MAC with their maker's broadcast and
-    /// follows the answers; then, for every device still offline, sweeps the subnet looking for its
-    /// MAC (through ARP) at a new IP.
+    /// follows the answers; then, where ARP works, sweeps the subnet for every device still offline
+    /// looking for its MAC at a new IP.
     async fn recovery_scan(&self, registry: &DeviceRegistry) {
         let announced = match &self.announce_to {
             Some(targets) => ask_printers(targets).await,
             None => announced_printers().await,
         };
         self.follow_announcements(registry, &announced);
+        if !self.config.arp_recovery {
+            return;
+        }
 
         // Only devices WITH a MAC take part: recognising a printer at a new IP needs an identity
         // that does not depend on the IP, and the key of those without a MAC *is* the IP.
@@ -331,6 +342,29 @@ mod tests {
 
         assert_eq!(registry.get(BAR).unwrap().ip, "127.0.0.1");
         assert_eq!(registry.current_target(at("10.0.0.20")), at("127.0.0.1"));
+    }
+
+    #[test]
+    fn only_android_goes_without_the_arp_sweep() {
+        assert_eq!(WatchdogConfig::default().arp_recovery, !cfg!(target_os = "android"));
+    }
+
+    #[tokio::test]
+    async fn without_arp_the_recovery_ends_once_the_printers_are_asked() {
+        let registry = temp_registry("recovery-without-arp");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.set_status(BAR, "offline").unwrap();
+        let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let config =
+            WatchdogConfig { arp_recovery: false, connect_timeout_ms: 30, ..Default::default() };
+        let mut watchdog = Watchdog::new(config);
+        watchdog.announce_to = Some(vec![silent.local_addr().unwrap()]);
+        let started = Instant::now();
+
+        watchdog.recovery_scan(&registry).await;
+
+        assert!(started.elapsed() < Duration::from_secs(3), "took {:?}", started.elapsed());
+        assert_eq!(registry.get(BAR).unwrap().status, "offline");
     }
 
     #[test]

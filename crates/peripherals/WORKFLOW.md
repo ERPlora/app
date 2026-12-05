@@ -194,8 +194,9 @@ Pasos:
 3. Al empezar y cada 120 s pregunta por difusión a las impresoras su MAC (HUB_PERIPHERALS-F01): una
    que contesta desde otra dirección (porque el router le dio una nueva) pasa a esa dirección,
    recuerda la anterior y queda «en línea»; una registrada solo por su dirección toma la MAC que dice,
-   sin perder su función ni su nombre. Después, a las que siguen fuera de línea y de las que se
-   conoce la MAC, las busca por ARP en las 254 direcciones de la red y hace lo mismo. Una búsqueda
+   sin perder su función ni su nombre. Después, salvo en Android (donde ARP no existe), a las que
+   siguen fuera de línea y de las que se conoce la MAC, las busca por ARP en las 254 direcciones de la
+   red y hace lo mismo. Una búsqueda
    (HUB_PERIPHERALS-F01) que encuentra la misma MAC en otra dirección hace lo mismo. En Android la
    aplicación tiene tomado, mientras está abierta, el permiso del Wi-Fi para oír difusiones (sin él,
    Android tira las respuestas de las impresoras).
