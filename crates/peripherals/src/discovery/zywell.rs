@@ -6,7 +6,7 @@
 //! The same protocol changes a module's network settings: it takes back the settings of its answer
 //! as a `ZY0001SAVE`, saves them and restarts. That is how a printer straight out of the box, still
 //! at its factory address on another network, is switched to take its address from the router
-//! ([`switch_to_automatic`]).
+//! ([`super::setup`]).
 
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::Duration;
@@ -14,6 +14,7 @@ use std::time::Duration;
 use tokio::net::UdpSocket;
 use tokio::time::Instant;
 
+use super::setup::PrinterToSetUp;
 use super::{AnnouncedPrinter, ANNOUNCE_WINDOW};
 use crate::registry::mac::normalize_mac;
 use crate::{PeripheralError, Result};
@@ -48,7 +49,8 @@ pub(crate) struct Patience {
     pub(crate) comeback: Duration,
 }
 
-const PATIENCE: Patience = Patience { answer: ANNOUNCE_WINDOW, comeback: Duration::from_secs(30) };
+pub(crate) const PATIENCE: Patience =
+    Patience { answer: ANNOUNCE_WINDOW, comeback: Duration::from_secs(30) };
 
 /// Questions a printer has to leave unanswered before it counts as restarting: one lost datagram is
 /// not a restart.
@@ -106,19 +108,39 @@ pub(crate) async fn find(targets: &[SocketAddr], window: Duration) -> Vec<Announ
         }
     }
 
-    gather(&socket, window).await
+    let found = gather(&socket, window, |reply| Some((mac_in_reply(reply)?, ()))).await;
+    found
+        .into_iter()
+        .map(|(mac, (), from)| AnnouncedPrinter { mac, ip: from.ip().to_string() })
+        .collect()
 }
 
-/// Switches the printer with `mac` to take its address from the router (DHCP) and returns it as it
-/// comes back, at its new address. It is asked by the limited broadcast, so a printer straight out
-/// of the box, still at its factory address on another network, is reached too.
+/// Asks `target` for the printers to set up and gathers the answers that arrive within `window`,
+/// one per printer, each with whether it already takes its address from the router.
+///
+/// A question that cannot leave the device is an error: an empty list says that no printer
+/// answered.
+pub(crate) async fn find_to_set_up(
+    target: SocketAddr,
+    window: Duration,
+) -> Result<Vec<PrinterToSetUp>> {
+    let socket = broadcast_socket().await?;
+    socket.send_to(FIND, target).await?;
+    let mode = |reply: &[u8]| Some((mac_in_reply(reply)?, takes_address_from_router(reply)?));
+    let found = gather(&socket, window, mode).await;
+    Ok(found
+        .into_iter()
+        .map(|(mac, automatic, from)| PrinterToSetUp { mac, ip: from.ip().to_string(), automatic })
+        .collect())
+}
+
+/// Switches the printer with `mac` that answers at `target` to take its address from the router
+/// (DHCP) and returns it as it comes back, at its new address. Asked by the limited broadcast
+/// ([`SETUP_TARGET`]), a printer straight out of the box, still at its factory address on another
+/// network, is reached too.
 ///
 /// A printer that already takes its address from the router is returned as it is: saving would
 /// restart it for nothing.
-pub async fn switch_to_automatic(mac: &str) -> Result<AnnouncedPrinter> {
-    switch_to_automatic_at(SETUP_TARGET, mac, PATIENCE).await
-}
-
 pub(crate) async fn switch_to_automatic_at(
     target: SocketAddr,
     mac: &str,
@@ -191,13 +213,18 @@ async fn ask<T>(
     Ok(next_answer(socket, Instant::now() + window, read).await)
 }
 
-/// The answers that reach `socket` within `window`, one per MAC.
-async fn gather(socket: &UdpSocket, window: Duration) -> Vec<AnnouncedPrinter> {
+/// The answers `read` takes among those reaching `socket` within `window`, one per printer, with
+/// where each came from: `read` gives the printer's MAC and what else is wanted from its answer.
+async fn gather<T>(
+    socket: &UdpSocket,
+    window: Duration,
+    read: impl Fn(&[u8]) -> Option<(String, T)>,
+) -> Vec<(String, T, SocketAddr)> {
     let deadline = Instant::now() + window;
-    let mut found: Vec<AnnouncedPrinter> = Vec::new();
-    while let Some((mac, from)) = next_answer(socket, deadline, mac_in_reply).await {
-        if !found.iter().any(|printer| printer.mac == mac) {
-            found.push(AnnouncedPrinter { mac, ip: from.ip().to_string() });
+    let mut found: Vec<(String, T, SocketAddr)> = Vec::new();
+    while let Some(((mac, rest), from)) = next_answer(socket, deadline, &read).await {
+        if !found.iter().any(|(known, ..)| *known == mac) {
+            found.push((mac, rest, from));
         }
     }
     found
@@ -230,24 +257,9 @@ async fn next_answer<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{zywell_module_with_settings, AfterSave};
-
-    /// The answer of an Iggual 80 mm printer (module `ZY80-Q1`), captured on a shop network: MAC
-    /// `00:52:2C:AA:32:C5` (the one ARP gives for it), then its address 192.168.100.174, mask,
-    /// gateway, port 9100, address from the router (DHCP) and model.
-    const IGGUAL_REPLY: [u8; 64] = [
-        0x5a, 0x59, 0x30, 0x30, 0x30, 0x31, 0x46, 0x4f, 0x55, 0x4e, 0x44, 0x00, 0x52, 0x2c, 0xaa,
-        0x32, 0xc5, 0x3c, 0x00, 0xc0, 0xa8, 0x64, 0xae, 0xff, 0xff, 0xff, 0x00, 0xc0, 0xa8, 0x64,
-        0x01, 0x8c, 0x23, 0x01, 0x5a, 0x59, 0x38, 0x30, 0x2d, 0x51, 0x31, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-        0x13, 0x00, 0x00, 0x00,
-    ];
-
-    /// The same printer at its factory settings, captured from another network: fixed address
-    /// 192.168.1.100, mask, gateway 192.168.1.1, port 9100 and DHCP off.
-    const FACTORY_REPLY: &str = "5a5930303031464f554e4400522caa32c53c00c0a80164ff\
-                                 ffff00c0a801018c23005a5938302d513100000000000000\
-                                 00000000000000000000000113000000";
+    use crate::test_support::{
+        bytes, zywell_module_with_settings, AfterSave, FACTORY_REPLY, IGGUAL_MAC, IGGUAL_REPLY,
+    };
 
     /// The `ZY0001SAVE` that switched that printer from its factory address to the router's: its
     /// own settings with DHCP on. Sent from 192.168.100.154, it came back about 8 s later at
@@ -255,13 +267,6 @@ mod tests {
     const SAVE_TO_AUTOMATIC: &str = "5a59303030315341564500522caa32c53c00c0a80164ffff\
                                      ff00c0a801018c23015a5938302d51310000000000000000\
                                      00000000000000000000011300000000";
-
-    fn bytes(hex: &str) -> Vec<u8> {
-        (0..hex.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-            .collect()
-    }
 
     #[test]
     fn a_printer_answer_says_whether_it_takes_its_address_from_the_router() {
@@ -301,7 +306,6 @@ mod tests {
         assert_eq!(SETUP_TARGET.to_string(), "255.255.255.255:1460");
     }
 
-    const IGGUAL_MAC: &str = "00:52:2C:AA:32:C5";
     const RESTART: Duration = Duration::from_millis(600);
     const QUICK: Patience =
         Patience { answer: Duration::from_millis(100), comeback: Duration::from_secs(3) };
@@ -431,6 +435,46 @@ mod tests {
 
         assert_eq!(printer.mac, IGGUAL_MAC);
         assert_eq!(module.saves(), [bytes(SAVE_TO_AUTOMATIC)]);
+    }
+
+    #[tokio::test]
+    async fn a_printer_at_its_factory_address_is_found_to_set_up() {
+        let module = module_answering(&bytes(FACTORY_REPLY)).await;
+
+        let found = find_to_set_up(module, QUICK.answer).await.unwrap();
+
+        let at_factory =
+            PrinterToSetUp { mac: IGGUAL_MAC.into(), ip: "127.0.0.1".into(), automatic: false };
+        assert_eq!(found, [at_factory]);
+    }
+
+    #[tokio::test]
+    async fn a_printer_already_in_automatic_is_found_as_such() {
+        let module = module_answering(&IGGUAL_REPLY).await;
+
+        let found = find_to_set_up(module, QUICK.answer).await.unwrap();
+
+        assert!(found.iter().all(|printer| printer.automatic), "{found:?}");
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
+
+    #[tokio::test]
+    async fn an_answer_without_its_settings_is_not_a_printer_to_set_up() {
+        let module = module_answering(&IGGUAL_REPLY[..40]).await;
+
+        let found = find_to_set_up(module, QUICK.answer).await.unwrap();
+
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[tokio::test]
+    async fn a_question_that_cannot_leave_the_device_is_an_error_not_an_empty_list() {
+        // An IPv6 address from an IPv4 socket: the system refuses to send it.
+        let nowhere: SocketAddr = "[::1]:1460".parse().unwrap();
+
+        let outcome = find_to_set_up(nowhere, QUICK.answer).await;
+
+        assert!(matches!(outcome, Err(PeripheralError::Io(_))), "{outcome:?}");
     }
 
     #[test]

@@ -221,11 +221,16 @@ fn the_hub_origin_can_drive_the_hardware() {
         .map(|(_, permission)| permission)
         .collect();
 
-    // `add-network-printer`: without it a printer the scan cannot see has no way in.
+    // `add-network-printer`: without it a printer the scan cannot see has no way in. The three
+    // setup ones: without them a printer straight out of the box, at its factory address, has none
+    // either.
     for needed in [
         "allow-erplora-print",
         "allow-erplora-open-drawer",
         "allow-erplora-add-network-printer",
+        "allow-erplora-printer-setup-brands",
+        "allow-erplora-find-printers-to-set-up",
+        "allow-erplora-set-up-network-printer",
     ] {
         assert!(
             granted.iter().any(|permission| permission == needed),

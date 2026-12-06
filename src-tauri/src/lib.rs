@@ -43,6 +43,7 @@ mod links;
 mod nfc;
 mod notices;
 mod printer_discovery;
+mod printer_setup;
 mod printing;
 mod window;
 pub use device::DeviceContext;
@@ -159,6 +160,10 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         printing::erplora_open_drawer,
         hardware::erplora_set_device_role,
         printer_discovery::erplora_add_network_printer,
+        // Setting up a network printer straight out of the box, at its factory address.
+        printer_setup::erplora_printer_setup_brands,
+        printer_setup::erplora_find_printers_to_set_up,
+        printer_setup::erplora_set_up_network_printer,
         hardware::erplora_set_device_name,
         hardware::erplora_remove_device,
         notices::erplora_notify,

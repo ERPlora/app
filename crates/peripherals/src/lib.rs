@@ -49,6 +49,9 @@ pub enum PeripheralError {
     UnknownDocumentType(String),
     #[error("invalid payload: {0}")]
     InvalidPayload(String),
+    /// The system does not let the app on the local network: no printer there can be asked.
+    #[error("local network permission denied: {0}")]
+    LocalNetworkPermissionDenied(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -67,6 +70,7 @@ impl PeripheralError {
             Self::OutcomeUnknown(_) => "print_outcome_unknown",
             Self::UnknownDocumentType(_) => "unknown_document_type",
             Self::InvalidPayload(_) => "invalid_payload",
+            Self::LocalNetworkPermissionDenied(_) => discovery::LOCAL_NETWORK_PERMISSION_DENIED,
             Self::Io(_) => "io_error",
             Self::Json(_) => "invalid_payload",
         }

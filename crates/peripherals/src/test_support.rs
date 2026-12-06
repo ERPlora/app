@@ -256,3 +256,42 @@ pub(crate) async fn zywell_module_answering(reply: Vec<u8>) -> std::net::SocketA
     });
     address
 }
+
+/// The answer of an Iggual 80 mm printer (module `ZY80-Q1`), captured on a shop network: MAC
+/// `00:52:2C:AA:32:C5` (the one ARP gives for it), then its address 192.168.100.174, mask,
+/// gateway, port 9100, address from the router (DHCP) and model.
+pub(crate) const IGGUAL_REPLY: [u8; 64] = [
+    0x5a, 0x59, 0x30, 0x30, 0x30, 0x31, 0x46, 0x4f, 0x55, 0x4e, 0x44, 0x00, 0x52, 0x2c, 0xaa,
+    0x32, 0xc5, 0x3c, 0x00, 0xc0, 0xa8, 0x64, 0xae, 0xff, 0xff, 0xff, 0x00, 0xc0, 0xa8, 0x64,
+    0x01, 0x8c, 0x23, 0x01, 0x5a, 0x59, 0x38, 0x30, 0x2d, 0x51, 0x31, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+    0x13, 0x00, 0x00, 0x00,
+];
+
+/// The same printer at its factory settings, captured from another network: fixed address
+/// 192.168.1.100, mask, gateway 192.168.1.1, port 9100 and DHCP off.
+pub(crate) const FACTORY_REPLY: &str = "5a5930303031464f554e4400522caa32c53c00c0a80164ff\
+                                        ffff00c0a801018c23005a5938302d513100000000000000\
+                                        00000000000000000000000113000000";
+
+/// The MAC of that printer.
+pub(crate) const IGGUAL_MAC: &str = "00:52:2C:AA:32:C5";
+
+/// The bytes a hex capture stands for.
+pub(crate) fn bytes(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+/// A registry on a temp path of its own: a test must never touch the machine's real
+/// `devices.json`.
+pub(crate) fn temp_registry(name: &str) -> crate::registry::DeviceRegistry {
+    let dir = std::env::temp_dir().join(format!(
+        "erplora-peripherals-test-{}-{name}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    crate::registry::DeviceRegistry::load(dir.join("devices.json"))
+}

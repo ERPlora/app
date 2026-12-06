@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-erplora-printer-setup-brands"
+description = "Enables the erplora_printer_setup_brands command without any pre-configured scope."
+commands.allow = ["erplora_printer_setup_brands"]
+
+[[permission]]
+identifier = "deny-erplora-printer-setup-brands"
+description = "Denies the erplora_printer_setup_brands command without any pre-configured scope."
+commands.deny = ["erplora_printer_setup_brands"]

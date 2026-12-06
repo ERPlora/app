@@ -25,7 +25,7 @@ fn local_network_access(status: &std::collections::HashMap<String, bool>) -> Loc
 
 /// What the OS allows right now — asked without prompting: the PWA already requested the
 /// permission before invoking this, so here we only read the answer it gave.
-fn shell_local_network_access<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> LocalNetworkAccess {
+pub(crate) fn shell_local_network_access<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> LocalNetworkAccess {
     use tauri_plugin_erplora_android::ErploraAndroidExt;
 
     match app.erplora_android().check_permissions() {
