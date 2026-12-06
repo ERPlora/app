@@ -44,12 +44,14 @@ fn components_and_notes_do_not_print_the_components_twice() {
 #[test]
 fn an_item_without_components_prints_exactly_as_today() {
     let plain = json!({
+        "date": PAPER_DATE,
         "items": [{ "name": "Cafe solo", "quantity": 1, "total": 1.8, "notes": "sin sal" }],
         "total": 1.8,
     });
     let text = ticket(&plain);
     assert!(text.contains("  > sin sal"), "the note keeps its shape:\n{text}");
     let with_empty = json!({
+        "date": PAPER_DATE,
         "items": [{ "name": "Cafe solo", "quantity": 1, "total": 1.8, "notes": "sin sal",
                     "components": [] }],
         "total": 1.8,
@@ -219,10 +221,12 @@ fn a_free_note_without_any_list_prints_exactly_as_today() {
 #[test]
 fn an_empty_supplement_list_leaves_the_ticket_untouched() {
     let plain = json!({
+        "date": PAPER_DATE,
         "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8, "notes": "sin sal" }],
         "total": 1.8,
     });
     let empty = json!({
+        "date": PAPER_DATE,
         "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8, "notes": "sin sal",
                     "modifiers": [] }],
         "total": 1.8,
