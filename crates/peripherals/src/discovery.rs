@@ -10,6 +10,7 @@
 //! ([`zywell`]) or, failing that, the one ARP resolves.
 
 pub mod mdns;
+pub mod setup;
 pub mod sweep;
 pub mod zywell;
 
@@ -282,6 +283,7 @@ fn register_found(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::temp_registry;
 
     // ── "No permission" is not "no printers" ──────────────────────────────────────────────────
     //
@@ -297,16 +299,6 @@ mod tests {
         LocalNetworkAccess::Denied {
             permission: ANDROID_LOCAL_NETWORK.to_string(),
         }
-    }
-
-    /// Registry on a temp path: a test must never touch the machine's real `devices.json`.
-    fn temp_registry(name: &str) -> DeviceRegistry {
-        let dir = std::env::temp_dir().join(format!(
-            "erplora-discovery-test-{}-{name}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        DeviceRegistry::load(dir.join(format!("{name}.json")))
     }
 
     #[test]

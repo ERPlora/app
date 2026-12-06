@@ -59,6 +59,11 @@ fn main() {
             "erplora_set_device_role",
             // Adding a printer by its typed IP when the scan cannot see it.
             "erplora_add_network_printer",
+            // Setting up a network printer straight out of the box: still at its factory address,
+            // it is found by its maker's protocol and switched to take its address from the router.
+            "erplora_printer_setup_brands",
+            "erplora_find_printers_to_set_up",
+            "erplora_set_up_network_printer",
             "erplora_set_device_name",
             "erplora_remove_device",
             // OS notification: the notice for when NOBODY is watching the screen (kitchen orders).

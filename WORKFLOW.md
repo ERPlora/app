@@ -205,6 +205,7 @@ tests `tests/shell_surface.rs`, `app_update_channel.rs` y `notice_tap.rs`.
 | `erplora_open_drawer` | SDK → `print-on-sale.ts` | ui `src/shell/device-printer.ts` | F21 | PRINTING-F13, SALES-F01, HUB-F207 |
 | `erplora_set_device_role` | SDK → Impresión, `print-host.ts` | **nadie** | F17, F18 | PRINTING-F04 |
 | `erplora_add_network_printer` | SDK → Impresión | **nadie** | F14 | PRINTING-F03 |
+| `erplora_printer_setup_brands`, `erplora_find_printers_to_set_up`, `erplora_set_up_network_printer` | — (no existían) | **nadie** todavía: las llamará «Configurar mi impresora de red» de Impresión › Impresoras | F34 | Pendiente de enlazar: printing |
 | `erplora_set_device_name`, `erplora_remove_device` | nadie | **nadie** | F17 | — |
 | `erplora_notify` | `bridge-transport.ts`, SDK `notify` | ui `src/shell/device-notices.ts` | F24 | KITCHEN-F05, HUB-F60 |
 | `erplora_take_notice_tap` | `main.ts:342-345` | ui `src/shell/device-notices.ts` | F25 | — |
@@ -256,7 +257,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F31 | Saber que hay una versión nueva y actualizar | parcial | [workflow/salidas-y-actualizacion.md](workflow/salidas-y-actualizacion.md) |
 | HUB_APP-F32 | Lo que se escribe en la ventana no va al autocompletado del sistema (Android) | hecho | [workflow/permisos-y-avisos.md](workflow/permisos-y-avisos.md) |
 | HUB_APP-F33 | Leer en voz alta las respuestas del asistente con la voz del sistema (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
-| HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | no hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
+| HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 
 ## Cobertura contra la referencia
 
