@@ -1,5 +1,4 @@
 use super::*;
-use crate::escpos::fields::now_hm;
 
 // ── The kitchen chit prints what the row carries ────────────────────────────────────────────
 
@@ -384,6 +383,7 @@ fn a_long_label_gives_up_double_width_before_it_wraps() {
 fn an_ordinary_order_prints_exactly_as_it_did_before() {
     let text = paper(&json!({
         "receipt_id": "K-9",
+        "time": CHIT_TIME,
         "items": [
             { "name": "Croquetas", "quantity": 2, "notes": "sin gluten" },
             { "name": "Flan", "quantity": 1 }
@@ -394,7 +394,7 @@ fn an_ordinary_order_prints_exactly_as_it_did_before() {
         "COCINA\n#K-9\n================================\nHora: HH:MM\n\
          --------------------------------\n2x Croquetas\n   >> sin gluten\n1x Flan\n\
          ================================\n\n\n\n\n"
-            .replace("HH:MM", &now_hm()),
+            .replace("HH:MM", CHIT_TIME),
         "the usual paper, byte for byte"
     );
 }
@@ -488,9 +488,9 @@ fn the_joined_string_still_prints_exactly_as_today() {
 /// `[]` gets a blank indented line under every dish.
 #[test]
 fn an_empty_list_of_supplements_prints_nothing_at_all() {
-    let without = json!({ "items": [{ "name": "Cafe", "quantity": 1 }] });
-    let empty = json!({ "items": [{ "name": "Cafe", "quantity": 1, "modifiers": [] }] });
-    let blanks = json!({ "items": [{ "name": "Cafe", "quantity": 1, "modifiers": ["", "  "] }] });
+    let without = json!({ "time": CHIT_TIME, "items": [{ "name": "Cafe", "quantity": 1 }] });
+    let empty = json!({ "time": CHIT_TIME, "items": [{ "name": "Cafe", "quantity": 1, "modifiers": [] }] });
+    let blanks = json!({ "time": CHIT_TIME, "items": [{ "name": "Cafe", "quantity": 1, "modifiers": ["", "  "] }] });
     let a = render_document(DocumentType::KitchenOrder, &without).expect("valid");
     for (label, doc) in [("an empty list", &empty), ("a list of blanks", &blanks)] {
         let b2 = render_document(DocumentType::KitchenOrder, doc).expect("valid");
@@ -543,7 +543,7 @@ fn header_marks(data: &serde_json::Value) -> Vec<String> {
 
 fn chit(extra: serde_json::Value) -> serde_json::Value {
     let mut data = json!({
-        "order_number": "20261119-0001", "label": "Mesa 4", "locale": "es",
+        "order_number": "20261119-0001", "label": "Mesa 4", "locale": "es", "time": CHIT_TIME,
         "items": [{ "name": "Hamburguesa", "quantity": 1.0, "modifiers": ["*** ALERGIA: GLUTEN ***"] }],
     });
     for (key, value) in extra.as_object().expect("an object") {

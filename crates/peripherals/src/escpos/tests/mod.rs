@@ -155,11 +155,52 @@ fn the_paper_helper_leaves_no_command_residue() {
     assert_eq!(strip_escpos(&b.finish()), "COCINA\n2x Croquetas\n");
 }
 
+/// The moment the Hub writes on what it sends: `date` on the ticket, the invoice, the bill and the
+/// cash report, `time` on the kitchen chit. A document without it prints the device's clock, and
+/// two papers composed on either side of a minute would differ by it.
+const PAPER_DATE: &str = "01/12/2026 10:30";
+const CHIT_TIME: &str = "21:15";
+
+/// The delivery note and the test page print the device's clock whatever they are sent, so
+/// their papers are compared with the digits of that clock masked.
+fn mask_clock(bytes: &[u8]) -> Vec<u8> {
+    let mut out = bytes.to_vec();
+    for shape in [&b"dd/dd/dddd dd:dd"[..], &b"dddd-dd-dd dd:dd:dd"[..]] {
+        for start in 0..out.len().saturating_sub(shape.len() - 1) {
+            let window = &out[start..start + shape.len()];
+            let fits = window.iter().zip(shape).all(|(b, s)| match s {
+                b'd' => b.is_ascii_digit() || *b == b'#',
+                _ => b == s,
+            });
+            if fits {
+                for (i, s) in shape.iter().enumerate() {
+                    if *s == b'd' {
+                        out[start + i] = b'#';
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Of the documents, only the delivery note prints the device's clock whatever it is sent; every
+/// other paper carries `PAPER_DATE` or `CHIT_TIME`, so masking its date would hide a paper that
+/// prints the wrong moment.
+fn mask_delivery_note_clock(doc: DocumentType, bytes: &[u8]) -> Vec<u8> {
+    if doc == DocumentType::DeliveryNote {
+        mask_clock(bytes)
+    } else {
+        bytes.to_vec()
+    }
+}
+
 /// What makes an invoice a FULL invoice (RD 1619/2012 art. 6): both parties identified and
 /// the VAT broken down per rate. Two rates on purpose: a single-rate sale is the case where a
 /// breakdown and a lone `tax_amount` look the same on paper.
 fn full_invoice() -> serde_json::Value {
     json!({
+        "date": PAPER_DATE,
         "business_name": "Bar Manolo",
         "vat_number": "B11111111",
         "receipt_id": "F-2026-000007",

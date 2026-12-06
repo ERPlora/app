@@ -1,6 +1,6 @@
 //! The business's logo, which the Hub sends already as dots: drawn at the top of the paper printed
 //! as an image, and never in the printer's own text.
-use super::graphic::{bitmap, graphic};
+use super::graphic::{bitmap, graphic, image_of};
 use super::legacy_bytes::documents;
 use super::text_mode::profile;
 use super::*;
@@ -49,14 +49,43 @@ fn customer_papers() -> Vec<(DocumentType, serde_json::Value)> {
     vec![
         (
             DocumentType::Receipt,
-            json!({ "business_name": "Bar Manolo", "receipt_id": "T-42", "items": items, "total": 6.0 }),
+            json!({ "business_name": "Bar Manolo", "receipt_id": "T-42", "date": PAPER_DATE, "items": items, "total": 6.0 }),
         ),
         (DocumentType::Invoice, full_invoice()),
         (
             DocumentType::Prebill,
-            json!({ "business_name": "Bar Manolo", "items": items, "total": 6.0 }),
+            json!({ "business_name": "Bar Manolo", "date": PAPER_DATE, "items": items, "total": 6.0 }),
         ),
     ]
+}
+
+/// The image of a paper with the device's clock masked: the delivery note prints that clock
+/// whatever it is sent.
+fn bitmap_without_clock(
+    doc: DocumentType,
+    data: &serde_json::Value,
+    profile: &PrintProfile,
+) -> Strip {
+    let ops: Vec<Op> = lay_out(doc, data, Some(*profile))
+        .expect("a valid document")
+        .into_ops()
+        .into_iter()
+        .map(|op| match op {
+            Op::Text(text) => Op::Text(
+                String::from_utf8(mask_delivery_note_clock(doc, text.as_bytes()))
+                    .expect("the mask is ASCII"),
+            ),
+            other => other,
+        })
+        .collect();
+    image_of(&ops, profile)
+}
+
+fn printed_without_clock(doc: DocumentType, printed: Printed) -> Printed {
+    Printed {
+        bytes: mask_delivery_note_clock(doc, &printed.bytes),
+        ..printed
+    }
 }
 
 fn top_rows(image: &Strip, height: usize) -> Strip {
@@ -189,8 +218,8 @@ fn the_kitchen_order_and_the_other_papers_never_draw_it() {
         for roll in ROLLS {
             let profile = graphic(roll, GraphicCommand::Raster);
             assert_eq!(
-                bitmap(doc, &with_logo(data.clone(), sample()), &profile),
-                bitmap(doc, &data, &profile),
+                bitmap_without_clock(doc, &with_logo(data.clone(), sample()), &profile),
+                bitmap_without_clock(doc, &data, &profile),
                 "{name} {roll:?}"
             );
         }
@@ -262,27 +291,26 @@ fn the_printers_text_and_the_paper_without_a_profile_never_carry_it() {
             continue;
         }
         let logo = with_logo(data.clone(), sample());
+        let printed = |data: &serde_json::Value, profile: Option<&PrintProfile>| {
+            printed_without_clock(doc, render_document_with(doc, data, profile).expect("printed"))
+        };
         assert_eq!(
-            render_document_with(doc, &logo, None).expect("printed"),
-            render_document_with(doc, &data, None).expect("printed"),
+            printed(&logo, None),
+            printed(&data, None),
             "{name} without a profile"
         );
         for roll in ROLLS {
             let text = profile(PrintMode::Text, Encoding::Cp858, None, roll);
-            let printed = render_document_with(doc, &logo, Some(&text)).expect("printed");
-            assert_eq!(printed.path, PaperPath::Text, "{name} {roll:?}");
-            assert_eq!(
-                printed,
-                render_document_with(doc, &data, Some(&text)).expect("printed"),
-                "{name} {roll:?}"
-            );
+            let with = printed(&logo, Some(&text));
+            assert_eq!(with.path, PaperPath::Text, "{name} {roll:?}");
+            assert_eq!(with, printed(&data, Some(&text)), "{name} {roll:?}");
         }
     }
 }
 
 #[test]
 fn a_text_paper_drawn_as_an_image_after_all_carries_the_logo() {
-    let data = json!({ "business_name": "Bar ₹", "items": [{ "name": "Té", "quantity": 1, "total": 1.2 }], "total": 1.2 });
+    let data = json!({ "business_name": "Bar ₹", "date": PAPER_DATE, "items": [{ "name": "Té", "quantity": 1, "total": 1.2 }], "total": 1.2 });
     for roll in ROLLS {
         let text = profile(PrintMode::Text, Encoding::Cp858, None, roll);
         let image = profile(PrintMode::Graphic, Encoding::Cp858, None, roll);

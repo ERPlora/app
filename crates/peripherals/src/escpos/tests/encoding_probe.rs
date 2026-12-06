@@ -173,8 +173,8 @@ fn a_probe_the_app_cannot_print_is_refused() {
 fn a_null_probe_is_no_probe() {
     let data = json!({ "encoding_probe": null });
     assert_eq!(
-        render_test_page_with(PRINTER, &data, None).unwrap().bytes,
-        render_test_page(PRINTER, &data)
+        mask_clock(&render_test_page_with(PRINTER, &data, None).unwrap().bytes),
+        mask_clock(&render_test_page(PRINTER, &data))
     );
     let diagnostic = render_test_page_with(PRINTER, &data, Some(&text_80())).unwrap();
     assert!(

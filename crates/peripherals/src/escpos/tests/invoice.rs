@@ -74,7 +74,7 @@ fn the_duplicate_mark_speaks_the_language_of_the_paper() {
 fn a_copy_is_the_original_plus_the_centred_bold_mark_and_nothing_else() {
     let mark: Vec<u8> = [&[0x1b, 0x61, 1, 0x1b, 0x45, 1, 0x1d, 0x21, 0][..], b"DUPLICADO\n"].concat();
     let render = |doc, extra: serde_json::Value| {
-        let mut data = json!({ "business_name": "Bar Manolo", "receipt_id": "T-42", "items": [] });
+        let mut data = json!({ "business_name": "Bar Manolo", "receipt_id": "T-42", "date": PAPER_DATE, "items": [] });
         if doc == DocumentType::Invoice {
             data = full_invoice();
         }

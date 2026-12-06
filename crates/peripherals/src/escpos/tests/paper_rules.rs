@@ -184,7 +184,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
         (
             DocumentType::KitchenOrder,
             json!({ "table": "4", "waiter": "Ana", "round_number": 2, "priority": "HIGH",
-                    "items": [{ "name": "Cafe", "quantity": 1 }] }),
+                    "time": CHIT_TIME, "items": [{ "name": "Cafe", "quantity": 1 }] }),
             vec!["COCINA", "Mesa: 4", "Camarero: Ana", "Ronda 2", "Hora: ", "!! URGENTE !!"],
         ),
         (
@@ -192,7 +192,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
             json!({ "receipt_id": "T-42", "cashier": "Ana", "customer_name": "Bob",
                     "vat_number": "B1", "phone": "600", "discount": 0.2, "paid": 2.0,
                     "change": 0.2, "payment_method": "Tarjeta", "subtotal": 1.5,
-                    "tax_amount": 0.3, "total": 1.8,
+                    "tax_amount": 0.3, "total": 1.8, "date": PAPER_DATE,
                     "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8 }] }),
             vec!["NIF: B1", "Tique: T-42", "Fecha: ", "Cajero: Ana", "Cliente: Bob",
                  "IVA", "Descuento", "TOTAL", "Tarjeta", "Cambio",
@@ -200,7 +200,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
         ),
         (
             DocumentType::Prebill,
-            json!({ "customer_name": "Mesa 4", "total": 1.8,
+            json!({ "customer_name": "Mesa 4", "total": 1.8, "date": PAPER_DATE,
                     "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8 }] }),
             // Asserted in pieces: the notice is wrapped to 32 columns, so the whole
             // sentence never lives on one line.
@@ -214,7 +214,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
         ),
         (
             DocumentType::CashSessionReport,
-            json!({ "receipt_id": "S-1", "cashier": "Ana",
+            json!({ "receipt_id": "S-1", "cashier": "Ana", "date": PAPER_DATE,
                     "opening_balance": 100.0, "closing_balance": 150.0 }),
             // A report that does not say X or Z is titled neutrally and carries no invented
             // «Diferencia».
@@ -230,8 +230,8 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
         let mut with_es = data.clone();
         with_es["locale"] = json!("es");
         assert_eq!(
-            render_document(doc, &data).expect("valid"),
-            render_document(doc, &with_es).expect("valid"),
+            mask_delivery_note_clock(doc, &render_document(doc, &data).expect("valid")),
+            mask_delivery_note_clock(doc, &render_document(doc, &with_es).expect("valid")),
             "{doc:?}: `locale: es` is the default paper, byte for byte",
         );
     }
@@ -241,7 +241,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
 /// printing an empty label or refusing the job: paper that does not come out loses a service.
 #[test]
 fn an_unknown_language_falls_back_to_the_paper_of_today() {
-    let base = json!({ "items": [{ "name": "Cafe", "quantity": 1 }], "waiter": "Ana" });
+    let base = json!({ "items": [{ "name": "Cafe", "quantity": 1 }], "waiter": "Ana", "time": CHIT_TIME });
     let today = render_document(DocumentType::KitchenOrder, &base).expect("valid");
     for odd in [json!("fr"), json!("zz-ZZ"), json!(42), json!(null)] {
         let mut data = base.clone();
@@ -279,6 +279,7 @@ fn the_locale_is_never_printed_as_a_line_of_the_document() {
 fn yen_ticket() -> serde_json::Value {
     json!({
         "business_name": "Sushi Tanaka",
+        "date": PAPER_DATE,
         "decimals": 0,
         "items": [{ "name": "Nigiri", "quantity": 2, "total": 1500.0 }],
         "subtotal": 1364.0,

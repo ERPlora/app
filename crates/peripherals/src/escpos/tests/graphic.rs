@@ -19,8 +19,12 @@ pub(super) fn bitmap(doc: DocumentType, data: &serde_json::Value, profile: &Prin
     let ops = lay_out(doc, data, Some(*profile))
         .expect("a valid document")
         .into_ops();
+    image_of(&ops, profile)
+}
+
+pub(super) fn image_of(ops: &[Op], profile: &PrintProfile) -> Strip {
     let mut image = Strip::new(profile.paper_width.dots(), 0);
-    draw(&ops, profile, &mut image).expect("drawn");
+    draw(ops, profile, &mut image).expect("drawn");
     image
 }
 

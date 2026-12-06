@@ -218,6 +218,7 @@ fn ticket_with_promo() -> serde_json::Value {
     json!({
         "business_name": "Bar Manolo",
         "receipt_id": "T-44",
+        "date": PAPER_DATE,
         "items": [{ "name": "Cafe", "quantity": 1, "total": 1.2 }],
         "total": 1.2,
         "qr_data": "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=B1",

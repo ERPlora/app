@@ -125,29 +125,6 @@ fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|e| panic!("fixture {path}: {e}"))
 }
 
-/// The two documents that print the device's clock (the delivery note and the test page) are
-/// compared with the digits of that clock masked.
-fn mask_clock(bytes: &[u8]) -> Vec<u8> {
-    let mut out = bytes.to_vec();
-    for shape in [&b"dd/dd/dddd dd:dd"[..], &b"dddd-dd-dd dd:dd:dd"[..]] {
-        for start in 0..out.len().saturating_sub(shape.len() - 1) {
-            let window = &out[start..start + shape.len()];
-            let fits = window.iter().zip(shape).all(|(b, s)| match s {
-                b'd' => b.is_ascii_digit() || *b == b'#',
-                _ => b == s,
-            });
-            if fits {
-                for (i, s) in shape.iter().enumerate() {
-                    if *s == b'd' {
-                        out[start + i] = b'#';
-                    }
-                }
-            }
-        }
-    }
-    out
-}
-
 #[test]
 fn every_document_without_a_profile_prints_the_bytes_it_always_printed() {
     for (name, doc, data) in documents() {
@@ -156,7 +133,8 @@ fn every_document_without_a_profile_prints_the_bytes_it_always_printed() {
         let through_the_profile_door =
             render_document_with(doc, &data, None).expect("a valid document");
         assert_eq!(
-            through_the_profile_door.bytes, printed,
+            mask_delivery_note_clock(doc, &through_the_profile_door.bytes),
+            mask_delivery_note_clock(doc, &printed),
             "{name}: the same door without a profile"
         );
         assert_eq!(through_the_profile_door.path, PaperPath::Legacy, "{name}");
