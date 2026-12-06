@@ -155,6 +155,92 @@ pub(crate) fn unreachable_target() -> NetworkTarget {
     }
 }
 
+/// A fake Zywell module on loopback and what it received.
+pub(crate) struct FakeModule {
+    pub(crate) address: std::net::SocketAddr,
+    saves: std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>,
+    questions: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl FakeModule {
+    /// The `ZY0001SAVE`s it took.
+    pub(crate) fn saves(&self) -> Vec<Vec<u8>> {
+        self.saves.lock().unwrap().clone()
+    }
+
+    /// How many times it was asked `ZY0001FIND`.
+    pub(crate) fn questions(&self) -> usize {
+        self.questions.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// How long a fake Zywell module goes on answering after a `ZY0001SAVE` before it restarts. The
+/// real one answers for about 1.5 s with the new settings, still at its old address.
+pub(crate) const MODULE_ANSWERS_BEFORE_RESTART: std::time::Duration =
+    std::time::Duration::from_millis(150);
+
+/// What a fake Zywell module does after a `ZY0001SAVE`.
+pub(crate) struct AfterSave {
+    /// How long it stays quiet while it restarts.
+    pub(crate) restart: std::time::Duration,
+    /// What it answers once restarted; `None`, never again (a printer the router gives no address
+    /// to).
+    pub(crate) answer: Option<Vec<u8>>,
+    /// Whether the first question after the save is lost on the way, as a datagram can be.
+    pub(crate) loses_first_question: bool,
+}
+
+/// A Zywell network module on loopback that takes a `ZY0001SAVE` as the real one does: it records
+/// it, answers with the saved settings for [`MODULE_ANSWERS_BEFORE_RESTART`], goes quiet while it
+/// restarts and then answers as `after_save` says.
+pub(crate) async fn zywell_module_with_settings(
+    reply: Vec<u8>,
+    after_save: AfterSave,
+) -> FakeModule {
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let module = FakeModule {
+        address: socket.local_addr().unwrap(),
+        saves: std::sync::Arc::default(),
+        questions: std::sync::Arc::default(),
+    };
+    let (recorded, asked) = (module.saves.clone(), module.questions.clone());
+    tokio::spawn(async move {
+        let mut saved: Option<(tokio::time::Instant, Vec<u8>)> = None;
+        let mut questions_after_save = 0;
+        let mut buf = [0u8; 128];
+        while let Ok((len, from)) = socket.recv_from(&mut buf).await {
+            let datagram = &buf[..len];
+            if let Some(settings) = datagram.strip_prefix(b"ZY0001SAVE") {
+                recorded.lock().unwrap().push(datagram.to_vec());
+                let answer = [b"ZY0001FOUND".as_slice(), settings].concat();
+                saved = Some((tokio::time::Instant::now(), answer[..64].to_vec()));
+                continue;
+            }
+            if datagram != b"ZY0001FIND" {
+                continue;
+            }
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if saved.is_some() {
+                questions_after_save += 1;
+                if questions_after_save == 1 && after_save.loses_first_question {
+                    continue;
+                }
+            }
+            let restarted = MODULE_ANSWERS_BEFORE_RESTART + after_save.restart;
+            let answer = match &saved {
+                None => Some(&reply),
+                Some((at, answer)) if at.elapsed() < MODULE_ANSWERS_BEFORE_RESTART => Some(answer),
+                Some((at, _)) if at.elapsed() < restarted => None,
+                Some(_) => after_save.answer.as_ref(),
+            };
+            if let Some(answer) = answer {
+                let _ = socket.send_to(answer, from).await;
+            }
+        }
+    });
+    module
+}
+
 /// A Zywell network module on loopback: it answers every `ZY0001FIND` with `reply`, from its own
 /// address, as the real one does.
 pub(crate) async fn zywell_module_answering(reply: Vec<u8>) -> std::net::SocketAddr {

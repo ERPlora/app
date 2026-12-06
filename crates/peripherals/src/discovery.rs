@@ -60,7 +60,7 @@ pub struct AnnouncedPrinter {
 
 /// How long the printers get to answer the broadcast: a printer on the same network answers in
 /// milliseconds.
-const ANNOUNCE_WINDOW: Duration = Duration::from_millis(1500);
+pub(crate) const ANNOUNCE_WINDOW: Duration = Duration::from_millis(1500);
 
 /// Asks the printers on the device's networks for their MAC with their maker's broadcast. ARP
 /// cannot give it on Android, which keeps the neighbour table to itself.
