@@ -117,9 +117,10 @@ pub struct Device {
     /// The device's stable identity in the registry: the normalized MAC when it is known and,
     /// otherwise, the `printer_id` (`network:{ip}:{port}`, or `usb:{queue}` for an OS queue).
     ///
-    /// The MAC is not always available: on Android it **never** is (there is no `arp` binary and
-    /// `/proc/net/arp` is restricted since Android 10), and on desktop it fails behind a VPN,
-    /// containers or a firewall. Keyed by MAC alone, a device without one could not enter the
+    /// The MAC is not always available: ARP never resolves on Android (there is no `arp` binary and
+    /// `/proc/net/arp` is restricted since Android 10) and fails on desktop behind a VPN,
+    /// containers or a firewall, so only a printer that answers its maker's broadcast with its MAC
+    /// is sure to have one. Keyed by MAC alone, a device without one could not enter the
     /// registry, `get_devices` would return `[]` and **it could not be given a role**
     /// (kitchen/bar/till) — which would leave the `printing` module useless.
     ///

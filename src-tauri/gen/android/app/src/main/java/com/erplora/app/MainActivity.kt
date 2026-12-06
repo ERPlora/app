@@ -1,6 +1,7 @@
 package com.erplora.app
 
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.view.View
 import androidx.activity.enableEdgeToEdge
@@ -11,6 +12,14 @@ import com.erplora.android.ScreenOn
 import com.erplora.android.SystemBarInsets
 
 class MainActivity : TauriActivity() {
+  /**
+   * Android's Wi-Fi drops broadcast and multicast frames unless the app holds this lock, and that
+   * is how printers answer the app's search: mDNS with multicast, and a Zywell network module
+   * (Iggual) with a broadcast that tells its MAC, by which the app follows a printer the router
+   * moved. Held while the activity lives; `null` without Wi-Fi.
+   */
+  private var printerAnswers: WifiManager.MulticastLock? = null
+
   /**
    * Reserve the status bar and the cutout before anything is drawn.
    *
@@ -31,6 +40,17 @@ class MainActivity : TauriActivity() {
     ScreenOn.apply(window::addFlags)
     SystemBarInsets.applyTopSystemBarPadding(findViewById<View>(android.R.id.content))
     BackToBackground.install(onBackPressedDispatcher) { moveTaskToBack(true) }
+    printerAnswers = applicationContext.getSystemService(WifiManager::class.java)
+      ?.createMulticastLock("erplora-printers")
+      ?.apply {
+        setReferenceCounted(false)
+        acquire()
+      }
+  }
+
+  override fun onDestroy() {
+    printerAnswers?.release()
+    super.onDestroy()
   }
 
   /**

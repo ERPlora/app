@@ -154,3 +154,19 @@ pub(crate) fn unreachable_target() -> NetworkTarget {
         port: 1,
     }
 }
+
+/// A Zywell network module on loopback: it answers every `ZY0001FIND` with `reply`, from its own
+/// address, as the real one does.
+pub(crate) async fn zywell_module_answering(reply: Vec<u8>) -> std::net::SocketAddr {
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let address = socket.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut buf = [0u8; 64];
+        while let Ok((len, from)) = socket.recv_from(&mut buf).await {
+            if &buf[..len] == b"ZY0001FIND" {
+                let _ = socket.send_to(&reply, from).await;
+            }
+        }
+    });
+    address
+}

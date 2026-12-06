@@ -1,10 +1,12 @@
-//! Self-healing watchdog: it checks the known devices periodically and sweeps the network for the
-//! offline ones, to find them by MAC when DHCP has moved them to a new IP.
+//! Self-healing watchdog: it checks the known devices periodically and looks for them on the
+//! network by MAC, to follow them when DHCP has moved them to a new IP.
 
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use crate::discovery::sweep::{local_subnet_prefixes, sweep_targets};
+use crate::discovery::{announced_printers, ask_printers, AnnouncedPrinter};
 use crate::protocol::Device;
 use crate::registry::mac::get_mac_for_ip;
 use crate::registry::DeviceRegistry;
@@ -17,17 +19,25 @@ pub enum WatchdogEvent {
     Lost(Device),
 }
 
-/// Watchdog intervals.
+/// Watchdog intervals, and whether the recovery may sweep the network by ARP.
 #[derive(Debug, Clone, Copy)]
 pub struct WatchdogConfig {
     pub check_interval_s: u64,
     pub recovery_interval_s: u64,
     pub connect_timeout_ms: u64,
+    /// Android never resolves a MAC through ARP, so there the sweep would knock on 254 addresses
+    /// every cycle without ever finding a printer, and hold up the health checks meanwhile.
+    pub arp_recovery: bool,
 }
 
 impl Default for WatchdogConfig {
     fn default() -> Self {
-        Self { check_interval_s: 30, recovery_interval_s: 120, connect_timeout_ms: 1000 }
+        Self {
+            check_interval_s: 30,
+            recovery_interval_s: 120,
+            connect_timeout_ms: 1000,
+            arp_recovery: !cfg!(target_os = "android"),
+        }
     }
 }
 
@@ -38,11 +48,14 @@ pub struct Watchdog {
     /// Optional channel to the consumer: every `WatchdogEvent` is published here as well as
     /// through `tracing`. With no channel the watchdog only logs.
     events: Option<tokio::sync::mpsc::UnboundedSender<WatchdogEvent>>,
+    /// Where the printers are asked for their MAC; `None` is the broadcast address of each network
+    /// the device is on at that moment.
+    announce_to: Option<Vec<SocketAddr>>,
 }
 
 impl Watchdog {
     pub fn new(config: WatchdogConfig) -> Self {
-        Self { config, events: None }
+        Self { config, events: None, announce_to: None }
     }
 
     /// Wires the event channel to the consumer.
@@ -91,15 +104,45 @@ impl Watchdog {
         device.kind == "network"
     }
 
+    /// Follows what the printers announced: a known MAC at another address is a printer DHCP
+    /// moved, and a printer known only by its address takes the MAC it announced.
+    fn follow_announcements(&self, registry: &DeviceRegistry, announced: &[AnnouncedPrinter]) {
+        for printer in announced {
+            match registry.get_by_mac(&printer.mac) {
+                Some(device) if device.ip != printer.ip => {
+                    self.recover(registry, device, &printer.mac, &printer.ip);
+                }
+                Some(_) => {}
+                None => {
+                    if let Err(e) = registry.adopt_mac(&printer.ip, &printer.mac) {
+                        tracing::warn!("could not save the MAC of {}: {e}", printer.ip);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Puts the device found by `mac` at `ip`, marks it online and says so.
+    fn recover(&self, registry: &DeviceRegistry, device: Device, mac: &str, ip: &str) {
+        tracing::info!("RECOVERED device {} ({}): {} -> {}", device.name, mac, device.ip, ip);
+        if let Err(e) = registry.update_ip(mac, ip) {
+            tracing::warn!("could not update the IP of {mac}: {e}");
+        }
+        if let Err(e) = registry.set_status(mac, "online") {
+            tracing::warn!("could not mark {mac} online: {e}");
+        }
+        let recovered = registry.get_by_mac(mac).unwrap_or(device);
+        self.emit(WatchdogEvent::Recovered(recovered));
+    }
+
     /// Checks whether every known device is reachable.
     async fn check_devices(&self, registry: &DeviceRegistry) {
         for device in registry.get_all() {
             if !Self::monitors(&device) {
                 continue;
             }
-            // The health check only needs the IP and goes by `key`, so printers without a MAC (all
-            // of them on Android) are watched too. The MAC is only needed by the recovery scan
-            // below.
+            // The health check only needs the IP and goes by `key`, so printers without a MAC are
+            // watched too. The MAC is only needed by the recovery scan below.
             if device.ip.is_empty() {
                 continue;
             }
@@ -137,13 +180,21 @@ impl Watchdog {
         }
     }
 
-    /// Full recovery scan: for every offline device, sweeps the subnet looking for its MAC at a
-    /// new IP.
+    /// Full recovery scan: asks the printers for their MAC with their maker's broadcast and
+    /// follows the answers; then, where ARP works, sweeps the subnet for every device still offline
+    /// looking for its MAC at a new IP.
     async fn recovery_scan(&self, registry: &DeviceRegistry) {
+        let announced = match &self.announce_to {
+            Some(targets) => ask_printers(targets).await,
+            None => announced_printers().await,
+        };
+        self.follow_announcements(registry, &announced);
+        if !self.config.arp_recovery {
+            return;
+        }
+
         // Only devices WITH a MAC take part: recognising a printer at a new IP needs an identity
-        // that does not depend on the IP, and the key of those without a MAC *is* the IP. Without
-        // ARP there is no recovery after a DHCP change — a real limit, not an omission: on Android
-        // the user has to discover the printer again.
+        // that does not depend on the IP, and the key of those without a MAC *is* the IP.
         let mut mac_lookup: HashMap<String, Device> = registry
             .get_all()
             .into_iter()
@@ -176,27 +227,9 @@ impl Watchdog {
             }
 
             // Something answers on 9100: resolve its MAC.
-            let mac = match get_mac_for_ip(&ip) {
-                Some(m) => m,
-                None => continue,
-            };
-
+            let Some(mac) = get_mac_for_ip(&ip) else { continue };
             if let Some(device) = mac_lookup.remove(&mac) {
-                tracing::info!(
-                    "RECOVERED device {} ({}): {} -> {}",
-                    device.name,
-                    mac,
-                    device.ip,
-                    ip
-                );
-                if let Err(e) = registry.update_ip(&mac, &ip) {
-                    tracing::warn!("could not update the IP of {mac}: {e}");
-                }
-                if let Err(e) = registry.set_status(&mac, "online") {
-                    tracing::warn!("could not mark {mac} online: {e}");
-                }
-                let recovered = registry.get_by_mac(&mac).unwrap_or(device);
-                self.emit(WatchdogEvent::Recovered(recovered));
+                self.recover(registry, device, &mac, &ip);
             }
         }
 
@@ -222,6 +255,7 @@ pub async fn tcp_check(host: &str, port: u16, timeout_ms: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::print_target::NetworkTarget;
 
     // ── tcp_check: the watchdog's reachability probe ────────────────────────────────────────────
 
@@ -256,6 +290,108 @@ mod tests {
             "the probe must give up on its own timeout, not the OS's (took {:?})",
             started.elapsed()
         );
+    }
+
+    // ── A printer is followed by the MAC it announces ──────────────────────────────────────────
+    // ARP gives no MAC on Android; the printer's answer to its maker's broadcast does.
+
+    const BAR: &str = "AA:BB:CC:00:00:01";
+
+    fn temp_registry(name: &str) -> DeviceRegistry {
+        let dir = std::env::temp_dir().join(format!("erplora-watchdog-test-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        DeviceRegistry::load(dir.join("devices.json"))
+    }
+
+    fn announced(mac: &str, ip: &str) -> AnnouncedPrinter {
+        AnnouncedPrinter { mac: mac.into(), ip: ip.into() }
+    }
+
+    fn at(host: &str) -> NetworkTarget {
+        NetworkTarget { host: host.into(), port: 9100 }
+    }
+
+    #[test]
+    fn a_printer_that_announces_its_mac_from_a_new_address_is_followed_there() {
+        let registry = temp_registry("follows-announced-move");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.set_status(BAR, "offline").unwrap();
+        let (events, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let watchdog = Watchdog::new(WatchdogConfig::default()).with_events(events);
+
+        watchdog.follow_announcements(&registry, &[announced(BAR, "10.0.0.31")]);
+
+        let device = registry.get(BAR).unwrap();
+        assert_eq!((device.ip.as_str(), device.status.as_str()), ("10.0.0.31", "online"));
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("10.0.0.31"));
+        assert!(matches!(heard.try_recv(), Ok(WatchdogEvent::Recovered(d)) if d.ip == "10.0.0.31"));
+    }
+
+    #[tokio::test]
+    async fn the_recovery_scan_asks_the_printers_and_follows_the_one_that_moved() {
+        let registry = temp_registry("recovery-asks");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.set_status(BAR, "offline").unwrap();
+        let mut reply = b"ZY0001FOUND".to_vec();
+        reply.extend([0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01, 0x3C, 0x00]);
+        let module = crate::test_support::zywell_module_answering(reply).await;
+        let mut watchdog = Watchdog::new(WatchdogConfig::default());
+        watchdog.announce_to = Some(vec![module]);
+
+        watchdog.recovery_scan(&registry).await;
+
+        assert_eq!(registry.get(BAR).unwrap().ip, "127.0.0.1");
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("127.0.0.1"));
+    }
+
+    #[test]
+    fn only_android_goes_without_the_arp_sweep() {
+        assert_eq!(WatchdogConfig::default().arp_recovery, !cfg!(target_os = "android"));
+    }
+
+    #[tokio::test]
+    async fn without_arp_the_recovery_ends_once_the_printers_are_asked() {
+        let registry = temp_registry("recovery-without-arp");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.set_status(BAR, "offline").unwrap();
+        let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let config =
+            WatchdogConfig { arp_recovery: false, connect_timeout_ms: 30, ..Default::default() };
+        let mut watchdog = Watchdog::new(config);
+        watchdog.announce_to = Some(vec![silent.local_addr().unwrap()]);
+        let started = Instant::now();
+
+        watchdog.recovery_scan(&registry).await;
+
+        assert!(started.elapsed() < Duration::from_secs(3), "took {:?}", started.elapsed());
+        assert_eq!(registry.get(BAR).unwrap().status, "offline");
+    }
+
+    #[test]
+    fn a_printer_announcing_from_where_it_is_is_left_alone() {
+        let registry = temp_registry("announced-in-place");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        let (events, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let watchdog = Watchdog::new(WatchdogConfig::default()).with_events(events);
+
+        watchdog.follow_announcements(&registry, &[announced(BAR, "10.0.0.20")]);
+
+        assert!(registry.get(BAR).unwrap().previous_ips.is_empty());
+        assert!(heard.try_recv().is_err(), "nothing was lost, nothing is recovered");
+    }
+
+    #[test]
+    fn a_printer_known_by_its_address_keeps_printing_after_the_router_moves_it() {
+        let registry = temp_registry("adopts-then-follows");
+        registry.register(None, "10.0.0.7", 9100, "Network Printer (10.0.0.7)", "network").unwrap();
+        registry.set_role("network:10.0.0.7:9100", "kitchen").unwrap();
+        let watchdog = Watchdog::new(WatchdogConfig::default());
+
+        watchdog.follow_announcements(&registry, &[announced(BAR, "10.0.0.7")]);
+        watchdog.follow_announcements(&registry, &[announced(BAR, "10.0.0.9")]);
+
+        assert_eq!(registry.get(BAR).unwrap().role.as_deref(), Some("kitchen"));
+        assert_eq!(registry.current_target(at("10.0.0.7")), at("10.0.0.9"));
     }
 
     // ── The watchdog is a NETWORK mechanism, and says so ───────────────────────────────────────

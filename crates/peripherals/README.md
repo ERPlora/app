@@ -112,12 +112,12 @@ de diagnóstico de 80 mm en un PNG.
 | Módulo Rust | Origen Python | Qué hace |
 |---|---|---|
 | `protocol` | `erplora_bridge/protocol.py`, `Protocol.kt` | Tipos `serde` de `Command`/`Event`/`PrinterInfo`/`Device`. **Elimina** `toggle_keyboard`, evento `barcode`, `keyboard_toggled`. |
-| `discovery` | `hardware/discovery.py` (solo rama `network`) | `parse_printer_id`, escaneo de subred /24 al 9100, mDNS (con fabricante, modelo y nombre en la red del anuncio), enriquecido MAC. |
+| `discovery` | `hardware/discovery.py` (solo rama `network`) | `parse_printer_id`, escaneo de subred /24 al 9100, mDNS (con fabricante, modelo y nombre en la red del anuncio), enriquecido MAC (la que dice la impresora por la difusión de su fabricante, `zywell`, o ARP). |
 | `usb` | *(nuevo, hub#1083)* | Cola RAW del SO en macOS/Linux: `lp -d <cola> -o raw` y enumeración por `lpstat -v`. Sustituye al `_discover_usb` de `pyusb`, que sí era un driver. |
 | `escpos` | `hardware/printer.py` + `_RawNetworkPrinter` (`discovery.py`) | Renderizadores por `document_type` y el papel según el perfil de la impresora (ver [El papel](#el-papel-perfil-de-la-impresora)). |
 | `drawer` | `hardware/drawer.py` | Kick ESC/POS pin 2/5, por la cola de la impresora. |
 | `queue` | *(nuevo)* | Una cola por impresora de red, con reintento solo de lo que no llegó. En Python la impresión era síncrona. |
-| `registry` | `hardware/network.py` + `hardware/watchdog.py` | Registro persistente `devices.json`, MAC vía ARP, watchdog de re-localización por DHCP y la dirección de ahora de una impresora que se movió. |
+| `registry` | `hardware/network.py` + `hardware/watchdog.py` | Registro persistente `devices.json`, MAC vía ARP o la que anuncia la impresora, watchdog de re-localización por DHCP y la dirección de ahora de una impresora que se movió. |
 
 Lo que **no** se porta: `hardware/scanner.py` y `toggle_keyboard`/teclado virtual. El USB
 (`pyusb`) y el Bluetooth (`pyserial`) no se portaron tampoco — volvieron por otra vía, sin driver

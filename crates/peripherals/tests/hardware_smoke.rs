@@ -21,7 +21,7 @@
 //! It uses paper: `smoke_prints_a_test_page` only prints when asked with `ERPLORA_SMOKE_PRINT=1`,
 //! so the printer can be looked for without leaving tickets on the floor.
 
-use erplora_peripherals::discovery::{discover_printers, LocalNetworkAccess};
+use erplora_peripherals::discovery::{announced_printers, discover_printers, LocalNetworkAccess};
 use erplora_peripherals::print_target::parse_printer_id;
 use erplora_peripherals::escpos::render_test_page;
 use erplora_peripherals::queue::{PrintQueue, RetryPolicy};
@@ -91,6 +91,19 @@ async fn smoke_discovery_registers_the_devices() {
         println!("  · key={} mac={:?} ip={}", d.key, d.mac, d.ip);
         assert!(!d.key.is_empty(), "a device without a key cannot be addressed");
     }
+}
+
+#[tokio::test]
+#[ignore = "needs a powered printer with a Zywell network module (Iggual) on the LAN"]
+async fn smoke_the_lan_printer_says_its_mac() {
+    // What gives a printer its identity where ARP cannot (Android): if it stops answering, a
+    // printer the router moves is lost on the tablet.
+    let announced = announced_printers().await;
+
+    for p in &announced {
+        println!("  · {} at {}", p.mac, p.ip);
+    }
+    assert!(!announced.is_empty(), "no printer answered its maker's broadcast");
 }
 
 #[tokio::test]

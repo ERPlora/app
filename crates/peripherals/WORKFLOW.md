@@ -78,23 +78,26 @@ Pantalla: printing: Impresoras
 Pasos:
 1. En la aplicación instalada, abre **Impresión → Impresoras**: la búsqueda arranca sola
    («Escaneando…»). «Re-escanear» la repite.
-2. La aplicación mira dos cosas a la vez: quién se anuncia en la red como impresora (mDNS) y quién
+2. La aplicación mira tres cosas a la vez: quién se anuncia en la red como impresora (mDNS), quién
    contesta en el puerto 9100 en las 254 direcciones de la red de este dispositivo (los tres
-   primeros números de su dirección, de .1 a .254).
+   primeros números de su dirección, de .1 a .254) y qué impresoras dicen su MAC cuando se les
+   pregunta por difusión con el protocolo de su fabricante.
 3. Aparece cada impresora una sola vez, con un nombre («Network Printer (192.168.1.50)» si solo
    contestó al puerto) y su estado «Lista». Las USB y las Bluetooth ya emparejadas salen en la misma
    lista (HUB_PERIPHERALS-F03; el Bluetooth es del complemento de Android).
 Entra: la red del dispositivo (anuncios mDNS `_pdl-datastream._tcp` e `_ipp._tcp`, barrido TCP al
 9100) y el permiso de red local que concede el sistema.
-Sale: la lista de impresoras; cada una de red queda en el registro de la aplicación con su MAC si
-el sistema la resuelve por ARP (en Android nunca; en un ordenador con VPN o cortafuegos, a veces
-no): sin MAC igualmente se registra, identificada por su dirección. Una que anuncia IPP (las de
+Sale: la lista de impresoras; cada una de red queda en el registro de la aplicación con su MAC: la que
+dice la propia impresora al preguntarle por difusión (hoy, las de módulo de red Zywell, el de las
+Iggual: `ZY0001FIND` al UDP 1460, como hace la utilidad del fabricante) o, si no la dice, la que
+resuelve el sistema por ARP (en Android nunca; en un ordenador con VPN o cortafuegos, a veces no).
+Sin MAC igualmente se registra, identificada por su dirección. Una que anuncia IPP (las de
 oficina y las AirPrint) sale con la categoría «a4»; las que solo contestan al 9100 salen «sin
 clasificar»: no se adivina que sea térmica. Una impresora que se anuncia por mDNS sale además con su
 fabricante y su modelo cuando los dice en su anuncio (las claves de la especificación Bonjour
 Printing: `usb_MFG` y `usb_MDL`; sin el modelo de `usb_MDL`, el «fabricante y modelo» de `ty` o el
-`product` sin paréntesis) y con su nombre en la red local (`<nombre>.local`); no se le pregunta nada
-a la impresora (ni SNMP ni órdenes ESC/POS de estado). Una que solo contestó al 9100 no lleva
+`product` sin paréntesis) y con su nombre en la red local (`<nombre>.local`); aparte de su MAC, no se
+le pregunta nada a la impresora (ni SNMP ni órdenes ESC/POS de estado). Una que solo contestó al 9100 no lleva
 fabricante ni modelo: es una candidata «sin clasificar», nunca una térmica comprobada. El barrido
 sondea de 64 en 64 con 1 s por dirección (unos 4 s si no hay nadie) porque con menos margen una
 impresora encendida se perdía sin error.
@@ -166,7 +169,8 @@ su carpeta de datos), con su identificador (la MAC si se conoce y, si no, `netwo
 `usb:<cola>`), su dirección (y las que tuvo antes, si su MAC apareció en otra: HUB_PERIPHERALS-F05),
 su nombre, su función, cuándo se vio por primera y última vez y si está en línea. Las impresoras Bluetooth entran con su MAC y sin dirección. Una impresora que se
 vuelve a encontrar conserva su función y la fecha de alta; una MAC que aparece después enriquece la
-entrada, nunca la borra. Un fichero de una versión anterior se completa al cargarlo, sin perder las
+entrada, nunca la borra: una impresora registrada por su dirección pasa a reconocerse por su MAC la
+primera vez que la dice, sin perder su función, su nombre ni su fecha de alta. Un fichero de una versión anterior se completa al cargarlo, sin perder las
 funciones ya puestas. La función que elige la persona es **solo de este dispositivo**: que el hub
 sepa que este dispositivo imprime esa función es otro paso (HUB-F196).
 Si falla: asignar función a una impresora que el registro no tiene («escanea otra vez e inténtalo»);
@@ -180,17 +184,22 @@ Pendiente de enlazar: hub — HUB_APP, el registro de dispositivos de la aplicac
 QA: qa-hub §8
 
 ### HUB_PERIPHERALS-F05 Seguir la pista de una impresora que se apaga o cambia de dirección
-Estado: parcial — el vigilante solo anota «perdida» o «recuperada» en el registro técnico de la aplicación: ninguna pantalla ni aviso lo cuenta; sin MAC (siempre en Android) no se recupera una impresora que cambió de dirección; ni Bluetooth ni USB se vigilan
+Estado: parcial — el vigilante solo anota «perdida» o «recuperada» en el registro técnico de la aplicación: ninguna pantalla ni aviso lo cuenta; una impresora sin MAC (en Android, la que no dice la suya por difusión: hoy solo la dicen las de módulo Zywell, como las Iggual) no se recupera si cambia de dirección; ni Bluetooth ni USB se vigilan
 Actor: sistema
 Pantalla: ninguna
 Pasos:
 1. La aplicación arranca un vigilante en segundo plano (espera 5 s al empezar).
 2. Cada 30 s prueba el puerto de cada impresora de red conocida: si no contesta pasa a «fuera de
    línea», y si vuelve a contestar, a «en línea».
-3. Cada 120 s, a las que siguen fuera de línea y de las que se conoce la MAC, las busca en las 254
-   direcciones de la red: si aparece una con esa MAC en otra dirección (porque el router le dio una
-   nueva), actualiza la dirección, recuerda la anterior y la marca «en línea». Una búsqueda
-   (HUB_PERIPHERALS-F01) que encuentra la misma MAC en otra dirección hace lo mismo.
+3. Al empezar y cada 120 s pregunta por difusión a las impresoras su MAC (HUB_PERIPHERALS-F01): una
+   que contesta desde otra dirección (porque el router le dio una nueva) pasa a esa dirección,
+   recuerda la anterior y queda «en línea»; una registrada solo por su dirección toma la MAC que dice,
+   sin perder su función ni su nombre. Después, salvo en Android (donde ARP no existe), a las que
+   siguen fuera de línea y de las que se conoce la MAC, las busca por ARP en las 254 direcciones de la
+   red y hace lo mismo. Una búsqueda
+   (HUB_PERIPHERALS-F01) que encuentra la misma MAC en otra dirección hace lo mismo. En Android la
+   aplicación tiene tomado, mientras está abierta, el permiso del Wi-Fi para oír difusiones (sin él,
+   Android tira las respuestas de las impresoras).
 4. Un documento, la hoja de prueba o el pulso del cajón que siguen nombrando la dirección vieja (la
    que guardó el hub al darla de alta) salen por la nueva.
 Entra: el registro de impresoras y la red.
@@ -563,7 +572,7 @@ QA: ninguno
 | Impresora USB en Windows | no hecho | F08 |
 | Impresora Bluetooth (Android) | complemento de Android (HUB_APP); aquí solo se valida el identificador | F06 |
 | Función por impresora recordada | parcial: no se puede quitar | F04 |
-| Vigilar la impresora y recuperarla tras un cambio de IP (y seguir imprimiendo en la nueva) | parcial: sin aviso, sin MAC no hay recuperación | F05 |
+| Vigilar la impresora y recuperarla tras un cambio de IP (y seguir imprimiendo en la nueva) | parcial: sin aviso; sin MAC (ni ARP ni respuesta del fabricante) no hay recuperación | F05 |
 | Cola por impresora de red, con reintento solo de lo que no llegó | parcial: en memoria | F06 |
 | Aviso cuando el papel no sale | parcial: la red devuelve el error a quien lo pidió (la caja avisa con «Reintentar»; la cola del hub no avisa); sin papel no se detecta por red; USB comprueba y cancela | F06, F07 |
 | Tique con QR fiscal, «DUPLICADO» y QR promocional | parcial: la hora es la de imprimir | F09 |
@@ -584,7 +593,7 @@ QA: ninguno
 
 - **Propios del crate** (en el dispositivo, no en el hub): el registro de dispositivos
   (`devices.json`): impresoras de red, USB y Bluetooth conocidas, su función, su nombre, su MAC (cuando
-  se resuelve), su dirección, las que tuvo antes y si están en línea. Una fila por impresora y dispositivo.
+  la dice la impresora o la resuelve ARP), su dirección, las que tuvo antes y si están en línea. Una fila por impresora y dispositivo.
 - **Del hub**: la cola de trabajos, las funciones, el mapa documento → función y los «hosts» de
   impresión (HUB-F190 a HUB-F207). Este crate no los lee ni los escribe: recibe un trabajo ya
   entregado.

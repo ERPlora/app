@@ -21,10 +21,11 @@ pub const KIND_USB: &str = "usb";
 
 /// Stable identity of a device **with a socket**: network and Bluetooth.
 ///
-/// The normalized MAC when the system could resolve it through ARP; otherwise the `printer_id`
-/// (`network:{ip}:{port}`). Without this fallback a device with no MAC could not be registered and
-/// so **could not take a role** (kitchen/bar/till) — which is exactly what the `printing` module
-/// needs. It always happens on Android, and with a VPN, containers or a firewall on the desktop.
+/// The normalized MAC when it is known (the printer announced it, or ARP resolved it); otherwise
+/// the `printer_id` (`network:{ip}:{port}`). Without this fallback a device with no MAC could not
+/// be registered and so **could not take a role** (kitchen/bar/till) — which is exactly what the
+/// `printing` module needs. It happens with a printer that answers no maker's broadcast where ARP
+/// cannot help: always on Android, and with a VPN, containers or a firewall on the desktop.
 ///
 /// **Not for an OS queue** (`usb:{queue}`): it has no MAC to resolve and no `ip:port` to fall back
 /// on, so this function would give `network::0` to **every** queue and the second one registered
@@ -45,8 +46,8 @@ fn now_iso() -> String {
 /// Persistent key → device registry, backed by `devices.json` in the config directory.
 ///
 /// The key is [`device_key`]: the normalized MAC when it is known and the `printer_id`
-/// (`network:{ip}:{port}`) when it is not, so printers whose MAC ARP cannot resolve — all of them
-/// on Android — still get in and can take a role.
+/// (`network:{ip}:{port}`) when it is not, so printers whose MAC is unknown still get in and can
+/// take a role.
 pub struct DeviceRegistry {
     path: PathBuf,
     /// In-memory key → device map. A synchronous `RwLock`: the operations are quick and the lock
@@ -135,6 +136,9 @@ impl DeviceRegistry {
                 "`{name}` has neither a MAC nor an address: it cannot be identified in the \
                  registry (an OS print queue registers through its printer_id)"
             )));
+        }
+        if let Some(mac) = &mac {
+            self.adopt_mac(ip, mac)?;
         }
         let key = device_key(mac.as_deref(), ip, port);
         self.upsert(Entry { key, mac, ip, port, name, kind, manual: false })
@@ -241,6 +245,22 @@ impl DeviceRegistry {
             (Some(device), None) => NetworkTarget { host: device.ip.clone(), port: target.port },
             _ => target,
         }
+    }
+
+    /// A network printer registered by its address, because no MAC was known then, takes the MAC
+    /// it announced as its identity, so it is recognised wherever DHCP moves it. Its role, name and
+    /// first sighting stay. Nothing changes when no such printer is at `ip`, or when the MAC
+    /// already has an entry of its own.
+    pub fn adopt_mac(&self, ip: &str, mac: &str) -> Result<()> {
+        let mac = normalize_mac(mac.trim());
+        let adopted = {
+            let mut map = self.devices.write().expect("registry lock poisoned");
+            adopt(&mut map, ip, &mac)
+        };
+        if adopted {
+            self.save()?;
+        }
+        Ok(())
     }
 
     /// Resolves an entry from its key **or** its MAC.
@@ -403,6 +423,25 @@ fn move_to(device: &mut Device, ip: &str) {
     }
 }
 
+/// Re-keys the network printer at `ip` that has no MAC under `mac`. `false` when there is none, or
+/// when `mac` already has an entry.
+fn adopt(map: &mut HashMap<String, Device>, ip: &str, mac: &str) -> bool {
+    if map.contains_key(mac) {
+        return false;
+    }
+    let known_by_address = map
+        .values()
+        .find(|d| d.kind == "network" && d.mac.is_none() && d.ip == ip)
+        .map(|d| d.key.clone());
+    let Some(mut device) = known_by_address.and_then(|key| map.remove(&key)) else {
+        return false;
+    };
+    device.key = mac.to_string();
+    device.mac = Some(mac.to_string());
+    map.insert(device.key.clone(), device);
+    true
+}
+
 /// What a registration writes, once its identity is settled.
 struct Entry<'a> {
     key: String,
@@ -442,8 +481,8 @@ mod tests {
 
     #[test]
     fn the_key_falls_back_to_the_printer_id_without_a_mac() {
-        // Android NEVER has a MAC (there is no `arp` binary and /proc/net/arp is restricted since
-        // Android 10), and on the desktop it fails with a VPN, containers or a firewall.
+        // ARP never resolves on Android (there is no `arp` binary and /proc/net/arp is restricted
+        // since Android 10), and on the desktop it fails with a VPN, containers or a firewall.
         assert_eq!(device_key(None, "10.0.0.5", 9100), "network:10.0.0.5:9100");
         assert_eq!(device_key(Some("   "), "10.0.0.5", 9100), "network:10.0.0.5:9100");
     }
@@ -762,6 +801,71 @@ mod tests {
             .register(None, "10.1.1.1", 9100, "Network Printer (10.1.1.1)", "network")
             .expect("scanned");
         assert!(!device.manual);
+    }
+
+    // ── A printer first known by its address takes its MAC when it turns up ─────────────────────
+
+    #[test]
+    fn a_rescan_that_learns_the_mac_keeps_the_printer_and_its_role() {
+        let (registry, path) = temp_registry("adopts-mac-on-rescan");
+        registry.register_manual("10.0.0.7", 9100, "Kitchen").unwrap();
+        registry.set_role("network:10.0.0.7:9100", "kitchen").unwrap();
+        let first_seen = registry.get("network:10.0.0.7:9100").unwrap().first_seen;
+
+        registry
+            .register(Some("aa-bb-cc-00-00-07"), "10.0.0.7", 9100, "Kitchen", "network")
+            .unwrap();
+
+        let devices = registry.get_all();
+        assert_eq!(devices.len(), 1, "one printer, not two: {devices:?}");
+        let device = &devices[0];
+        assert_eq!(device.key, "AA:BB:CC:00:00:07");
+        assert_eq!(device.role.as_deref(), Some("kitchen"));
+        assert_eq!(device.first_seen, first_seen);
+        assert!(device.manual);
+        assert!(DeviceRegistry::load(path).get("AA:BB:CC:00:00:07").is_some(), "persisted");
+    }
+
+    #[test]
+    fn a_printer_known_by_its_address_adopts_the_mac_it_announced() {
+        let (registry, path) = temp_registry("adopts-mac");
+        registry.register(None, "10.0.0.7", 9100, "Network Printer (10.0.0.7)", "network").unwrap();
+        registry.set_name("network:10.0.0.7:9100", "Kitchen").unwrap();
+        registry.set_role("network:10.0.0.7:9100", "kitchen").unwrap();
+
+        registry.adopt_mac("10.0.0.7", "aa:bb:cc:00:00:07").unwrap();
+
+        let device = registry.get("AA:BB:CC:00:00:07").expect("known by its MAC now");
+        assert_eq!(device.mac.as_deref(), Some("AA:BB:CC:00:00:07"));
+        assert_eq!((device.name.as_str(), device.role.as_deref()), ("Kitchen", Some("kitchen")));
+        assert_eq!(registry.get_all().len(), 1);
+        assert!(DeviceRegistry::load(path).get("AA:BB:CC:00:00:07").is_some(), "persisted");
+    }
+
+    #[test]
+    fn a_mac_is_adopted_only_by_a_printer_at_that_address_without_one() {
+        let (registry, _) = temp_registry("adopts-mac-only-there");
+        registry.register(None, "10.0.0.7", 9100, "Kitchen", "network").unwrap();
+        registry.register(Some(BAR), "10.0.0.8", 9100, "Bar", "network").unwrap();
+
+        registry.adopt_mac("10.0.0.9", KITCHEN).unwrap();
+        registry.adopt_mac("10.0.0.8", KITCHEN).unwrap();
+        registry.adopt_mac("10.0.0.7", BAR).unwrap();
+
+        assert!(registry.get("network:10.0.0.7:9100").is_some(), "that MAC is another printer's");
+        assert!(registry.get(KITCHEN).is_none(), "nobody without a MAC was at those addresses");
+        assert_eq!(registry.get(BAR).unwrap().ip, "10.0.0.8");
+    }
+
+    #[test]
+    fn a_printer_that_adopted_its_mac_is_reached_by_its_old_address_after_moving() {
+        let (registry, _) = temp_registry("adopts-then-moves");
+        registry.register(None, "10.0.0.20", 9100, "Bar", "network").unwrap();
+        registry.adopt_mac("10.0.0.20", BAR).unwrap();
+
+        registry.update_ip(BAR, "10.0.0.31").unwrap();
+
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("10.0.0.31"));
     }
 
     // ── A job sent to where a printer used to be reaches it where it is now ─────────────────────
