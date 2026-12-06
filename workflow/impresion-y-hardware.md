@@ -340,3 +340,32 @@ las voces de Windows). Desde Android 11 la aplicación solo ve el motor porque e
 consulta `android.intent.action.TTS_SERVICE`.
 Implicados: asistente del Hub (`@erplora/ui`, `nativeVoice.ts`)
 QA: ninguno
+
+### HUB_APP-F34 Poner en automático una impresora de red recién sacada de la caja
+Estado: no hecho — falta la pantalla: la aplicación ya sabe encontrar una Iggual en su dirección de fábrica y ponerla en automático (`discovery::zywell::switch_to_automatic`, probado con una Iggual real), pero ninguna orden ni pantalla lo ofrece todavía
+Actor: administrador, responsable
+Pantalla: printing: Impresoras (solo en la aplicación instalada)
+Pasos:
+1. La persona enchufa al router la impresora nueva, que sale de fábrica con una dirección fija (la Iggual,
+   `192.168.1.100`) que casi nunca es la de la red del local.
+2. En **Impresión › Impresoras** pulsa «Configurar mi impresora de red» y elige la marca (para empezar,
+   solo Iggual).
+3. La aplicación pregunta con el protocolo del fabricante (`ZY0001FIND`, UDP 1460) por la difusión
+   general, `255.255.255.255`: en su dirección de fábrica la impresora contesta aunque esté en otra red, y
+   a la difusión de la red del local no contesta.
+4. Le devuelve sus propios ajustes con el automático activado (`ZY0001SAVE`); la impresora los guarda y se
+   reinicia.
+5. Unos 8 s después vuelve con la dirección que le da el router; la aplicación la espera, la deja añadida
+   y lista para darle su función (HUB_APP-F17).
+Entra: la MAC de la impresora que contestó.
+Sale: la impresora en automático y su dirección nueva. Una que ya estaba en automático no se toca:
+guardar la reiniciaría.
+Si falla: si no contesta ninguna impresora con esa MAC, o si se reinicia y no vuelve en automático en
+30 s (un router que no da direcciones, un firmware que no acepta el automático), la orden contesta
+`printer_unreachable`. Entonces queda el camino de siempre: la hoja de configuración que imprime el botón
+de la impresora y el paso a automático de su manual. Medido con la Iggual de 80 mm (módulo `ZY80-Q1`):
+tras guardar sigue contestando ~1,5 s con los ajustes nuevos en su dirección vieja y luego calla ~5,5 s
+mientras se reinicia, así que solo cuenta la respuesta de después; su página del puerto 80 se queda
+colgada con una conexión que no manda petición hasta que se reinicia, y la aplicación no la usa.
+Implicados: HUB_APP-F13, HUB_APP-F14, HUB_APP-F17; Pendiente de enlazar: printing (Hub) — la acción «Configurar mi impresora de red» de la pantalla de impresoras
+QA: ninguno todavía

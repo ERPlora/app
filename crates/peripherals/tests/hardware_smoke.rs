@@ -21,6 +21,7 @@
 //! It uses paper: `smoke_prints_a_test_page` only prints when asked with `ERPLORA_SMOKE_PRINT=1`,
 //! so the printer can be looked for without leaving tickets on the floor.
 
+use erplora_peripherals::discovery::zywell::switch_to_automatic;
 use erplora_peripherals::discovery::{announced_printers, discover_printers, LocalNetworkAccess};
 use erplora_peripherals::print_target::parse_printer_id;
 use erplora_peripherals::escpos::render_test_page;
@@ -104,6 +105,29 @@ async fn smoke_the_lan_printer_says_its_mac() {
         println!("  · {} at {}", p.mac, p.ip);
     }
     assert!(!announced.is_empty(), "no printer answered its maker's broadcast");
+}
+
+#[tokio::test]
+#[ignore = "CHANGES A PRINTER'S NETWORK SETTINGS: needs ERPLORA_SMOKE_AUTOMATIC_MAC=<its MAC>"]
+async fn smoke_switches_the_printer_to_automatic() {
+    // Put the printer at a fixed address first (its factory one, 192.168.1.100, is the case that
+    // matters). It restarts and comes back with the address the router gives it.
+    let Ok(mac) = std::env::var("ERPLORA_SMOKE_AUTOMATIC_MAC") else {
+        println!("skipped: export ERPLORA_SMOKE_AUTOMATIC_MAC=<MAC> to change a printer's network");
+        return;
+    };
+    let started = std::time::Instant::now();
+
+    let printer = switch_to_automatic(&mac).await.expect("the printer must come back in automatic");
+
+    println!("  · {} back at {} after {:?}", printer.mac, printer.ip, started.elapsed());
+    let printing_port = (printer.ip.as_str(), 9100);
+    let connected = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        tokio::net::TcpStream::connect(printing_port),
+    )
+    .await;
+    assert!(matches!(connected, Ok(Ok(_))), "it does not take print jobs at its new address");
 }
 
 #[tokio::test]
