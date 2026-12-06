@@ -15,6 +15,7 @@ use tokio::net::UdpSocket;
 use tokio::time::Instant;
 
 use super::{AnnouncedPrinter, ANNOUNCE_WINDOW};
+use crate::registry::mac::normalize_mac;
 use crate::{PeripheralError, Result};
 
 /// The UDP port the modules listen on for the question.
@@ -123,6 +124,8 @@ pub(crate) async fn switch_to_automatic_at(
     mac: &str,
     patience: Patience,
 ) -> Result<AnnouncedPrinter> {
+    let mac = normalize_mac(mac);
+    let mac = mac.as_str();
     let socket = broadcast_socket().await?;
     let its_answer = |reply: &[u8]| {
         let save = save_switching_to_automatic(reply)?;
@@ -413,6 +416,21 @@ mod tests {
 
         assert!(matches!(outcome, Err(PeripheralError::Unreachable(_))), "{outcome:?}");
         assert!(module.saves().is_empty(), "another printer was restarted");
+    }
+
+    #[tokio::test]
+    async fn a_mac_written_in_lower_case_or_with_dashes_is_the_same_printer() {
+        let module = zywell_module_with_settings(
+            bytes(FACTORY_REPLY),
+            restarting_into(Some(IGGUAL_REPLY.to_vec())),
+        )
+        .await;
+
+        let printer =
+            switch_to_automatic_at(module.address, "00-52-2c-aa-32-c5", QUICK).await.unwrap();
+
+        assert_eq!(printer.mac, IGGUAL_MAC);
+        assert_eq!(module.saves(), [bytes(SAVE_TO_AUTOMATIC)]);
     }
 
     #[test]
