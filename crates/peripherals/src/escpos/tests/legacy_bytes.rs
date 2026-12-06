@@ -133,8 +133,8 @@ fn every_document_without_a_profile_prints_the_bytes_it_always_printed() {
         let through_the_profile_door =
             render_document_with(doc, &data, None).expect("a valid document");
         assert_eq!(
-            mask_clock(&through_the_profile_door.bytes),
-            mask_clock(&printed),
+            mask_delivery_note_clock(doc, &through_the_profile_door.bytes),
+            mask_delivery_note_clock(doc, &printed),
             "{name}: the same door without a profile"
         );
         assert_eq!(through_the_profile_door.path, PaperPath::Legacy, "{name}");

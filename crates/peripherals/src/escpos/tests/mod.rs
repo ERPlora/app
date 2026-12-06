@@ -184,6 +184,17 @@ fn mask_clock(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Of the documents, only the delivery note prints the device's clock whatever it is sent; every
+/// other paper carries `PAPER_DATE` or `CHIT_TIME`, so masking its date would hide a paper that
+/// prints the wrong moment.
+fn mask_delivery_note_clock(doc: DocumentType, bytes: &[u8]) -> Vec<u8> {
+    if doc == DocumentType::DeliveryNote {
+        mask_clock(bytes)
+    } else {
+        bytes.to_vec()
+    }
+}
+
 /// What makes an invoice a FULL invoice (RD 1619/2012 art. 6): both parties identified and
 /// the VAT broken down per rate. Two rates on purpose: a single-rate sale is the case where a
 /// breakdown and a lone `tax_amount` look the same on paper.

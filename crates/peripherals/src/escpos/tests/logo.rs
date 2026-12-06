@@ -72,7 +72,8 @@ fn bitmap_without_clock(
         .into_iter()
         .map(|op| match op {
             Op::Text(text) => Op::Text(
-                String::from_utf8(mask_clock(text.as_bytes())).expect("the mask is ASCII"),
+                String::from_utf8(mask_delivery_note_clock(doc, text.as_bytes()))
+                    .expect("the mask is ASCII"),
             ),
             other => other,
         })
@@ -80,9 +81,9 @@ fn bitmap_without_clock(
     image_of(&ops, profile)
 }
 
-fn printed_without_clock(printed: Printed) -> Printed {
+fn printed_without_clock(doc: DocumentType, printed: Printed) -> Printed {
     Printed {
-        bytes: mask_clock(&printed.bytes),
+        bytes: mask_delivery_note_clock(doc, &printed.bytes),
         ..printed
     }
 }
@@ -291,7 +292,7 @@ fn the_printers_text_and_the_paper_without_a_profile_never_carry_it() {
         }
         let logo = with_logo(data.clone(), sample());
         let printed = |data: &serde_json::Value, profile: Option<&PrintProfile>| {
-            printed_without_clock(render_document_with(doc, data, profile).expect("printed"))
+            printed_without_clock(doc, render_document_with(doc, data, profile).expect("printed"))
         };
         assert_eq!(
             printed(&logo, None),

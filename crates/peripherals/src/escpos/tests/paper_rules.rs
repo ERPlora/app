@@ -230,8 +230,8 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
         let mut with_es = data.clone();
         with_es["locale"] = json!("es");
         assert_eq!(
-            mask_clock(&render_document(doc, &data).expect("valid")),
-            mask_clock(&render_document(doc, &with_es).expect("valid")),
+            mask_delivery_note_clock(doc, &render_document(doc, &data).expect("valid")),
+            mask_delivery_note_clock(doc, &render_document(doc, &with_es).expect("valid")),
             "{doc:?}: `locale: es` is the default paper, byte for byte",
         );
     }
