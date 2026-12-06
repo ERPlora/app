@@ -257,7 +257,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F31 | Saber que hay una versión nueva y actualizar | parcial | [workflow/salidas-y-actualizacion.md](workflow/salidas-y-actualizacion.md) |
 | HUB_APP-F32 | Lo que se escribe en la ventana no va al autocompletado del sistema (Android) | hecho | [workflow/permisos-y-avisos.md](workflow/permisos-y-avisos.md) |
 | HUB_APP-F33 | Leer en voz alta las respuestas del asistente con la voz del sistema (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
-| HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
+| HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 
 ## Cobertura contra la referencia
 

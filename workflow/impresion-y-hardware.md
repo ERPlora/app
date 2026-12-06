@@ -342,7 +342,7 @@ Implicados: asistente del Hub (`@erplora/ui`, `nativeVoice.ts`)
 QA: ninguno
 
 ### HUB_APP-F34 Poner en automático una impresora de red recién sacada de la caja
-Estado: parcial — la aplicación ya tiene las órdenes (`erplora_printer_setup_brands`, `erplora_find_printers_to_set_up` y `erplora_set_up_network_printer`, en `discovery::setup`), probadas de punta a punta con una Iggual real desde un ordenador Linux; falta la pantalla del Hub que las llama y probarlas en la tableta Android
+Estado: hecho
 Actor: administrador, responsable
 Pantalla: printing: Impresoras (solo en la aplicación instalada)
 Pasos:
@@ -374,5 +374,8 @@ configuración que imprime el botón de la impresora y el paso a automático de 
 tras guardar sigue contestando ~1,5 s con los ajustes nuevos en su dirección vieja y luego calla ~5,5 s
 mientras se reinicia, así que solo cuenta la respuesta de después; su página del puerto 80 se queda
 colgada con una conexión que no manda petición hasta que se reinicia, y la aplicación no la usa.
-Implicados: HUB_APP-F13, HUB_APP-F14, HUB_APP-F17; Pendiente de enlazar: printing (Hub) — la acción «Configurar mi impresora de red» de la pantalla de impresoras
-QA: ninguno todavía
+Probado en la tableta Android (Lenovo, Android 16), llamado desde una página enlazada como la pantalla del Hub: con la
+impresora en `192.168.1.100` fija, la búsqueda la encontró en 1,5 s y la configuración la devolvió en automático en
+`192.168.100.174` en 7,7 s, añadida en el registro por su MAC.
+Implicados: HUB_APP-F13, HUB_APP-F14, HUB_APP-F17, PRINTING-F25 (ERPlora/hub)
+QA: printing-setup (recorrido del Hub)
