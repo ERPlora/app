@@ -55,8 +55,15 @@ run() {
 expect() { # $1 = case, $2 = expected exit code
     if [ "$status" -eq "$2" ]; then ok "$1"; else bad "$1" "exit $status, expected $2 — $out"; fi
 }
+check() { # $1 = case, $2 = what to show if it fails, then the command that has to succeed
+    local name=$1 detail=$2
+    shift 2
+    if "$@"; then ok "$name"; else bad "$name" "$detail"; fi
+}
 called()     { grep -qxF -- "$1" <<<"$calls"; }
 not_called() { ! grep -qF -- "$1" <<<"$calls"; }
+says()       { grep -qiF -- "$1" <<<"$out"; }
+no_calls()   { [ -z "$calls" ]; }
 
 HOME_SCREEN=com.erplora.app/com.erplora.app.HomeScreen
 
@@ -64,43 +71,43 @@ echo "prepare-tablet.sh"
 
 run "$APK"
 expect "a tablet ready for it is prepared" 0
-called "install -r $APK" && ok "the copy it is given is installed" || bad "install" "$calls"
-called "shell settings put global stay_on_while_plugged_in 7" && ok "the screen stays on while plugged in" || bad "stay awake" "$calls"
-called "shell locksettings get-disabled" && ok "the screen lock is checked" || bad "lock check" "$calls"
-called "shell pm enable $HOME_SCREEN" && ok "the home screen alias is switched on" || bad "alias" "$calls"
-called "shell cmd package set-home-activity $HOME_SCREEN" && ok "ERPlora becomes the home screen" || bad "home" "$calls"
-grep -qF "com.zui.launcher/.drawer.DrawerLauncher" <<<"$out" && ok "it says which launcher was the home screen before" || bad "previous launcher" "$out"
+check "the copy it is given is installed" "$calls" called "install -r $APK"
+check "the screen stays on while plugged in" "$calls" called "shell settings put global stay_on_while_plugged_in 7"
+check "the screen lock is checked" "$calls" called "shell locksettings get-disabled"
+check "the home screen alias is switched on" "$calls" called "shell pm enable $HOME_SCREEN"
+check "ERPlora becomes the home screen" "$calls" called "shell cmd package set-home-activity $HOME_SCREEN"
+check "it says which launcher was the home screen before" "$out" says "com.zui.launcher/.drawer.DrawerLauncher"
 
 FAKE_CR=1 run "$APK"
 expect "the \\r of older adb versions does not break the checks" 0
 
 run
 expect "without the copy to install it does nothing" 2
-[ -z "$calls" ] && ok "no call to the tablet without the copy" || bad "no calls" "$calls"
+check "no call to the tablet without the copy" "$calls" no_calls
 run "$tmp_dir/missing.apk"
 expect "a copy that is not there is refused" 2
 
 FAKE_STATE="error: no devices/emulators found" FAKE_STATE_EXIT=1 run "$APK"
 expect "without a tablet plugged in it stops" 1
-not_called "install" && ok "nothing is installed without a tablet" || bad "no install" "$calls"
+check "nothing is installed without a tablet" "$calls" not_called "install"
 
 FAKE_INSTALL="Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.erplora.app signatures do not match newer version; ignoring!]" \
     FAKE_INSTALL_EXIT=1 run "$APK"
 expect "a copy signed with another key already installed stops it" 1
-grep -qi "uninstall" <<<"$out" && ok "it says to uninstall the other copy" || bad "uninstall advice" "$out"
-not_called "stay_on_while_plugged_in" && ok "nothing else changes after a failed install" || bad "stops at install" "$calls"
+check "it says to uninstall the other copy" "$out" says "uninstall"
+check "nothing else changes after a failed install" "$calls" not_called "stay_on_while_plugged_in"
 
 FAKE_INSTALL="Failure [INSTALL_FAILED_VERSION_DOWNGRADE]" run "$APK"
 expect "an install that answers Failure with exit 0 still stops it" 1
 
 FAKE_LOCK=false run "$APK"
 expect "a tablet with a screen lock stops it" 1
-grep -qF "None" <<<"$out" && ok "it says to set the screen lock to None" || bad "lock advice" "$out"
-not_called "pm enable" && ok "the home screen is not touched while there is a lock" || bad "stops at lock" "$calls"
+check "it says to set the screen lock to None" "$out" says "None"
+check "the home screen is not touched while there is a lock" "$calls" not_called "pm enable"
 
 FAKE_ENABLE="Error: java.lang.IllegalArgumentException: Unknown component: ComponentInfo{$HOME_SCREEN}" run "$APK"
 expect "a copy without the home screen alias stops it" 1
-not_called "set-home-activity" && ok "the home screen is not changed without the alias" || bad "stops at alias" "$calls"
+check "the home screen is not changed without the alias" "$calls" not_called "set-home-activity"
 
 FAKE_HOME_STAYS=1 run "$APK"
 expect "a home screen Android did not take stops it" 1
