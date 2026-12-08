@@ -22,9 +22,10 @@ Sale: la aplicación `com.erplora.app` con su versión (la de `tauri.conf.json`,
 (`play`, `msstore` o `direct`), horneado al compilar en Android y deducido en ejecución en Windows
 (una copia que corre desde `WindowsApps` es `msstore`). Ante la duda es `direct`, a propósito.
 Si falla: Windows muestra su aviso de editor desconocido; macOS, el de desarrollador no verificado;
-Android sin Play no hay camino de instalación del cliente. En Linux solo hay `.deb` y AppImage de
+Android sin Play no hay camino de instalación del cliente; una tablet que entregamos preparada lleva
+la copia firmada por Play instalada por cable (HUB_APP-F35). En Linux solo hay `.deb` y AppImage de
 QA, sin canal anunciado.
-Implicados: HUB_SHELL-F138, REC_ALTA-F16, SAAS_PUBLIC-F33
+Implicados: HUB_SHELL-F138, REC_ALTA-F16, SAAS_PUBLIC-F33, HUB_APP-F35
 QA: qa-hub-android Fase 0
 
 ### HUB_APP-F02 Primer arranque: entrar y abrir el negocio
@@ -265,3 +266,41 @@ ir** (hacerlo sería lo que Play prohíbe). Los negocios, la pantalla de impresi
 (Store, instalador) siguen todo como antes.
 Implicados: SAAS_DASHBOARD-F209, SAAS_PUBLIC-F74
 QA: qa-hub-android Fase 4
+
+### HUB_APP-F35 Preparar una tablet Android para entregarla y que arranque en ERPlora
+Estado: parcial — la copia firmada por Google Play que se baja de la consola lleva la comprobación del instalador de Play y, en una tablet sin cuenta de Google, salta a Google Play y se cierra; quitarla es un ajuste de la consola de Play («La comprobación del instalador de Play» en `GOOGLE-PLAY.md`). Usar ERPlora como pantalla de inicio está hecho desde la versión que lo declara
+Actor: ERPlora (quien prepara la tablet), administrador
+Pantalla: Ajustes de Android; Ventana de ERPlora
+Pasos:
+1. La tablet va **sin cuenta de Google**: la pone el cliente, porque los datos son suyos. Se activan las
+   opciones de desarrollador y la depuración USB, y se enchufa al ordenador.
+2. Se instala por cable la **copia firmada por Google Play sin la comprobación del instalador**:
+   `adb install erplora.apk`. Es la copia que Google Play actualiza cuando el cliente inicia sesión con su
+   cuenta. La copia de la página de descargas también se abre, pero Google Play no puede actualizarla: está
+   firmada con otra clave.
+3. Pantalla siempre encendida mientras está enchufada: `adb shell settings put global stay_on_while_plugged_in 7`
+   (en las opciones de desarrollador, «Pantalla activa»). Con ERPlora delante la pantalla ya no se apaga
+   (HUB_APP-F02, paso 6); esto cubre también los ajustes de Android y el arranque.
+4. Bloqueo de pantalla en **Ninguno** (Ajustes › Seguridad › Bloqueo de pantalla): con PIN, patrón o
+   deslizar, Android se queda en la pantalla de bloqueo al encender y ERPlora no se ve hasta desbloquear.
+5. ERPlora como **pantalla de inicio**: `adb shell cmd package set-home-activity com.erplora.app/.MainActivity`.
+   Se comprueba con `adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`,
+   cuya última línea pasa a ser `com.erplora.app/.MainActivity`. Antes de cambiarla se apunta la que
+   salía, que es el lanzador de Android al que se vuelve.
+6. Se reinicia (`adb reboot`): al encender sale ERPlora sola. Se entra y se abre el negocio del cliente
+   (HUB_APP-F02) y se quita la depuración USB.
+7. **Un cliente con su propia tablet** lo elige él, si quiere: Ajustes › Aplicaciones › Aplicaciones
+   predeterminadas › Aplicación de inicio › ERPlora (el nombre del menú cambia un poco según el fabricante).
+Entra: la tablet y la copia firmada por Google Play.
+Sale: ERPlora es la pantalla de inicio: Android la abre al encender y la vuelve a abrir cuando la
+aplicación se actualiza, sin permisos especiales ni nada en segundo plano. Sigue en la lista de
+aplicaciones con su icono. Si no se elige, Android sigue con su lanzador: es una opción, apagada de fábrica.
+Si falla: con ERPlora como pantalla de inicio, a los ajustes de Android y a otras aplicaciones se llega
+desde la barra de notificaciones (el engranaje) y desde Recientes. Para volver al lanzador de Android:
+Aplicación de inicio en los ajustes, o `adb shell cmd package set-home-activity <el lanzador apuntado en el paso 5>`.
+Hasta Android 9, la primera vez que hay dos aplicaciones de inicio y ninguna elegida, el botón de inicio
+pregunta cuál usar; con «Siempre» no vuelve a preguntar. No se arranca con el aviso de arranque del
+sistema: desde Android 10 una aplicación no puede abrir su ventana desde segundo plano sin el permiso de
+mostrarse sobre otras aplicaciones, y la pantalla de inicio es lo que Android abre solo.
+Implicados: HUB_APP-F01, HUB_APP-F02, HUB_APP-F27
+QA: ninguno
