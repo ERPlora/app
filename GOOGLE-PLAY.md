@@ -63,11 +63,10 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
 > las sube al track `internal` (no hay Variable `PLAY_TRACK`) y las envía a revisión. **A la ficha pública solo
 > llega cuando se promociona a Producción en Play Console**, a mano (la service account solo tiene
 > «Release to testing tracks»; ver la advertencia de «Lo que YA está hecho»); el 2026-11-11 la ficha pública seguía en
-> la 1.1.28. La 1.1.34 es la primera versión
-> que llega a Play con el micrófono (`RECORD_AUDIO`, app#4): *App content › Data safety* tiene que
-> declarar el audio (ver «Formularios de Play que dependen de un permiso») antes de que Google la
-> revise. Se comprueba instalando desde Play y entrando con la cuenta del revisor hasta abrir su
-> negocio `restaurante-demo-play`.
+> la 1.1.28. La 1.1.34 fue la primera versión
+> que llegó a Play con el micrófono (`RECORD_AUDIO`, app#4), que la app ya no declara (app#124; ver
+> «Formularios de Play que dependen de un permiso»). Se comprueba instalando desde Play y entrando con
+> la cuenta del revisor hasta abrir su negocio `restaurante-demo-play`.
 
 **Orden que queda**, y no se salta ninguno:
 
@@ -160,34 +159,24 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
   (ERPlora/app#36), lo comprueba `src-tauri/tests/android_local_network.rs` en los dos manifiestos y
   la release rechaza el APK que lo lleve (paso «Check hardware permissions on the APK», sobre el
   manifiesto fusionado).
+- **Sin micrófono.** La app no declara `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` ni
+  `android.hardware.microphone` (ERPlora/app#124). El dictado del asistente lo reconoce el navegador y la
+  vista web de la app no reconoce voz, así que dentro de la app no se ofrece dictar y se dicta con el
+  micrófono del teclado del dispositivo (flujo `BASE-F94` del Hub). Lo comprueba
+  `src-tauri/tests/android_local_network.rs` en los dos manifiestos.
 
 ## Formularios de Play que dependen de un permiso
 
 Un permiso nuevo en el manifiesto puede exigir rellenar algo en Play Console **antes** de enviar a
 revisión la versión que lo lleva: sin ello Google la rechaza o la para. Lo hace Ioan en la consola.
 
-- **Micrófono** (`RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`, para dictar al asistente del Hub, flujo
-  `BASE-F94` del Hub): *App content › Data safety*, tipo **Audio › Voice or sound recordings**.
-  - **Collected: sí.** El audio sale del dispositivo: la página lo graba (`getUserMedia`, dos minutos
-    como mucho), se lo manda al hub del negocio (`base.assistant.transcribe`), el hub a erplora.com
-    (`/internal/speech/transcribe`) y erplora.com al proveedor de transcripción (`whisper-1` de OpenAI
-    por defecto, `ASSISTANT_SERVICE_PROVIDER`). El texto vuelve a la caja del asistente y la persona lo
-    lee antes de enviarlo.
-  - **Shared: no.** El proveedor transcribe por cuenta de ERPlora (encargado del tratamiento), y Play no
-    cuenta como «compartir» lo que se pasa a un proveedor de servicios.
-  - **Processed ephemerally: no** (la respuesta prudente). Ni el hub ni erplora.com guardan el audio: la
-    operación del hub no abre su base de datos (`database=False`) y erplora.com lo pasa de memoria al
-    proveedor sin escribirlo (`assistant/media.py`). Pero cuánto lo retiene el proveedor lo fijan sus
-    condiciones de API, no nuestro código: solo se marca «sí» con retención cero por contrato.
-  - **Required or optional: optional.** Solo se graba cuando la persona pulsa el micrófono; el TPV vende
-    sin él.
-  - **Purpose: App functionality.**
-  - **La política de privacidad tiene que decir lo mismo** (Play contrasta las dos): que el dictado manda
-    el audio a un proveedor de transcripción, y cuál.
+El micrófono, que la app ya no declara (ver «Sin micrófono»), deja un paso en la consola:
 
-  `RECORD_AUDIO` no está en el formulario de permisos sensibles (*Permissions declaration*): no hay
-  nada más que declarar. El manifiesto lo acompaña de `android.hardware.microphone` con
-  `required="false"`; sin eso Play ocultaría la app a los equipos sin micrófono.
+- **Quitar el audio de *App content › Data safety*** (tipo **Audio › Voice or sound recordings**),
+  cuando la primera versión sin micrófono sea la que está publicada en Play: mientras una versión
+  publicada lo declare, el formulario lo sigue contando. La política de privacidad ya dice que el dictado
+  lo reconoce el navegador o el dispositivo, y que en Chrome el audio lo recibe el servicio de
+  reconocimiento de voz de Google: no hay que cambiarla.
 
 ## Cableado
 
@@ -246,9 +235,7 @@ escalonado (`status: inProgress` + `userFraction`), que hoy no está cableado.
     `printing`. Sale **en frío**, sin frase previa, y Android lo redacta como «buscar …
     dispositivos cercanos», que suena a rastreo — pendiente en hub#1773 (fuera de hub#1732:
     el disparo vive en el `module-sdk` y mover su contrato arrastra el espejo del toolkit).
-  - **Micrófono**: al pulsar el micrófono del asistente. No lo pide la app sino el WebView (wry,
-    `RustWebChromeClient.onPermissionRequest`), sin frase previa: el toque es el contexto. Si se
-    niega, el hub dice que el micrófono está denegado y el dictado no empieza; tras dos «no» Android
-    deja de preguntar y solo se reactiva en los ajustes del sistema. El micrófono y la ubicación solo
-    se conceden a páginas de ERPlora (`WebPermissionGate.kt`): una página ajena cargada en la ventana
-    recibe un «no» aunque el permiso de Android esté concedido.
+  - **Ubicación**: cuando una página de un módulo la pide (hoy `attendance`, para fichar cerca del
+    local). No la pide la app sino el WebView (wry), y solo se concede a páginas de ERPlora
+    (`WebPermissionGate.kt`): una página ajena cargada en la ventana recibe un «no» aunque el permiso
+    de Android esté concedido.

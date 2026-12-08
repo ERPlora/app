@@ -67,9 +67,6 @@ const REQUIRED: &[&str] = &[
     // dialog, the page gets PERMISSION_DENIED, and a personal-device clock-in is rejected forever.
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.ACCESS_COARSE_LOCATION",
-    // Dictating to the assistant: see [`DICTATION`].
-    RECORD_AUDIO,
-    MODIFY_AUDIO_SETTINGS,
 ];
 
 /// What no manifest may declare: Google Play refuses every build with a foreground-service
@@ -99,8 +96,7 @@ const LOCATION_FEATURE: &str = "android.hardware.location";
 /// Every hardware feature that one of the permissions in [`REQUIRED`] implies and the till can
 /// live without. Each one must be declared `required="false"` or Play hides the app from every
 /// device lacking it.
-const OPTIONAL_FEATURES: &[&str] =
-    &[NFC_FEATURE, LOCATION_FEATURE, MICROPHONE_FEATURE, WIFI_FEATURE];
+const OPTIONAL_FEATURES: &[&str] = &[NFC_FEATURE, LOCATION_FEATURE, WIFI_FEATURE];
 
 /// The hardware feature `CHANGE_WIFI_MULTICAST_STATE` drags in behind it: same trap as
 /// [`NFC_FEATURE`] (aapt2: `uses-implied-feature: name='android.hardware.wifi' reason='requested
@@ -108,26 +104,16 @@ const OPTIONAL_FEATURES: &[&str] =
 /// mDNS half of printer discovery; a till on Ethernet or mobile data works the same.
 const WIFI_FEATURE: &str = "android.hardware.wifi";
 
-const RECORD_AUDIO: &str = "android.permission.RECORD_AUDIO";
-const MODIFY_AUDIO_SETTINGS: &str = "android.permission.MODIFY_AUDIO_SETTINGS";
-
-/// What a page of the business needs to dictate to the assistant:
-/// exactly the pair wry's `RustWebChromeClient.onPermissionRequest` (wry 0.55.1) asks Android for
-/// when `getUserMedia({ audio: true })` arrives as `RESOURCE_AUDIO_CAPTURE`, and it grants the
-/// capture only if BOTH come back granted. `RECORD_AUDIO` is a runtime permission and
-/// `MODIFY_AUDIO_SETTINGS` an install-time one, but an undeclared permission is answered DENIED
-/// with no dialog either way: the page gets `NotAllowedError` and the microphone never starts.
-/// Both are in [`REQUIRED`], so the release job reads them back off the APK too.
-const DICTATION: &[&str] = &[RECORD_AUDIO, MODIFY_AUDIO_SETTINGS];
-
-/// The hardware feature `RECORD_AUDIO` drags in behind it: same trap as [`NFC_FEATURE`].
-///
-/// Read back with aapt2 off an APK at minSdk 24 / targetSdk 36: the permission alone makes
-/// `uses-implied-feature: name='android.hardware.microphone' reason='requested
-/// android.permission.RECORD_AUDIO permission'`, a hard requirement, and Play would hide the app
-/// from every device without a microphone (Android TV boxes, counter terminals). Dictation is a
-/// convenience; the till sells without it.
-const MICROPHONE_FEATURE: &str = "android.hardware.microphone";
+/// What no manifest may declare: the microphone. Dictation is offered only where the browser
+/// itself recognises speech, and the app's web view does not, so the app never records. Declared
+/// anyway, Android lists the microphone among the app's permissions and the Google Play listing has
+/// to say the app collects audio. The feature only kept `RECORD_AUDIO` from hiding the app from
+/// devices without a microphone, so it goes with it.
+const MICROPHONE: &[&str] = &[
+    "android.permission.RECORD_AUDIO",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.hardware.microphone",
+];
 
 /// The manifest of the generated Android project — the one a lost file makes `android init` rewrite.
 const APP_MANIFEST: &str = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
@@ -158,8 +144,13 @@ fn without_comments(xml: &str) -> String {
 /// prose after the tag itself was gone. A guard that goes green on the wreckage is worse than no
 /// guard at all.
 fn declared_permissions(manifest: &str) -> Vec<String> {
+    declared_names(manifest, "<uses-permission")
+}
+
+/// The `android:name` of every live `tag` element of a manifest (`<uses-permission`, `<uses-feature`).
+fn declared_names(manifest: &str, tag: &str) -> Vec<String> {
     without_comments(manifest)
-        .split("<uses-permission")
+        .split(tag)
         .skip(1)
         .filter_map(|tag| {
             tag.split("android:name=\"")
@@ -405,24 +396,55 @@ fn the_location_permissions_are_declared_in_both_manifests() {
     }
 }
 
-/// The microphone pair, in both manifests: what the assistant's dictation needs inside the app.
-/// Without it the WebView answers `getUserMedia` with `NotAllowedError` and no dialog, on every
-/// device, forever.
+// ── No microphone ───────────────────────────────────────────────────────────────────────────────
+
+/// What a manifest declares of the [`MICROPHONE`], read as live tags.
+fn microphone_declarations(manifest: &str) -> Vec<String> {
+    declared_names(manifest, "<uses-permission")
+        .into_iter()
+        .chain(declared_names(manifest, "<uses-feature"))
+        .filter(|name| MICROPHONE.contains(&name.as_str()))
+        .collect()
+}
+
 #[test]
-fn the_dictation_permissions_are_declared_in_both_manifests() {
+fn the_microphone_check_catches_what_the_manifests_declared() {
+    let declared = r#"<manifest>
+        <uses-permission android:name="android.permission.RECORD_AUDIO" />
+        <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+        <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    </manifest>"#;
+    assert_eq!(microphone_declarations(declared), MICROPHONE);
+    let commented = format!("<manifest><!-- {declared} --></manifest>");
+    assert!(microphone_declarations(&commented).is_empty());
+}
+
+#[test]
+fn no_manifest_asks_for_the_microphone() {
     let plugin = fs::read_to_string(plugin_manifest_path()).expect("the plugin manifest");
     for (label, manifest) in [("gen/android", APP_MANIFEST), ("plugin", plugin.as_str())] {
-        let declared = declared_permissions(manifest);
-        for permission in DICTATION {
-            assert!(
-                declared.iter().any(|p| p == permission),
-                "{label} manifest does not declare {permission}: wry asks Android for it when a \
-                 page calls getUserMedia, and an undeclared permission is DENIED with no dialog — \
-                 the assistant's microphone never starts.\n\
-                 Declared right now: {declared:?}"
-            );
-        }
+        let found = microphone_declarations(manifest);
+        assert!(
+            found.is_empty(),
+            "the {label} manifest declares the microphone: {found:?}. The app never records, so \
+             Android would list a permission it never uses and the Google Play listing would have \
+             to say the app collects audio"
+        );
     }
+}
+
+#[test]
+fn the_release_build_does_not_require_the_microphone() {
+    // The APK no longer declares it, so a step still demanding it would stop every release.
+    let checked = permissions_checked_on_the_apk();
+    let demanded: Vec<&String> = checked.iter().filter(|p| MICROPHONE.contains(&p.as_str())).collect();
+    assert!(demanded.is_empty(), "the release job still requires {demanded:?} on the built APK");
+    assert!(
+        !hardware_check_step()
+            .contains("uses-feature-not-required: ?name='android.hardware.microphone'"),
+        "the release job still requires the built APK to say the microphone is optional, and an \
+         APK without the microphone says nothing about it"
+    );
 }
 
 // ── The release step reads the permissions of the APK ───────────────────────────────────────────
