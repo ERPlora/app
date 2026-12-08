@@ -84,18 +84,6 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
-            <!-- ERPlora can be the tablet's home screen, which Android opens when the tablet starts
-                 and again after the app is updated. It is only an option: Android keeps its own
-                 launcher until someone picks ERPlora in the settings or with
-                 `adb shell cmd package set-home-activity`. DEFAULT is required because the system
-                 resolves the home screen as a default activity. Guarded by
-                 `src-tauri/tests/android_home_screen.rs`. -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-
             <!-- Deep link `erplora://hub/<host>`: what makes a link from the SaaS («Open
                  Terminal», the invitation email) open the APP instead of the browser.
 
@@ -144,6 +132,24 @@
             </intent-filter>
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
+
+        <!-- ERPlora as the home screen of a tablet we prepare: Android opens it when the tablet
+             starts and again after the app is updated. Disabled as shipped, so a copy installed
+             from the store is never offered as home screen and Android never asks its owner which
+             one to use; `scripts/prepare-tablet.sh` switches it on over USB. DEFAULT is required
+             because the system resolves the home screen as a default activity. Guarded by
+             `src-tauri/tests/android_home_screen.rs`. -->
+        <activity-alias
+            android:name=".HomeScreen"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
           android:name="androidx.core.content.FileProvider"
