@@ -6,9 +6,11 @@
 //! filters takes the MAIN action with the HOME category, and DEFAULT too, because the system
 //! resolves the home screen as a default activity.
 //!
-//! The filter sits on an alias of `MainActivity` that ships disabled: a copy installed from the
-//! store is never offered as home screen, so Android never asks its owner which one to use. The
-//! preparation script (`scripts/prepare-tablet.sh`) switches the alias on over USB.
+//! The filter sits on an alias of `MainActivity` that ships enabled, because Android only lets
+//! `adb shell` switch a single component of a test-only build: on a copy signed by Google Play a
+//! disabled alias could never be switched on. Every device then lists ERPlora as one more choice
+//! among its home apps without changing the one it uses; the preparation script
+//! (`scripts/prepare-tablet.sh`) picks it as home screen over USB.
 //!
 //! All of it lives in the generated manifest, which `cargo tauri android init` rewrites from
 //! Tauri's template when the file is missing; nothing else would notice it gone.
@@ -75,8 +77,8 @@ fn main_activity_fault(manifest: &str) -> Option<&'static str> {
     }
     if answers(main, &[HOME]) {
         return Some(
-            "MainActivity itself takes the HOME intent: every copy installed from the store is \
-             offered as home screen, and Android may ask its owner which one to use",
+            "MainActivity itself takes the HOME intent as well as the HomeScreen alias: Android \
+             lists ERPlora twice among the home apps",
         );
     }
     None
@@ -85,29 +87,35 @@ fn main_activity_fault(manifest: &str) -> Option<&'static str> {
 fn home_screen_alias_fault(manifest: &str) -> Option<&'static str> {
     let Some(alias) = element(manifest, "activity-alias", HOME_SCREEN) else {
         return Some(
-            "there is no HomeScreen alias: the preparation script has nothing to switch on",
+            "there is no HomeScreen alias: the preparation script has no home screen to pick",
         );
     };
     let tag = opening_tag(alias);
     if !tag.contains(&format!("android:targetActivity=\"{MAIN_ACTIVITY}\"")) {
         return Some("the HomeScreen alias does not open MainActivity");
     }
+    if !tag.contains("android:exported=\"true\"") {
+        return Some(
+            "the HomeScreen alias is not exported: Android 12 and later refuse a component with \
+             an intent filter that does not declare it, and the home key opens it from outside",
+        );
+    }
     if !answers(alias, &[HOME, DEFAULT]) {
         return Some(
             "the HomeScreen alias takes no MAIN intent with the HOME and DEFAULT categories: \
-             switched on, Android still does not offer ERPlora as home screen",
+             Android does not offer ERPlora as home screen",
         );
     }
-    if !tag.contains("android:enabled=\"false\"") {
+    if tag.contains("android:enabled=\"false\"") {
         return Some(
-            "the HomeScreen alias is enabled from the start: every copy installed from the store is \
-             offered as home screen",
+            "the HomeScreen alias ships disabled: on a copy signed by Google Play nothing over USB \
+             can switch it on, so the preparation script cannot make ERPlora the home screen",
         );
     }
     None
 }
 
-/// What keeps a prepared tablet from starting in ERPlora, or makes the store copy ask about it.
+/// What keeps a prepared tablet from starting in ERPlora.
 fn home_screen_fault(manifest: &str) -> Option<&'static str> {
     let manifest = without_comments(manifest);
     main_activity_fault(&manifest).or_else(|| home_screen_alias_fault(&manifest))
@@ -118,61 +126,99 @@ fn a_prepared_tablet_can_use_erplora_as_its_home_screen() {
     assert_eq!(home_screen_fault(APP_MANIFEST), None);
 }
 
-#[test]
-fn a_home_screen_android_would_not_offer_or_would_always_offer_is_a_fault() {
-    let launcher = r#"<intent-filter>
+const LAUNCHER_FILTER: &str = r#"<intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>"#;
-    let home = r#"<intent-filter>
+const HOME_FILTER: &str = r#"<intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>"#;
-    let alias_tag = r#"<activity-alias android:name=".HomeScreen"
-            android:targetActivity=".MainActivity" android:enabled="false" android:exported="true">"#;
-    let manifest = |main: &str, alias_tag: &str, alias: &str| {
-        format!(
-            "<manifest><application>\n\
-             <activity android:name=\".MainActivity\" android:exported=\"true\">{main}</activity>\n\
-             {alias_tag}{alias}</activity-alias>\n\
-             </application></manifest>"
-        )
-    };
-    assert_eq!(
-        home_screen_fault(&manifest(launcher, alias_tag, home)),
-        None,
-        "the guard must accept the launcher on MainActivity and HOME on a disabled alias"
-    );
+const ALIAS_TAG: &str = r#"<activity-alias android:name=".HomeScreen"
+            android:targetActivity=".MainActivity" android:exported="true">"#;
 
+/// A manifest with `main` inside MainActivity and `alias` inside the alias opened by `alias_tag`.
+fn sample(main: &str, alias_tag: &str, alias: &str) -> String {
+    format!(
+        "<manifest><application>\n\
+         <activity android:name=\".MainActivity\" android:exported=\"true\">{main}</activity>\n\
+         {alias_tag}{alias}</activity-alias>\n\
+         </application></manifest>"
+    )
+}
+
+fn enabled_alias_tag() -> String {
+    ALIAS_TAG.replace(
+        " android:exported",
+        " android:enabled=\"true\" android:exported",
+    )
+}
+
+#[test]
+fn a_home_screen_alias_that_ships_enabled_is_accepted() {
     for (how, source) in [
         (
-            "HOME on MainActivity too",
-            manifest(&format!("{launcher}{home}"), alias_tag, home),
+            "the alias without its enabled flag",
+            sample(LAUNCHER_FILTER, ALIAS_TAG, HOME_FILTER),
         ),
         (
             "the alias enabled",
-            manifest(launcher, &alias_tag.replace("\"false\"", "\"true\""), home),
+            sample(LAUNCHER_FILTER, &enabled_alias_tag(), HOME_FILTER),
+        ),
+    ] {
+        assert_eq!(
+            home_screen_fault(&source),
+            None,
+            "the guard must accept the launcher on MainActivity and HOME on an alias: {how}"
+        );
+    }
+}
+
+#[test]
+fn a_home_screen_android_would_not_offer_or_a_script_could_not_pick_is_a_fault() {
+    let (launcher, home, alias_tag) = (LAUNCHER_FILTER, HOME_FILTER, ALIAS_TAG);
+    let enabled_tag = enabled_alias_tag();
+    for (how, source) in [
+        (
+            "HOME on MainActivity too",
+            sample(&format!("{launcher}{home}"), alias_tag, home),
         ),
         (
-            "the alias without its enabled flag",
-            manifest(
+            "the alias disabled",
+            sample(
                 launcher,
-                &alias_tag.replace(" android:enabled=\"false\"", ""),
+                &enabled_tag.replace("\"true\" android:exported", "\"false\" android:exported"),
+                home,
+            ),
+        ),
+        (
+            "the alias not exported",
+            sample(
+                launcher,
+                &alias_tag.replace("exported=\"true\"", "exported=\"false\""),
+                home,
+            ),
+        ),
+        (
+            "the alias without its exported flag",
+            sample(
+                launcher,
+                &alias_tag.replace(" android:exported=\"true\"", ""),
                 home,
             ),
         ),
         (
             "the alias filter commented out",
-            manifest(launcher, alias_tag, &format!("<!-- {home} -->")),
+            sample(launcher, alias_tag, &format!("<!-- {home} -->")),
         ),
         (
             "the alias without DEFAULT",
-            manifest(launcher, alias_tag, &home.replace(DEFAULT, "")),
+            sample(launcher, alias_tag, &home.replace(DEFAULT, "")),
         ),
         (
             "the alias opening another activity",
-            manifest(
+            sample(
                 launcher,
                 &alias_tag.replace(
                     "targetActivity=\".MainActivity\"",
@@ -183,15 +229,15 @@ fn a_home_screen_android_would_not_offer_or_would_always_offer_is_a_fault() {
         ),
         (
             "no alias",
-            manifest(launcher, "<activity-alias android:name=\".Other\">", home),
+            sample(launcher, "<activity-alias android:name=\".Other\">", home),
         ),
         (
             "HOME instead of the launcher icon",
-            manifest(home, alias_tag, home),
+            sample(home, alias_tag, home),
         ),
         (
             "no MainActivity",
-            manifest(launcher, alias_tag, home).replace("name=\".MainActivity\"", "name=\".Gone\""),
+            sample(launcher, alias_tag, home).replace("name=\".MainActivity\"", "name=\".Gone\""),
         ),
     ] {
         assert!(
