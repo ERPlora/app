@@ -257,6 +257,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F32 | Lo que se escribe en la ventana no va al autocompletado del sistema (Android) | hecho | [workflow/permisos-y-avisos.md](workflow/permisos-y-avisos.md) |
 | HUB_APP-F33 | Leer en voz alta las respuestas del asistente con la voz del sistema (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
+| HUB_APP-F35 | Preparar una tablet Android para entregarla y que arranque en ERPlora | parcial | [workflow/instalar-y-enlazar.md](workflow/instalar-y-enlazar.md) |
 
 ## Cobertura contra la referencia
 
@@ -288,6 +289,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Aviso del sistema y abrir su pantalla al tocarlo | hecho | F24, F25 |
 | Avisos con la pantalla apagada (sin push) | no hecho, a propósito: sin servicio en primer plano; la pantalla sigue encendida con la aplicación abierta | F26 |
 | Arranque automático | hecho | F27 |
+| Tablet Android que arranca en ERPlora (pantalla de inicio) | parcial: la copia firmada por Play que se instala por cable aún lleva la comprobación del instalador de Play | F35 |
 | Atrás de Android | hecho | F28 |
 | Enlace externo, guardar descarga | hecho / parcial | F29, F30 |
 | Actualización | parcial: sin actualización en el sitio | F31 |

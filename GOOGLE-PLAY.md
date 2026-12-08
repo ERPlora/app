@@ -178,6 +178,36 @@ El micrófono, que la app ya no declara (ver «Sin micrófono»), deja un paso e
   lo reconoce el navegador o el dispositivo, y que en Chrome el audio lo recibe el servicio de
   reconocimiento de voz de Google: no hay que cambiarla.
 
+## La comprobación del instalador de Play (tablets preparadas)
+
+Con la **protección automática** de Play («Automatic protection», que el explorador de app bundles
+enseña como *installer check*), cada versión lleva una comprobación que corre al abrir la app: si no la
+instaló Google Play, pide conseguirla en Google Play. En una tablet sin cuenta de Google eso abre Play con
+«Iniciar sesión» y la app se cierra (ERPlora/app#126, con la 1.1.37 bajada de la consola como «APK
+universal firmado»). Una tablet que entregamos preparada (flujo `HUB_APP-F35`) necesita la copia firmada
+por Play **sin** esa comprobación: es la única que Google Play actualiza después, cuando el cliente pone su
+cuenta. La de la página de descargas se abre, pero va firmada con otra clave y Play no la actualiza.
+
+Lo que dice la ayuda de Google («Prevent unauthorized redistribution with automatic protection»):
+
+- Apagarla en la consola vale **para una versión**: al preparar la versión, en las mejoras del app bundle,
+  «Turn off protection for this release». La siguiente versión que se sube vuelve a llevarla. Las nuestras
+  las sube `publish-play` por la API, sin pasar por esa pantalla.
+- La copia firmada por Play sin protección se saca de dos maneras: por la Play Developer API
+  (`generatedapks`), o de una versión subida con la protección apagada (Latest releases and bundles › la
+  versión › Downloads).
+- Internal app sharing no lleva protección, pero firma con su propia clave: Play no actualizaría esa copia.
+
+Lo que toca en la consola, y lo hace Ioan:
+
+1. En **Protected with Play** (App integrity) › Automatic protection, apagar la protección automática de la
+   app, si la consola lo deja para la app entera. Desde la versión siguiente, el «APK universal firmado» del
+   explorador de app bundles sale sin la comprobación.
+2. Si solo deja apagarla versión a versión, la copia sin protección se saca por la API (`generatedapks`), con
+   la cuenta de servicio de la publicación (`PLAY_SERVICE_ACCOUNT_JSON`).
+3. Se comprueba en una tablet sin cuenta de Google: instalada por cable (`scripts/prepare-tablet.sh`) y abierta,
+   ERPlora enseña su pantalla de entrada en vez de Google Play.
+
 ## Cableado
 
 | Pieza | Dónde |

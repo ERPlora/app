@@ -37,8 +37,12 @@
 //! showing the user anything. The till would then say "grant local network access to ERPlora in
 //! your device settings" and send the user looking for a toggle that does not exist.
 
+mod xml;
+
 use std::fs;
 use std::path::PathBuf;
+
+use xml::without_comments;
 
 /// Everything the merged manifest must declare for the till to reach a network printer and tell
 /// the kitchen about it.
@@ -120,22 +124,6 @@ const APP_MANIFEST: &str = include_str!("../gen/android/app/src/main/AndroidMani
 
 /// The release job, the only place where the *merged* manifest of a real APK can be read back.
 const RELEASE_WORKFLOW: &str = include_str!("../../.github/workflows/tauri-release.yml");
-
-/// Everything outside XML comments.
-///
-/// Load-bearing, not tidiness: commenting a tag out is the easiest way to "temporarily" drop a
-/// permission, and it is exactly the edit nobody remembers to undo.
-fn without_comments(xml: &str) -> String {
-    let mut out = String::new();
-    let mut rest = xml;
-    while let Some(start) = rest.find("<!--") {
-        out.push_str(&rest[..start]);
-        let Some(end) = rest[start..].find("-->") else { return out };
-        rest = &rest[start + end + "-->".len()..];
-    }
-    out.push_str(rest);
-    out
-}
 
 /// Permissions actually DECLARED by a manifest, read out of its live `<uses-permission>` tags.
 ///
