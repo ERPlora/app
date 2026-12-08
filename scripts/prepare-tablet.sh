@@ -12,7 +12,6 @@
 set -uo pipefail
 
 PACKAGE=com.erplora.app
-# Disabled as shipped, so a copy installed from the store is never offered as home screen.
 HOME_SCREEN=$PACKAGE/$PACKAGE.HomeScreen
 HOME_SCREEN_SHORT=$PACKAGE/.HomeScreen
 
@@ -52,16 +51,14 @@ lock=$(tablet locksettings get-disabled)
 
 echo "→ ERPlora as the home screen"
 before=$(home_screen)
-enabled=$(tablet pm enable "$HOME_SCREEN")
-grep -q 'new state: enabled' <<<"$enabled" \
-    || fail "could not switch on the home screen of ERPlora, is this copy older than the one that has it? ($enabled)"
-tablet cmd package set-home-activity "$HOME_SCREEN" > /dev/null
+answer=$(tablet cmd package set-home-activity "$HOME_SCREEN")
 now=$(home_screen)
-[ "$now" = "$HOME_SCREEN_SHORT" ] || fail "Android still opens $now as the home screen"
+[ "$now" = "$HOME_SCREEN_SHORT" ] \
+    || fail "Android still opens $now as the home screen ($answer). Is this copy older than the first one that can be the home screen?"
 
 if [ "$before" != "$HOME_SCREEN_SHORT" ]; then
     echo "  The home screen was $before; to go back to it:"
-    echo "  adb shell cmd package set-home-activity $before && adb shell pm default-state $HOME_SCREEN"
+    echo "  adb shell cmd package set-home-activity $before"
 fi
 echo "✓ Prepared. Restart it (adb reboot): it has to start in ERPlora. Then sign in, open the"
 echo "  business and turn USB debugging off."

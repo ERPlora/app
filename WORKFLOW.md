@@ -289,7 +289,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Aviso del sistema y abrir su pantalla al tocarlo | hecho | F24, F25 |
 | Avisos con la pantalla apagada (sin push) | no hecho, a propósito: sin servicio en primer plano; la pantalla sigue encendida con la aplicación abierta | F26 |
 | Arranque automático | hecho | F27 |
-| Tablet Android que arranca en ERPlora (pantalla de inicio) | parcial: la copia firmada por Play que se instala por cable aún lleva la comprobación del instalador de Play | F35 |
+| Tablet Android que arranca en ERPlora (pantalla de inicio) | parcial: la copia firmada por Play que se instala por cable aún lleva la comprobación del instalador de Play, y la 1.1.38 trae la pantalla de inicio apagada, que el script no puede encender | F35 |
 | Atrás de Android | hecho | F28 |
 | Enlace externo, guardar descarga | hecho / parcial | F29, F30 |
 | Actualización | parcial: sin actualización en el sitio | F31 |
