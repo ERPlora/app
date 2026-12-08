@@ -76,7 +76,8 @@ check "the screen stays on while plugged in" "$calls" called "shell settings put
 check "the screen lock is checked" "$calls" called "shell locksettings get-disabled"
 check "the home screen alias is switched on" "$calls" called "shell pm enable $HOME_SCREEN"
 check "ERPlora becomes the home screen" "$calls" called "shell cmd package set-home-activity $HOME_SCREEN"
-check "it says which launcher was the home screen before" "$out" says "com.zui.launcher/.drawer.DrawerLauncher"
+check "it says how to go back to the launcher it had before" "$out" \
+    says "adb shell cmd package set-home-activity com.zui.launcher/.drawer.DrawerLauncher"
 
 FAKE_CR=1 run "$APK"
 expect "the \\r of older adb versions does not break the checks" 0
