@@ -84,6 +84,18 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
+            <!-- ERPlora can be the tablet's home screen, which Android opens when the tablet starts
+                 and again after the app is updated. It is only an option: Android keeps its own
+                 launcher until someone picks ERPlora in the settings or with
+                 `adb shell cmd package set-home-activity`. DEFAULT is required because the system
+                 resolves the home screen as a default activity. Guarded by
+                 `src-tauri/tests/android_home_screen.rs`. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
             <!-- Deep link `erplora://hub/<host>`: what makes a link from the SaaS («Open
                  Terminal», the invitation email) open the APP instead of the browser.
 
