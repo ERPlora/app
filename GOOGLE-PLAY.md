@@ -205,8 +205,8 @@ Lo que toca en la consola, y lo hace Ioan:
    explorador de app bundles sale sin la comprobación.
 2. Si solo deja apagarla versión a versión, la copia sin protección se saca por la API (`generatedapks`), con
    la cuenta de servicio de la publicación (`PLAY_SERVICE_ACCOUNT_JSON`).
-3. Se comprueba en una tablet sin cuenta de Google: instalada por cable y abierta, ERPlora enseña su pantalla
-   de entrada en vez de Google Play.
+3. Se comprueba en una tablet sin cuenta de Google: instalada por cable (`scripts/prepare-tablet.sh`) y abierta,
+   ERPlora enseña su pantalla de entrada en vez de Google Play.
 
 ## Cableado
 

@@ -268,39 +268,37 @@ Implicados: SAAS_DASHBOARD-F209, SAAS_PUBLIC-F74
 QA: qa-hub-android Fase 4
 
 ### HUB_APP-F35 Preparar una tablet Android para entregarla y que arranque en ERPlora
-Estado: parcial — la copia firmada por Google Play que se baja de la consola lleva la comprobación del instalador de Play y, en una tablet sin cuenta de Google, salta a Google Play y se cierra; quitarla es un ajuste de la consola de Play («La comprobación del instalador de Play» en `GOOGLE-PLAY.md`). Usar ERPlora como pantalla de inicio está hecho desde la versión que lo declara
-Actor: ERPlora (quien prepara la tablet), administrador
-Pantalla: Ajustes de Android; Ventana de ERPlora
+Estado: parcial — la copia firmada por Google Play que se baja de la consola lleva la comprobación del instalador de Play y, en una tablet sin cuenta de Google, salta a Google Play y se cierra; quitarla es un ajuste de la consola de Play («La comprobación del instalador de Play» en `GOOGLE-PLAY.md`). La pantalla de inicio y el script de preparación están hechos desde la versión que trae el alias `HomeScreen`
+Actor: ERPlora (quien prepara la tablet)
+Pantalla: Ventana de ERPlora; ninguna propia: se prepara por cable con `scripts/prepare-tablet.sh`
 Pasos:
 1. La tablet va **sin cuenta de Google**: la pone el cliente, porque los datos son suyos. Se activan las
-   opciones de desarrollador y la depuración USB, y se enchufa al ordenador.
-2. Se instala por cable la **copia firmada por Google Play sin la comprobación del instalador**:
-   `adb install erplora.apk`. Es la copia que Google Play actualiza cuando el cliente inicia sesión con su
-   cuenta. La copia de la página de descargas también se abre, pero Google Play no puede actualizarla: está
-   firmada con otra clave.
-3. Pantalla siempre encendida mientras está enchufada: `adb shell settings put global stay_on_while_plugged_in 7`
-   (en las opciones de desarrollador, «Pantalla activa»). Con ERPlora delante la pantalla ya no se apaga
-   (HUB_APP-F02, paso 6); esto cubre también los ajustes de Android y el arranque.
-4. Bloqueo de pantalla en **Ninguno** (Ajustes › Seguridad › Bloqueo de pantalla): con PIN, patrón o
-   deslizar, Android se queda en la pantalla de bloqueo al encender y ERPlora no se ve hasta desbloquear.
-5. ERPlora como **pantalla de inicio**: `adb shell cmd package set-home-activity com.erplora.app/.MainActivity`.
-   Se comprueba con `adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`,
-   cuya última línea pasa a ser `com.erplora.app/.MainActivity`. Antes de cambiarla se apunta la que
-   salía, que es el lanzador de Android al que se vuelve.
-6. Se reinicia (`adb reboot`): al encender sale ERPlora sola. Se entra y se abre el negocio del cliente
+   opciones de desarrollador y la depuración USB, se pone el bloqueo de pantalla en **Ninguno** (Ajustes ›
+   Seguridad › Bloqueo de pantalla) y se enchufa al ordenador.
+2. Se corre `scripts/prepare-tablet.sh <copia.apk>` con la **copia firmada por Google Play sin la
+   comprobación del instalador**, que es la que Google Play actualiza cuando el cliente inicia sesión con su
+   cuenta (la de la página de descargas se abre, pero va firmada con otra clave y Play no la actualiza). Con
+   varias tablets enchufadas, `ANDROID_SERIAL=<número de serie>` elige una.
+3. El script, por orden y parando en el primer fallo: instala la copia (`adb install -r`); deja la pantalla
+   siempre encendida mientras está enchufada (`stay_on_while_plugged_in 7`, lo que en las opciones de
+   desarrollador es «Pantalla activa»); comprueba que el bloqueo de pantalla está en Ninguno; enciende el
+   alias `HomeScreen` de ERPlora y lo pone como pantalla de inicio; y comprueba que Android abre ERPlora como
+   pantalla de inicio. Al final dice cuál era la pantalla de inicio de antes y cómo volver a ella.
+4. Se reinicia (`adb reboot`): al encender sale ERPlora sola. Se entra, se abre el negocio del cliente
    (HUB_APP-F02) y se quita la depuración USB.
-7. **Un cliente con su propia tablet** lo elige él, si quiere: Ajustes › Aplicaciones › Aplicaciones
-   predeterminadas › Aplicación de inicio › ERPlora (el nombre del menú cambia un poco según el fabricante).
 Entra: la tablet y la copia firmada por Google Play.
-Sale: ERPlora es la pantalla de inicio: Android la abre al encender y la vuelve a abrir cuando la
-aplicación se actualiza, sin permisos especiales ni nada en segundo plano. Sigue en la lista de
-aplicaciones con su icono. Si no se elige, Android sigue con su lanzador: es una opción, apagada de fábrica.
-Si falla: con ERPlora como pantalla de inicio, a los ajustes de Android y a otras aplicaciones se llega
-desde la barra de notificaciones (el engranaje) y desde Recientes. Para volver al lanzador de Android:
-Aplicación de inicio en los ajustes, o `adb shell cmd package set-home-activity <el lanzador apuntado en el paso 5>`.
-Hasta Android 9, la primera vez que hay dos aplicaciones de inicio y ninguna elegida, el botón de inicio
-pregunta cuál usar; con «Siempre» no vuelve a preguntar. No se arranca con el aviso de arranque del
-sistema: desde Android 10 una aplicación no puede abrir su ventana desde segundo plano sin el permiso de
-mostrarse sobre otras aplicaciones, y la pantalla de inicio es lo que Android abre solo.
+Sale: ERPlora es la pantalla de inicio: Android la abre al encender y la vuelve a abrir cuando la aplicación
+se actualiza, sin permisos especiales ni nada en segundo plano; el alias encendido sigue encendido tras cada
+actualización. ERPlora sigue en la lista de aplicaciones con su icono, y con ella delante la pantalla ya no se
+apaga (HUB_APP-F02, paso 6). Una copia instalada desde la tienda trae el alias apagado: Android no la ofrece
+como pantalla de inicio ni le pregunta al cliente cuál quiere.
+Si falla: el script para y dice qué hacer. Si hay otra copia de ERPlora firmada con otra clave, hay que
+desinstalarla primero; con PIN, patrón o deslizar, Android se queda en la pantalla de bloqueo al encender y
+el script pide ponerlo en Ninguno; una copia anterior al alias no puede ser pantalla de inicio. Con ERPlora
+como pantalla de inicio, a los ajustes de Android y a otras aplicaciones se llega desde la barra de
+notificaciones (el engranaje) y desde Recientes; para volver al lanzador de Android, las dos órdenes que
+imprime el script (`cmd package set-home-activity <lanzador>` y `pm default-state` del alias). No se arranca
+con el aviso de arranque del sistema: desde Android 10 una aplicación no puede abrir su ventana desde segundo
+plano sin el permiso de mostrarse sobre otras aplicaciones, y la pantalla de inicio es lo que Android abre solo.
 Implicados: HUB_APP-F01, HUB_APP-F02, HUB_APP-F27
 QA: ninguno

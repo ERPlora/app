@@ -18,7 +18,7 @@ Entra: activar o desactivar.
 Sale: la entrada del sistema; la aplicación no guarda estado propio.
 Si falla: un fallo al registrar se propaga y la pantalla dice «No se pudo cambiar el ajuste de arranque al
 iniciar sesión». En Android la orden rechaza a propósito y el control no se pinta: allí lo que arranca con
-la tablet es la pantalla de inicio, y ERPlora puede serlo (HUB_APP-F35). Arrancar con el
+la tablet es la pantalla de inicio, y en una tablet que preparamos lo es ERPlora (HUB_APP-F35). Arrancar con el
 ordenador es para que siempre haya un puesto que saque la cola; abrir el equipo no garantiza que haya
 sesión iniciada en el hub.
 Implicados: BASE-F120 (ERPlora/hub), HUB_APP-F35
