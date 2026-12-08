@@ -109,7 +109,9 @@ decide:
 - **no existe** y no es mayor (o no es `X.Y.Z`, o minor/patch ≥ 1000) → **rojo** con el motivo: la
   Store y Play solo aceptan versiones crecientes y el `versionCode` es `major·10⁶ + minor·10³ + patch`.
 
-Para publicar: subir `version` en `src-tauri/tauri.conf.json` (hoy 1.1.38; la 1.1.37 llevó a las tiendas los
+Para publicar: subir `version` en `src-tauri/tauri.conf.json` (hoy 1.1.39; la 1.1.38 llevó a las tiendas la
+impresión por perfil de impresora, los tiques corregidos y ERPlora como pantalla de inicio de una tablet
+preparada, que no se podía elegir con la app publicada: app#128; la 1.1.37 llevó a las tiendas los
 arreglos de impresión, del inicio de sesión con Google en Android y de la compatibilidad en Google Play: app#89;
 la 1.1.36 volvió a quitar el servicio en
 primer plano que Google Play no dejaba publicar sin declararlo con un vídeo: app#36; la 1.1.35 mantiene la
