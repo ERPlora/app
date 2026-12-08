@@ -489,9 +489,7 @@ jobs:
                    android.permission.BLUETOOTH_CONNECT \
                    android.permission.NFC \
                    android.permission.ACCESS_FINE_LOCATION \
-                   android.permission.ACCESS_COARSE_LOCATION \
-                   android.permission.RECORD_AUDIO \
-                   android.permission.MODIFY_AUDIO_SETTINGS; do
+                   android.permission.ACCESS_COARSE_LOCATION; do
             echo "$PERMISSIONS" | grep -q "name='$P'" \
               || { echo "::error::the APK does NOT declare $P — the hardware would die SILENTLY"; exit 1; }
           done
@@ -514,10 +512,6 @@ jobs:
           # `android.hardware.location` WHATEVER the targetSdk. The till does not need it.
           echo "$BADGING" | grep -qE "uses-feature-not-required: ?name='android.hardware.location'" \
             || { echo "::error::the APK REQUIRES android.hardware.location — Play would hide it from devices without location hardware"; echo "$BADGING" | grep -i location; exit 1; }
-          # Same risk with the microphone: RECORD_AUDIO implies `android.hardware.microphone`
-          # (aapt2, targetSdk 36). Dictating to the assistant is optional; the till sells without it.
-          echo "$BADGING" | grep -qE "uses-feature-not-required: ?name='android.hardware.microphone'" \
-            || { echo "::error::the APK REQUIRES android.hardware.microphone — Play would hide it from devices without a microphone"; echo "$BADGING" | grep -i microphone; exit 1; }
           # Same risk with Wi-Fi: CHANGE_WIFI_MULTICAST_STATE implies `android.hardware.wifi`.
           echo "$BADGING" | grep -qE "uses-feature-not-required: ?name='android.hardware.wifi'" \
             || { echo "::error::the APK REQUIRES android.hardware.wifi — Play would hide it from devices without Wi-Fi"; echo "$BADGING" | grep -i wifi; exit 1; }

@@ -108,25 +108,6 @@
         android:name="android.hardware.location"
         android:required="false" />
 
-    <!-- Dictating to the assistant. The page calls
-         `getUserMedia({ audio: true })` and wry's `RustWebChromeClient.onPermissionRequest` asks
-         for BOTH of these, granting the microphone only if both come back granted. RECORD_AUDIO is
-         a RUNTIME permission: Android's own dialog shows when the person taps the microphone, the
-         tap being the context, so it stays OUT of `PermissionPolicy` like the location pair.
-         MODIFY_AUDIO_SETTINGS is install-time `normal`. Without the declaration the request is
-         answered DENIED with no dialog, forever, and the page reports the microphone as refused. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-
-    <!-- 🔴 Load-bearing, same trap as the NFC and location features. RECORD_AUDIO makes Google
-         Play add an IMPLICIT `android.hardware.microphone` requirement (aapt2 at targetSdk 36:
-         `uses-implied-feature … reason='requested android.permission.RECORD_AUDIO permission'`)
-         and hide the app from every device without a microphone — Android TV boxes, some counter
-         terminals. Dictation is a convenience; the till sells without it. -->
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false" />
-
     <!-- 🔴 Load-bearing. From Android 11 (API 30) an app only SEES the services
          it declares it looks for: without this query `TextToSpeech` finds no engine, its init
          answers ERROR and the assistant's «Read aloud» stays mute in the app — the Android WebView
