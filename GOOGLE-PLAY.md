@@ -170,8 +170,7 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
 Un permiso nuevo en el manifiesto puede exigir rellenar algo en Play Console **antes** de enviar a
 revisión la versión que lo lleva: sin ello Google la rechaza o la para. Lo hace Ioan en la consola.
 
-Hoy ninguno de los permisos que declara la app lo exige. El último fue el micrófono, que la app ya no
-declara (ver «Sin micrófono»):
+El micrófono, que la app ya no declara (ver «Sin micrófono»), deja un paso en la consola:
 
 - **Quitar el audio de *App content › Data safety*** (tipo **Audio › Voice or sound recordings**),
   cuando la primera versión sin micrófono sea la que está publicada en Play: mientras una versión
