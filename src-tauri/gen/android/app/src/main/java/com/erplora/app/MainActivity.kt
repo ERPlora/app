@@ -40,7 +40,6 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     ScreenOn.apply(window::addFlags)
     SystemBarInsets.applyPadding(findViewById<View>(android.R.id.content))
-    HiddenNavigationBar.hide(window)
     BackToBackground.install(onBackPressedDispatcher) { moveTaskToBack(true) }
     printerAnswers = applicationContext.getSystemService(WifiManager::class.java)
       ?.createMulticastLock("erplora-printers")
@@ -50,7 +49,10 @@ class MainActivity : TauriActivity() {
       }
   }
 
-  /** Android shows the navigation bar again whenever another window takes the focus. */
+  /**
+   * The first moment the window knows whether its navigation bar has buttons, and Android shows the
+   * bar again whenever another window takes the focus.
+   */
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) HiddenNavigationBar.hide(window)
