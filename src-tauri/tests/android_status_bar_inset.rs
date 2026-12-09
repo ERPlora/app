@@ -60,7 +60,7 @@ fn the_activity_reserves_the_top_system_inset() {
     let activity = code_of(&read(MAIN_ACTIVITY));
 
     assert!(
-        activity.contains("SystemBarInsets.applyTopSystemBarPadding"),
+        activity.contains("SystemBarInsets.applyPadding"),
         "{MAIN_ACTIVITY} no longer reserves the top system inset: with edge-to-edge on, the \
          WebView goes back to starting at the physical top of the screen and every page it loads \
          paints over the clock",
@@ -123,16 +123,16 @@ fn the_helper_covers_the_cutout_and_keeps_the_other_insets_alive() {
 /// already starts 52 CSS px down on a `Pixel_10_Pro` and 24 on a `Pixel_Tablet`, the inset still
 /// reports those same 52 / 24, and the header floats half a bar below the clock on every screen.
 ///
-/// `WindowInsetsCompat.inset(0, reserved, 0, 0)` subtracts the strip from the top of every inset
-/// type — the status bar and the cutout — clamping at zero, and leaves left, right, bottom and the
-/// IME exactly as they came. Exactly one party reserves the top, and the bottom still reaches the
-/// page.
+/// `WindowInsetsCompat.inset(0, reserved, 0, keyboard)` subtracts the strip from the top of every
+/// inset type — the status bar and the cutout — clamping at zero, and leaves left and right as they
+/// came, and the bottom too while the keyboard is closed (`android_keyboard_inset.rs`). Exactly one
+/// party reserves the top, and the bottom still reaches the page.
 #[test]
 fn the_helper_spends_the_strip_it_reserved_before_handing_the_insets_down() {
     let helper = code_of(&read(INSETS_HELPER));
 
     assert!(
-        helper.contains("insets.inset(0, reserved, 0, 0)"),
+        helper.contains("insets.inset(0, reserved, 0, keyboard)"),
         "{INSETS_HELPER} hands the page the insets it already spent on padding: the WebView \
          reports the full env(safe-area-inset-top) and Ionic reserves the status bar a second \
          time, leaving an empty strip under the clock on every screen",
