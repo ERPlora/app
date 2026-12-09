@@ -96,7 +96,12 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
    SaaS (ERPlora/saas#132). La guardia solo llama al login (`…/auth/login`), que nunca da de alta a
    nadie —el alta es otra puerta, `…/auth/signup`, que no toca—, tenga el SaaS el alta abierta o no
    (app#7). `/readyz` del Hub es del servicio, no de un hub: qué hub existe y se puede abrir lo
-   dice el SaaS. Si falla, se arregla el hub o la variable y se vuelve a correr: **no se envía con
+   dice el SaaS. Al terminar, acabe en verde o en rojo, **cierra la sesión que abrió en el hub**
+   (`POST /auth/logout`): el negocio del revisor está en el plan Gratis, que cubre un dispositivo a
+   la vez, y una sesión olvidada deja la siguiente entrada con la cuenta (la pasada siguiente o el
+   revisor de Google) parada en el Acceso del hub, que pregunta si cerrar la del otro dispositivo.
+   Si no la puede cerrar, sale en rojo `hub_session_left_open`; si es otro dispositivo el que tiene
+   el negocio ocupado, sale en rojo `hub_session_refused` y no lo echa. Si falla, se arregla el hub o la variable y se vuelve a correr: **no se envía con
    esto en rojo.** Con el canal de CI encendido (pasos 3 y 4) la corre además el job `publish-play`
    antes de subir cada release (hub#1888).
 
