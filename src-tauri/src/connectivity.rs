@@ -659,6 +659,17 @@ mod tests {
     }
 
     fn serve(port: u16) -> Origin {
+        let answering = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        serve_with(port, answering, Arc::new(std::sync::atomic::AtomicUsize::new(0)))
+    }
+
+    /// Like [`serve`], but it answers only while `answering` is set; otherwise it reads the request
+    /// and hangs up, which a probe counts as the network being down. `probes` counts every request.
+    fn serve_with(
+        port: u16,
+        answering: Arc<std::sync::atomic::AtomicBool>,
+        probes: Arc<std::sync::atomic::AtomicUsize>,
+    ) -> Origin {
         use std::sync::atomic::Ordering;
 
         let listener =
@@ -671,13 +682,16 @@ mod tests {
                 match listener.accept() {
                     Ok((mut socket, _)) => {
                         use std::io::{Read, Write};
+                        probes.fetch_add(1, Ordering::SeqCst);
                         // Read the request before answering: closing on unread bytes is an RST,
                         // which reqwest reports as a transport failure — the very thing under test.
                         let _ = socket.set_nonblocking(false);
                         let _ = socket.set_read_timeout(Some(Duration::from_millis(500)));
                         let _ = socket.read(&mut [0u8; 1024]);
-                        let _ = socket.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n");
-                        let _ = socket.flush();
+                        if answering.load(Ordering::SeqCst) {
+                            let _ = socket.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n");
+                            let _ = socket.flush();
+                        }
                     }
                     Err(_) => std::thread::sleep(Duration::from_millis(20)),
                 }
@@ -747,12 +761,18 @@ mod tests {
         // A tablet that starts in the app: the first load fails before the Wi-Fi is up, and the
         // Wi-Fi answers within seconds — before two probes could fail. The guard must not take the
         // answer as "all fine" and go to sleep on the platform's error page.
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .expect("bind")
             .local_addr()
             .expect("addr")
             .port();
         let target = Url::parse(&format!("http://127.0.0.1:{port}/shell/")).expect("target url");
+        // The network is down: every probe reaches the origin and gets no answer.
+        let answering = Arc::new(AtomicBool::new(false));
+        let probes = Arc::new(AtomicUsize::new(0));
+        let _origin = serve_with(port, answering.clone(), probes.clone());
 
         let window = mock_window();
         // What the failed load left in the window: Android keeps the URL and paints its error page
@@ -764,16 +784,21 @@ mod tests {
 
         // The outage has to be seen while it lasts: a guard that waits before its first probe
         // finds the Wi-Fi already up and never learns the load failed.
-        let deadline = std::time::Instant::now() + Duration::from_millis(1500);
-        while failures_of(&nav) == 0 {
+        let started = std::time::Instant::now();
+        while probes.load(Ordering::SeqCst) == 0 {
             assert!(
-                std::time::Instant::now() < deadline,
+                started.elapsed() < Duration::from_millis(1500),
                 "the guard did not probe at start: a network back within its wait leaves the \
                  failed load on screen"
             );
             std::thread::sleep(Duration::from_millis(20));
         }
-        let _origin = serve(port);
+        while failures_of(&nav) == 0 {
+            assert!(started.elapsed() < Duration::from_secs(10), "the failed probe was never counted");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        answering.store(true, Ordering::SeqCst);
         wait_for_window(
             &window,
             &target,
