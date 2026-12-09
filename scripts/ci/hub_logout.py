@@ -5,8 +5,8 @@ holds the next entry with the account (the next release's run, or Google's revie
 Access page, which asks whether to sign the other device out; the control read that as
 `hub_session_refused`.
 
-The hub's logout is Django's (`base/auth_views.py`): POST only, with the `csrftoken` cookie that the
-sign-in set sent back as `X-CSRFToken`, and the hub's own origin as `Origin`, as its page sends it.
+The hub's logout is Django's (`base/auth_views.py`): POST only, behind its CSRF check (`csrf_headers`), as its
+page sends it.
 
 `hub` is the preflight's browser on the hub: `send(url, *, form=None, headers=None, accept=…)`
 answers with `.status` and `.json()`, and `cookie(name)` reads its jar.
@@ -27,21 +27,19 @@ def signed_in(hub, hub_url: str) -> bool:
     return isinstance(me, dict) and bool(me.get("user"))
 
 
+def csrf_headers(hub, hub_url: str) -> dict:
+    """What Django's CSRF check wants on an unsafe request to the hub: its `csrftoken` cookie sent back as
+    `X-CSRFToken`, and the hub's own origin (scheme and host, never a path) as `Origin`."""
+    parts = urlsplit(hub_url)
+    return {"X-CSRFToken": hub.cookie("csrftoken") or "", "Origin": f"{parts.scheme}://{parts.netloc}"}
+
+
 def sign_out(hub, hub_url: str) -> str | None:
     """Closes the hub's session if one is open. `None` when none is left; else why it stays open.
     A session the control never opened (an entry held by another device) is not its to close."""
     if not signed_in(hub, hub_url):
         return None
-    parts = urlsplit(hub_url)
-    answer = hub.send(
-        f"{hub_url}{LOGOUT_PATH}",
-        form={},
-        headers={
-            "X-CSRFToken": hub.cookie("csrftoken") or "",
-            "Origin": f"{parts.scheme}://{parts.netloc}",
-        },
-        accept="text/html",
-    )
+    answer = hub.send(f"{hub_url}{LOGOUT_PATH}", form={}, headers=csrf_headers(hub, hub_url), accept="text/html")
     if answer.status in REDIRECTS:
         return None
     if answer.status == 0:

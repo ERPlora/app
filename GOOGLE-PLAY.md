@@ -100,9 +100,13 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
    (`POST /auth/logout`): el negocio del revisor está en el plan Gratis, que cubre un dispositivo a
    la vez, y una sesión olvidada deja la siguiente entrada con la cuenta (la pasada siguiente o el
    revisor de Google) parada en el Acceso del hub, que pregunta si cerrar la del otro dispositivo.
-   Si no la puede cerrar, sale en rojo `hub_session_left_open`; si es otro dispositivo el que tiene
-   el negocio ocupado, sale en rojo `hub_session_refused` y no lo echa. Si falla, se arregla el hub o la variable y se vuelve a correr: **no se envía con
-   esto en rojo.** Con el canal de CI encendido (pasos 3 y 4) la corre además el job `publish-play`
+   Si no la puede cerrar, sale en rojo `hub_session_left_open`. Si es otro dispositivo el que tiene
+   el negocio ocupado (el Android del revisor, alguien que probó la cuenta), hace lo que haría el
+   revisor en esa página de Acceso: «Entrar igualmente» (`GET` y `POST /auth/entry` del hub), que
+   cierra la sesión de ese dispositivo, y dice cuál era; al terminar cierra también la suya, así que
+   el negocio queda libre para el revisor. Solo si el hub no le deja entrar igualmente sale en rojo
+   `hub_session_refused`. Si falla, se arregla el hub o la variable y se vuelve a correr: **no se
+   envía con esto en rojo.** Con el canal de CI encendido (pasos 3 y 4) la corre además el job `publish-play`
    antes de subir cada release (hub#1888).
 
 1. **Hecho** (antes del 2026-09-19; la fecha exacta no se ve desde fuera de la consola): enviar a revisión el lote

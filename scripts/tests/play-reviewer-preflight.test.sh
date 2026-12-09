@@ -27,6 +27,9 @@
 #                hub's `base/auth_views.py`). The review business is on a plan covering ONE
 #                device: while a session is open, the next entry is held at the hub's Access page
 #                (`/login?entry=held`) and `/api/me` sees nobody.
+#   · held entry GET `<hub>/auth/entry` says the entry is held and which device it would sign out;
+#                `POST <hub>/auth/entry`, behind the CSRF pair that the Access page sets, enters
+#                anyway and signs that device out (the hub's `base/entry_views.py`).
 #
 # WHAT THE CONTROL MUST NOT BECOME, and why each one is worse than having no control at all:
 #
@@ -99,251 +102,15 @@ fi
 ok "scripts/ci/play-reviewer-preflight.py exists"
 
 # ── The fake SaaS + fake hub ─────────────────────────────────────────────────
-# One server plays both, routed by path: `/_allauth/…`, `/api/hubs/…` and `/hub-login/` are the
-# SaaS; `/hub/<slug>/…` is that hub. Each login POST is logged (with its User-Agent), so «the
-# credentials were never sent» and the Cloudflare trap have a test.
-cat > "$tmp/stub.py" <<'STUB'
-import html, json, sys
-from http.cookies import SimpleCookie
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs, urlencode, urlsplit
-
-scenario = json.load(open(sys.argv[1]))
-port_file, login_log = sys.argv[2], sys.argv[3]
-expected_email, expected_password = sys.argv[4], sys.argv[5]
-CSRF = "csrf-of-the-saas"
-HUB_CSRF = "csrf-of-the-hub"
-SAAS_SESSION = "saas-session"
-HUB_SESSION = "hub-session"
-CODE = "one-time-code"
-STATE = "state-of-this-browser"
-HUBS = scenario.get("hubs", [])
-LIVE = scenario.get("readyz", {})
-# The hub's sessions still open, across every run against this server: another device's when the
-# scenario says so. The test reads how many are left from `<login_log>.hub_sessions`.
-OPEN = {f"another-device-{n}" for n in range(scenario.get("open_sessions", 0))}
-DEVICES_COVERED = scenario.get("devices_covered", 1)
-opened = 0
-
-
-def count_sessions():
-    with open(login_log + ".hub_sessions", "w") as fh:
-        fh.write(str(len(OPEN)))
-
-
-count_sessions()
-
-
-class H(BaseHTTPRequestHandler):
-    def origin(self):
-        return f"http://127.0.0.1:{self.server.server_address[1]}"
-
-    def cookies(self):
-        jar = SimpleCookie(self.headers.get("Cookie", ""))
-        return {name: morsel.value for name, morsel in jar.items()}
-
-    def _send(self, code, body=b"", *, headers=(), content_type="application/json"):
-        if isinstance(body, (dict, list)):
-            body = json.dumps(body)
-        raw = body.encode() if isinstance(body, str) else body
-        self.send_response(code)
-        self.send_header("content-type", content_type)
-        for name, value in headers:
-            self.send_header(name, value)
-        self.send_header("content-length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def _redirect(self, location, *headers):
-        self._send(302, b"", headers=[("Location", location), *headers], content_type="text/html")
-
-    def _hub_path(self, path):
-        """`/hub/<slug>/rest` → (`slug`, `/rest`)."""
-        slug, _, rest = path[len("/hub/"):].partition("/")
-        return slug, "/" + rest
-
-    def _saas_cookie_leaked(self):
-        """A browser never sends `erplora.com`'s host-only cookies to `<slug>.erplora.com`; Python's
-        cookiejar does, and both sites call their session `sessionid` and their CSRF cookie
-        `csrftoken`. Here both live on 127.0.0.1, so the fake hub refuses any cookie of the SaaS
-        outright."""
-        cookies = self.cookies()
-        if cookies.get("csrftoken") == CSRF or cookies.get("sessionid") == SAAS_SESSION:
-            self._send(400, {"error": {"code": "saas_cookie_leaked"}})
-            return True
-        return False
-
-    def do_GET(self):
-        url = urlsplit(self.path)
-        query = {k: v[0] for k, v in parse_qs(url.query).items()}
-        if url.path == "/_allauth/browser/v1/config":
-            # allauth's browser views call get_token(): this is where the CSRF cookie comes from.
-            return self._send(
-                200,
-                {"status": 200, "data": {"account": {
-                    "login_methods": ["email"],
-                    "is_open_for_signup": scenario.get("signup_open", False),
-                }}},
-                headers=[("Set-Cookie", f"csrftoken={CSRF}; Path=/; SameSite=Lax")],
-            )
-        if url.path == "/api/hubs/businesses":
-            # Session-only door, like ninja's django_auth: without the cookie, the 401 envelope.
-            if self.cookies().get("sessionid") != SAAS_SESSION:
-                return self._send(401, {"error": {"code": "unauthorized", "message": "Unauthorized"}})
-            blocked = scenario.get("blocked", {})
-            rows = [
-                {
-                    "id": str(i), "slug": s, "name": s, "host": f"{s}.erplora.com",
-                    "status": "preparing" if s in blocked else "active",
-                    "role": "hub_owner",
-                    "can_open": s not in blocked,
-                    "open_blocked_reason": blocked.get(s),
-                }
-                for i, s in enumerate(HUBS)
-            ]
-            return self._send(
-                scenario.get("hubs_status", 200),
-                {"rows": rows, "total": len(rows), "limit": 100, "offset": 0,
-                 "invitations": [], "ownership_offers": []},
-            )
-        if url.path == "/hub-login/":
-            slug = query.get("hub", "")
-            if self.cookies().get("sessionid") != SAAS_SESSION:
-                return self._redirect(f"/login?{urlencode({'next': self.path})}")
-            error = scenario.get("hub_login_error")
-            if error or slug not in HUBS:
-                return self._redirect(f"/login/error?{urlencode({'code': error or 'not_a_member', 'hub': slug})}")
-            action = scenario.get("form_action") or f"{self.origin()}/hub/{slug}/auth/callback"
-            fields = {"code": CODE, "next": query.get("next", "/"), "state": query.get("state", "")}
-            inputs = "".join(
-                f'<input type="hidden" name="{n}" value="{html.escape(v)}">' for n, v in fields.items()
-            )
-            page = (
-                '<!DOCTYPE html><html><body><form id="hub-login-form" method="post" '
-                f'action="{html.escape(action)}">{inputs}<p>Opening your business…</p></form>'
-                '<script>document.getElementById("hub-login-form").submit();</script></body></html>'
-            )
-            return self._send(200, page, content_type="text/html; charset=utf-8")
-        if url.path.startswith("/hub/"):
-            if self._saas_cookie_leaked():
-                return
-            slug, rest = self._hub_path(url.path)
-            spec = LIVE.get(slug)
-            if spec is None:
-                return self._send(404, {"error": {"code": "not_found"}})
-            if rest == "/readyz":
-                return self._send(spec.get("code", 200), spec.get("body", {"status": "ok"}))
-            if rest == "/auth/login":
-                # Like the hub's login_redirect: the state goes in a cookie for the callback only.
-                target = f"{self.origin()}/hub-login/?{urlencode({'hub': slug, 'next': query.get('next', '/'), 'state': STATE})}"
-                return self._redirect(
-                    target, ("Set-Cookie", f"hub_login_state={STATE}; Path=/hub/{slug}/auth/callback; HttpOnly")
-                )
-            if rest == "/api/me":
-                signed_in = self.cookies().get("sessionid") in OPEN and not scenario.get("me_anonymous")
-                if not signed_in:
-                    return self._send(200, {"user": None, "scope": {"kind": "host", "key": slug},
-                                            "permissions": [], "menu": [], "apps": []})
-                body = {"user": {"id": "1", "label": "Reviewer"}, "scope": {"kind": "host", "key": slug},
-                        "menu": [], "language": "es"}
-                if not scenario.get("me_without_apps"):
-                    body["apps"] = [{"label": a, "state": "on"} for a in scenario.get("apps", ["sales", "inventory"])]
-                return self._send(200, body)
-        self._send(404, {"detail": "nope"})
-
-    def do_POST(self):
-        url = urlsplit(self.path)
-        raw = self.rfile.read(int(self.headers.get("content-length", 0) or 0))
-        if url.path == "/_allauth/browser/v1/auth/signup":
-            # The control must never knock on this door: it is the one that creates accounts.
-            with open(login_log + ".signups", "a") as fh:
-                fh.write(self.headers.get("User-Agent", "") + "\n")
-            return self._send(400, {"status": 400, "errors": [{"code": "not_expected_here"}]})
-        if url.path == "/_allauth/browser/v1/auth/login":
-            with open(login_log, "a") as fh:
-                fh.write(self.headers.get("User-Agent", "") + "\n")
-            # Django's CsrfViewMiddleware: the cookie and the header must match, and an unsafe
-            # request carries a same-origin Origin.
-            cookie = self.cookies().get("csrftoken")
-            if not cookie or cookie != self.headers.get("X-CSRFToken") or self.headers.get("Origin") != self.origin():
-                return self._send(403, "<h1>Forbidden (CSRF)</h1>", content_type="text/html")
-            try:
-                sent = json.loads(raw or b"{}")
-            except ValueError:
-                sent = {}
-            if sent.get("email") != expected_email or sent.get("password") != expected_password:
-                return self._send(400, {"status": 400, "errors": [{
-                    "message": "The email address and/or password you specified are not correct.",
-                    "code": "email_password_mismatch", "param": "password"}]})
-            # A pending step (second factor, mailed code) only ever follows the RIGHT password.
-            if "login" in scenario:
-                return self._send(scenario["login"]["code"], scenario["login"]["body"])
-            if scenario.get("login_unauthenticated"):
-                return self._send(200, {"status": 200, "data": {}, "meta": {"is_authenticated": False}})
-            return self._send(
-                200,
-                {"status": 200, "data": {"user": {"email": expected_email}}, "meta": {"is_authenticated": True}},
-                headers=[("Set-Cookie", f"sessionid={SAAS_SESSION}; Path=/; HttpOnly; SameSite=Lax")],
-            )
-        if url.path.startswith("/hub/"):
-            if self._saas_cookie_leaked():
-                return
-            slug, rest = self._hub_path(url.path)
-            if rest == "/auth/callback" and slug in LIVE:
-                form = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
-                # The hub redeems a code only with THIS browser's state, and only a good code.
-                if self.cookies().get("hub_login_state") != form.get("state") or form.get("code") != CODE:
-                    return self._send(403, "<p>Sign in again</p>", content_type="text/html")
-                error = scenario.get("callback_error")
-                if error:
-                    return self._redirect(f"{self.origin()}/hub-login/?{urlencode({'hub': slug, 'error': error})}")
-                global opened
-                opened += 1
-                if len(OPEN) >= DEVICES_COVERED:
-                    # Entering would sign the other device out: the hub holds the entry in a
-                    # session of its own and asks at its Access page. Nobody is signed in.
-                    return self._redirect(
-                        f"/hub/{slug}/login?{urlencode({'entry': 'held', 'next': form.get('next', '/')})}",
-                        ("Set-Cookie", f"sessionid=held-entry-{opened}; Path=/; HttpOnly; SameSite=Lax"),
-                    )
-                session = f"{HUB_SESSION}-{opened}"
-                OPEN.add(session)
-                count_sessions()
-                # `next` is a path of the hub (the hub's safe_next): here, under its prefix. Django's
-                # login rotates the CSRF token, so the hub's `csrftoken` comes with the session.
-                return self._redirect(
-                    f"/hub/{slug}{form.get('next', '/')}",
-                    ("Set-Cookie", f"sessionid={session}; Path=/; HttpOnly; SameSite=Lax"),
-                    ("Set-Cookie", f"csrftoken={HUB_CSRF}; Path=/; SameSite=Lax"),
-                )
-            if rest == "/auth/logout" and slug in LIVE:
-                # Django's CsrfViewMiddleware, as on the SaaS's login: cookie, header and Origin.
-                cookie = self.cookies().get("csrftoken")
-                if not cookie or cookie != self.headers.get("X-CSRFToken") or self.headers.get("Origin") != self.origin():
-                    return self._send(403, "<h1>Forbidden (CSRF)</h1>", content_type="text/html")
-                if scenario.get("logout_status"):
-                    return self._send(scenario["logout_status"], "<h1>Server Error</h1>", content_type="text/html")
-                OPEN.discard(self.cookies().get("sessionid"))
-                count_sessions()
-                return self._redirect(f"{self.origin()}/logout")
-        self._send(404, {"detail": "nope"})
-
-    def log_message(self, *a):
-        pass
-
-
-srv = HTTPServer(("127.0.0.1", 0), H)
-with open(port_file, "w") as fh:
-    fh.write(str(srv.server_address[1]))
-srv.serve_forever()
-STUB
+# `play-reviewer-fake-platform.py`, next to this test: one server plays both, routed by path.
+stub="$repo_root/scripts/tests/play-reviewer-fake-platform.py"
 
 start_stub() { # $1 = scenario json
     [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null
     stub_pid=""
     rm -f "$tmp/port" "$tmp/logins" "$tmp/logins.signups" "$tmp/logins.hub_sessions"
     printf '%s' "$1" > "$tmp/scenario.json"
-    python3 "$tmp/stub.py" "$tmp/scenario.json" "$tmp/port" "$tmp/logins" "$FAKE_EMAIL" "$FAKE_PASSWORD" &
+    python3 "$stub" "$tmp/scenario.json" "$tmp/port" "$tmp/logins" "$FAKE_EMAIL" "$FAKE_PASSWORD" &
     stub_pid=$!
     for _ in $(seq 1 100); do
         [ -s "$tmp/port" ] && break
@@ -637,19 +404,25 @@ expect_fail "🔴 the hub does not close the session → RED, everything else be
     "$tmp/env.logout500" "hub_session_left_open"
 expect_said "…and the red says 500" "500"
 
+# Another device holds the business's only session (the reviewer's own Android, somebody checking
+# the account): the reviewer meets the Access page and takes «Enter anyway», and so does the control.
+# It went red here instead, and every release stopped until somebody freed the session by hand.
 start_stub "$(healthy '"open_sessions": 1,')"
 write_env "$tmp/env.held" "$FAKE_SLUG"
-expect_fail "🔴 another device holds the business's only session → RED" "$tmp/env.held" "hub_session_refused"
-if [[ "$out" == *hub_session_left_open* ]]; then
-    bad "…with no second red about a session it never opened" "$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-240)"
+run_preflight "$tmp/env.held"
+if [ "$rc" -eq 0 ]; then
+    ok "another device holds the business's only session → enters anyway, as the reviewer does → GREEN"
 else
-    ok "…with no second red about a session it never opened"
+    bad "another device holds the business's only session → enters anyway, as the reviewer does → GREEN" \
+        "exit $rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-240)"
 fi
-if [ "$(open_sessions)" = "1" ]; then
-    ok "…and the other device keeps its session"
-else
-    bad "…and the other device keeps its session" "$(open_sessions) session(s) open instead of 1"
-fi
+expect_said "…and it says which device it signed out" "Chrome · Android"
+expect_no_session_left "…leaving the business free: neither the other device's session nor its own"
+
+start_stub "$(healthy '"open_sessions": 1, "entry_refused": "base.user_inactive",')"
+write_env "$tmp/env.heldrefused" "$FAKE_SLUG"
+expect_fail "🔴 the hub will not let the held entry in → RED" "$tmp/env.heldrefused" "hub_session_refused"
+expect_said "…naming the hub's reason" "base.user_inactive"
 
 # ── 3. No escape valve: missing configuration is RED, never a silent skip ───
 start_stub "$(healthy)"
@@ -695,8 +468,8 @@ fi
 # `publish-play` and the `scripts` job run the system python3 of `ubuntu-latest` (3.12). A local
 # formatter targeting 3.14 rewrites `except (A, B):` into PEP 758's `except A, B:`, a
 # SyntaxError before 3.14 that would turn every release red without checking anything. The same
-# goes for the module the control imports to sign out of the hub.
-control_files=("$script" "$repo_root/scripts/ci/hub_logout.py")
+# goes for the modules the control imports for the hub (`scripts/ci/hub_*.py`).
+control_files=("$script" "$repo_root"/scripts/ci/hub_*.py)
 if grep -nE '^[[:space:]]*except[[:space:]]+[^(:][^:]*,[^:]*:' "${control_files[@]}"; then
     bad "every multi-type \`except\` is parenthesized (Python < 3.14 parses it)" \
         "an unparenthesized \`except A, B:\` is 3.14-only: the runner's python3 would not even start the control"

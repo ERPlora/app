@@ -16,7 +16,8 @@ It walks the reviewer's own path — the SaaS at `erplora.com`, the hub at
                  by PLAY_REVIEWER_HUB is the account's and the SaaS can open it (`can_open`);
   3. hub up      `GET <hub>/readyz` answers `{"status": "ok"}`;
   4. the jump    the launcher's «Open»: `<hub>/auth/login` → the SaaS's `/hub-login/` (one-time code
-                 in a form) → `POST <hub>/auth/callback`, which opens the hub's session;
+                 in a form) → `POST <hub>/auth/callback`, which opens the hub's session or, when
+                 another device holds the business, the Access page's «Enter anyway» (`hub_entry`);
   5. modules     `GET <hub>/api/me` with that session lists the apps the account sees.
 
 Exits 0 only when ALL of it holds, and 1 naming the first thing that does not:
@@ -38,9 +39,10 @@ Exits 0 only when ALL of it holds, and 1 naming the first thing that does not:
   hub_session_left_open  the control could not close its own session on the hub
 
 What it writes on the platform is what the reviewer's own «Open» writes: the SaaS session, a
-single-use code and the hub's session, which it closes before it ends. It never creates an account
-nor a hub: it posts only to the sign-in, which in allauth.headless never signs anyone up — the sign-up
-is its own door, `POST …/auth/signup`, never called here, whatever `is_open_for_signup` says (app#7).
+single-use code and the hub's session, which it closes before it ends; over a device that holds the
+business it enters anyway, as the reviewer would, signing that device out. It never creates an
+account nor a hub: it posts only to the sign-in, never to the sign-up, `POST …/auth/signup`, whatever
+`is_open_for_signup` says (app#7).
 
 The slug is never written here: it comes from `PLAY_REVIEWER_HUB`. A hardcoded one would keep
 passing after the `.env` is pointed elsewhere. The password is read and sent, never
@@ -63,6 +65,7 @@ import urllib.request
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
+from hub_entry import entered_if_held
 from hub_logout import signed_out_at_the_end
 
 # 🪤 With urllib's default User-Agent, Cloudflare answers 403 «error code: 1010» and the control
@@ -408,8 +411,6 @@ def check_hub_up(hub: Browser, hub_url: str) -> None:
 
 def enter_hub(saas: Browser, hub: Browser, hub_url: str, slug: str) -> None:
     # ── 4. …and lets the account in, through the reviewer's own «Open» ───────
-    # The hub has no login of its own: it sends to the SaaS with a `state` in its cookie, the SaaS
-    # answers a form with a single-use code, and the hub's callback opens the session.
     start = hub.send(f"{hub_url}{JUMP_PATH}?{urlencode({'next': '/'})}")
     if start.status == 0:
         fail("hub_unreachable", f"{hub_url}{JUMP_PATH} does not answer: {start.body}")
@@ -425,9 +426,7 @@ def enter_hub(saas: Browser, hub: Browser, hub_url: str, slug: str) -> None:
 
     page = saas.send(target, accept="text/html")
     if page.status == 0:
-        fail(
-            "saas_unreachable", f"{SAAS_URL} stopped answering at the jump: {page.body}"
-        )
+        fail("saas_unreachable", f"{SAAS_URL} stopped answering at the jump: {page.body}")
     if page.status != 200:
         refused = urljoin(target, page.header("Location"))
         reason = (
@@ -468,6 +467,7 @@ def enter_hub(saas: Browser, hub: Browser, hub_url: str, slug: str) -> None:
             f"{f', `{reason}`' if reason else ''}): if it does not let this account in, it does not "
             "let the reviewer in either.",
         )
+    entered_if_held(hub, hub_url, landed, fail)
 
 
 def count_modules(hub: Browser, hub_url: str, slug: str) -> list[str]:
