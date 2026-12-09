@@ -22,11 +22,15 @@
 //!
 //! ## What it costs
 //!
-//! Nothing while the network is fine. The guard probes once shortly after boot, once per remote
-//! navigation (Back to a page the window left included), and then sleeps on a [`Notify`] with no
-//! timer at all; it only polls — with backoff — while it is showing the offline page, which is
-//! exactly when someone is waiting for the network to come back. That matters: this runs on
+//! Nothing while the network is fine. The guard probes once at start, once per remote navigation
+//! (Back to a page the window left included), and then sleeps on a [`Notify`] with no timer at
+//! all; it only polls — with backoff — while a failure is pending or the offline page is up, which
+//! is exactly when someone is waiting for the network to come back. That matters: this runs on
 //! tablets on mobile data.
+//!
+//! A probe that fails right after a load says that load most likely failed too, even when the
+//! network is back before a second probe could fail: a tablet that starts before its Wi-Fi is the
+//! case. So the first answer after a failure loads the target again instead of trusting the window.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -37,11 +41,6 @@ use tokio::sync::Notify;
 /// How long a probe waits before calling the target unreachable. Short on purpose: this decides
 /// how fast a dead till gets a screen it can act on.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(6);
-
-/// Grace before the first probe of a freshly started (or freshly navigated) window. The page is
-/// loading over the same network we are about to test; probing in the same instant would race the
-/// load for the connection on a slow link.
-const FIRST_PROBE_DELAY: Duration = Duration::from_secs(3);
 
 /// Consecutive failed probes before the window is pulled off the target.
 ///
@@ -66,9 +65,11 @@ pub enum Reachability {
     Offline,
 }
 
-/// The screen the window must move to, or `None` when it is already on the right one.
+/// The screen the window must load, or `None` when what it shows is already right.
 ///
-/// Pure so the policy can be read (and mutated) without a webview: this is the whole decision.
+/// `consecutive_failures` is the run of failed probes this probe extends (`Offline`) or ends
+/// (`Online`). Pure so the policy can be read (and mutated) without a webview: this is the whole
+/// decision.
 pub fn next_screen(
     current: ShellScreen,
     probe: Reachability,
@@ -81,6 +82,12 @@ pub fn next_screen(
         }
         // Back on our own, the moment the network answers: nobody should have to reload anything.
         (ShellScreen::Offline, Reachability::Online) => Some(ShellScreen::Target),
+        // Still on the target, but a probe found the network down right after it loaded, so the
+        // window may be showing the platform's error page: it is loaded again, the way a browser
+        // reloads its own error page when the connection comes back.
+        (ShellScreen::Target, Reachability::Online) if consecutive_failures > 0 => {
+            Some(ShellScreen::Target)
+        }
         _ => None,
     }
 }
@@ -221,11 +228,15 @@ impl ShellNav {
     /// Fold one probe into the state and answer with the screen the window must move to.
     fn record(&self, probe: Reachability) -> (Option<ShellScreen>, Url, u32) {
         let mut state = self.locked();
-        state.consecutive_failures = match probe {
-            Reachability::Online => 0,
-            Reachability::Offline => state.consecutive_failures.saturating_add(1),
+        let run = match probe {
+            // The answer ends the run of failures, but the decision still has to know it happened.
+            Reachability::Online => std::mem::take(&mut state.consecutive_failures),
+            Reachability::Offline => {
+                state.consecutive_failures = state.consecutive_failures.saturating_add(1);
+                state.consecutive_failures
+            }
         };
-        let moving = next_screen(state.screen, probe, state.consecutive_failures);
+        let moving = next_screen(state.screen, probe, run);
         if let Some(screen) = moving {
             state.screen = screen;
         }
@@ -323,9 +334,12 @@ pub fn next_probe_delay(screen: ShellScreen, consecutive_failures: u32) -> Optio
 /// window comes back on its own.
 pub fn spawn_connectivity_guard<R: Runtime>(window: WebviewWindow<R>, nav: Arc<ShellNav>) {
     tauri::async_runtime::spawn(async move {
-        let mut next_probe_in = Some(FIRST_PROBE_DELAY);
         loop {
-            match next_probe_in {
+            // The first probe goes out with the first load: a tablet that starts before its Wi-Fi
+            // fails that load at once, and a probe that waited could miss the outage entirely.
+            probe_and_apply(&window, &nav).await;
+
+            match next_probe_delay(nav.screen(), failures_of(&nav)) {
                 // A wake during the wait cuts it short — that is the retry button and a fresh
                 // navigation both.
                 Some(delay) => {
@@ -333,10 +347,6 @@ pub fn spawn_connectivity_guard<R: Runtime>(window: WebviewWindow<R>, nav: Arc<S
                 }
                 None => nav.wake.notified().await,
             }
-
-            probe_and_apply(&window, &nav).await;
-
-            next_probe_in = next_probe_delay(nav.screen(), failures_of(&nav));
         }
     });
 }
@@ -378,6 +388,16 @@ mod tests {
         // No strikes on the way back: the moment the network answers, the user gets their till.
         assert_eq!(
             next_screen(ShellScreen::Offline, Reachability::Online, 0),
+            Some(ShellScreen::Target)
+        );
+    }
+
+    #[test]
+    fn an_answer_after_a_failure_loads_the_target_again() {
+        // The window is on the target, but what it shows was loaded while a probe found the
+        // network down: the platform's error page, a blank window. Only loading it again fixes it.
+        assert_eq!(
+            next_screen(ShellScreen::Target, Reachability::Online, 1),
             Some(ShellScreen::Target)
         );
     }
@@ -514,6 +534,17 @@ mod tests {
         assert_eq!(nav.target().as_str(), "https://b.erplora.com/?shell=1");
         // …and the two strikes are gone, so the new page gets its own chance.
         assert_eq!(nav.record(Reachability::Offline).0, None);
+    }
+
+    #[test]
+    fn a_target_probed_while_the_network_was_down_is_loaded_again_once_it_answers() {
+        // A tablet that boots into the app: the first load fails before the Wi-Fi is up, one
+        // probe fails, and the next one already answers. Moving nowhere leaves the error page up.
+        let nav = ShellNav::new(Url::parse("https://erplora.com/shell/").unwrap());
+        assert_eq!(nav.record(Reachability::Offline).0, None);
+        assert_eq!(nav.record(Reachability::Online).0, Some(ShellScreen::Target));
+        // …once: the page loaded again is not loaded a third time.
+        assert_eq!(nav.record(Reachability::Online).0, None);
     }
 
     #[test]
@@ -709,6 +740,45 @@ mod tests {
              to reload an app that has no reload button",
         );
         assert_eq!(nav.screen(), ShellScreen::Target);
+    }
+
+    #[test]
+    fn a_window_that_starts_before_the_network_is_loaded_again_when_the_network_comes_up() {
+        // A tablet that starts in the app: the first load fails before the Wi-Fi is up, and the
+        // Wi-Fi answers within seconds — before two probes could fail. The guard must not take the
+        // answer as "all fine" and go to sleep on the platform's error page.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .expect("bind")
+            .local_addr()
+            .expect("addr")
+            .port();
+        let target = Url::parse(&format!("http://127.0.0.1:{port}/shell/")).expect("target url");
+
+        let window = mock_window();
+        // What the failed load left in the window: Android keeps the URL and paints its error page
+        // over it; this stands for that page.
+        let failed_load = Url::parse("chrome-error://chromewebdata/").expect("error page url");
+        window.navigate(failed_load).expect("navigate");
+        let nav = Arc::new(ShellNav::new(target.clone()));
+        spawn_connectivity_guard(window.clone(), nav.clone());
+
+        // The outage has to be seen while it lasts: a guard that waits before its first probe
+        // finds the Wi-Fi already up and never learns the load failed.
+        let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+        while failures_of(&nav) == 0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the guard did not probe at start: a network back within its wait leaves the \
+                 failed load on screen"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _origin = serve(port);
+        wait_for_window(
+            &window,
+            &target,
+            "the network came up right after the start and the window stayed on the failed load",
+        );
     }
 
     #[test]

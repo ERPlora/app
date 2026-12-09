@@ -61,6 +61,22 @@ fn the_offline_page_blames_the_network_and_not_the_app() {
 }
 
 #[test]
+fn the_offline_page_says_erplora_does_not_work_without_internet() {
+    // It is the first screen of a till switched on without a network: the person has to learn
+    // there that the app needs the internet, not only that the connection failed.
+    for (language, needle) in [
+        ("en", "ERPlora needs an internet connection to work"),
+        ("es", "ERPlora necesita conexión a internet para funcionar"),
+    ] {
+        assert!(
+            SHELL_PAGE.contains(needle),
+            "the {language} copy never says {needle:?}: nothing tells the person that ERPlora \
+             cannot work without the internet"
+        );
+    }
+}
+
+#[test]
 fn the_offline_page_ships_both_the_english_source_and_its_spanish_translation() {
     // Visible text is an English source chain plus its `es` translation, never one
     // hardcoded string. This page has no i18n runtime to lean on — it is the page you get when

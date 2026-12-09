@@ -226,16 +226,19 @@ Estado: hecho
 Actor: sistema, administrador, responsable, empleado
 Pantalla: Sin conexión a internet
 Pasos:
-1. Un vigilante de la aplicación comprueba la red: a los 3 s del arranque, en cada navegación a una
-   página remota y, mientras todo va bien, **nunca más** (duerme sin temporizador).
+1. Un vigilante de la aplicación comprueba la red: al arrancar, a la vez que la primera carga, en cada
+   navegación a una página remota y, mientras todo va bien, **nunca más** (duerme sin temporizador).
 2. La comprobación es un `HEAD` a la raíz del origen de la página (6 s de plazo). Cuenta **cualquier
    respuesta** como red viva, aunque sea 404 o 502; solo un fallo de transporte (DNS, conexión, plazo)
    cuenta como caída.
 3. Con **dos** fallos seguidos (entre 2 y 14 s: 2 s de espera más el plazo de cada sondeo) la ventana pasa a «Sin conexión a internet»; uno solo no, porque
    un cambio de wifi o un portal cautivo se ven igual.
 4. Mientras la pantalla de espera está puesta, la aplicación vuelve a comprobar a los 4, 8 y 16 s y
-   después cada 30 s (`connectivity.rs:93-100`); en cuanto contesta, **devuelve sola la ventana** a donde estaba.
-5. «Reintentar» comprueba ya: el botón se desactiva y sale «Comprobando la conexión…», que se queda al menos
+   después cada 30 s (`retry_delay` en `connectivity.rs`); en cuanto contesta, **devuelve sola la ventana** a donde estaba.
+5. Si una comprobación falla y la siguiente contesta con la ventana todavía en su página, la **vuelve a cargar**:
+   esa página se cargó sin red, y lo que se ve puede ser la página de error del sistema o una ventana en blanco.
+   Es lo que pasa en una tablet que arranca en ERPlora antes de que conecte el wifi: entra sola en cuanto hay red.
+6. «Reintentar» comprueba ya: el botón se desactiva y sale «Comprobando la conexión…», que se queda al menos
    1 s a la vista para que cada toque se note (sin red, la comprobación falla en milésimas). Si hay red, la
    ventana vuelve; si no, «Sigue sin conexión…» y el botón se puede volver a pulsar.
 Entra: el último origen al que fue la ventana.
