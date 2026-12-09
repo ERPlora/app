@@ -14,9 +14,12 @@
 //! reads the code.
 
 mod common;
+mod xml;
 
 use common::{code_of, read};
+use xml::{element, opening_tag, without_comments};
 
+const APP_MANIFEST: &str = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
 const INSETS_HELPER: &str =
     "crates/tauri-plugin-erplora-android/android/src/main/java/com/erplora/android/SystemBarInsets.kt";
 
@@ -33,6 +36,24 @@ fn the_window_makes_room_for_the_keyboard() {
         helper.contains("target.updatePadding(top = reserved, bottom = keyboard)"),
         "{INSETS_HELPER} must pad the bottom of the WebView's container by the keyboard, so the \
          WebView shrinks and the field being typed in scrolls into view",
+    );
+}
+
+/// The activity must let the app make that room itself.
+///
+/// Without `adjustResize` Android pans the whole window by its own reckoning (about 60 px on the
+/// Teclast, which left the field still half under the keys) on top of the room made above, and
+/// on Android 7 to 10 it never reports the keyboard as an inset at all, so nothing is padded there.
+#[test]
+fn the_activity_lets_the_app_make_room_for_the_keyboard() {
+    let manifest = without_comments(APP_MANIFEST);
+    let activity = element(&manifest, "activity", ".MainActivity")
+        .expect("the manifest no longer declares .MainActivity");
+
+    assert!(
+        opening_tag(activity).contains("android:windowSoftInputMode=\"adjustResize\""),
+        "MainActivity must declare android:windowSoftInputMode=\"adjustResize\": otherwise the \
+         system pans the window as well, and below Android 11 the keyboard is never reported",
     );
 }
 

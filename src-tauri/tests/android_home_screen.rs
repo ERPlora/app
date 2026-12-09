@@ -17,7 +17,7 @@
 
 mod xml;
 
-use xml::without_comments;
+use xml::{element, opening_tag, without_comments};
 
 const APP_MANIFEST: &str = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
 
@@ -27,22 +27,6 @@ const MAIN: &str = "android.intent.action.MAIN";
 const HOME: &str = "android.intent.category.HOME";
 const DEFAULT: &str = "android.intent.category.DEFAULT";
 const LAUNCHER: &str = "android.intent.category.LAUNCHER";
-
-/// The body of the `tag` element named `name`, its opening tag included, up to its closing tag.
-fn element<'a>(manifest: &'a str, tag: &str, name: &str) -> Option<&'a str> {
-    let named = format!("android:name=\"{name}\"");
-    let close = format!("</{tag}>");
-    manifest
-        .split(&format!("<{tag}"))
-        .skip(1)
-        .filter(|body| body.starts_with(char::is_whitespace))
-        .map(|body| body.split(close.as_str()).next().unwrap_or(body))
-        .find(|body| opening_tag(body).contains(&named))
-}
-
-fn opening_tag(body: &str) -> &str {
-    body.split('>').next().unwrap_or(body)
-}
 
 fn intent_filters(element: &str) -> impl Iterator<Item = &str> {
     element
