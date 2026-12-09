@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prepares an Android tablet to hand to a business, over USB: installs the copy of ERPlora signed by
 # Google Play that it is given, keeps the screen on while the tablet is plugged in, checks that the
-# screen lock is None and makes ERPlora the home screen. Android opens the home screen when the
-# tablet starts and again after ERPlora is updated, so the tablet always comes back to the till.
+# screen lock is None, makes ERPlora the home screen and switches the tablet to gesture navigation.
+# Android opens the home screen when the tablet starts and again after ERPlora is updated, so the
+# tablet always comes back to the till; with gestures, the bottom bar leaves the till's screen whole.
 #
 # The tablet goes without a Google account (the business adds its own) and with USB debugging on.
 # With several devices plugged in, pick one with ANDROID_SERIAL=<serial>.
@@ -12,6 +13,7 @@
 set -uo pipefail
 
 PACKAGE=com.erplora.app
+GESTURES=com.android.internal.systemui.navbar.gestural
 HOME_SCREEN=$PACKAGE/$PACKAGE.HomeScreen
 HOME_SCREEN_SHORT=$PACKAGE/.HomeScreen
 
@@ -60,5 +62,16 @@ if [ "$before" != "$HOME_SCREEN_SHORT" ]; then
     echo "  The home screen was $before; to go back to it:"
     echo "  adb shell cmd package set-home-activity $before"
 fi
+
+echo "→ Gesture navigation"
+answer=$(tablet cmd overlay enable-exclusive --category "$GESTURES" 2>&1) \
+    || fail "the tablet did not take gesture navigation (Android says: $answer). The rest is done"
+# Android reports the new mode a moment after switching to it.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    mode=$(tablet settings get secure navigation_mode)
+    [ "$mode" = 2 ] && break
+    sleep 0.5
+done
+[ "$mode" = 2 ] || fail "the tablet did not take gesture navigation (navigation mode $mode). The rest is done"
 echo "✓ Prepared. Restart it (adb reboot): it has to start in ERPlora. Then sign in, open the"
 echo "  business and turn USB debugging off."

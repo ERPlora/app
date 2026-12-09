@@ -285,22 +285,26 @@ Pasos:
 3. El script, por orden y parando en el primer fallo: instala la copia (`adb install -r`); deja la pantalla
    siempre encendida mientras está enchufada (`stay_on_while_plugged_in 7`, lo que en las opciones de
    desarrollador es «Pantalla activa»); comprueba que el bloqueo de pantalla está en Ninguno; elige ERPlora
-   como pantalla de inicio (`cmd package set-home-activity` con su alias `HomeScreen`); y comprueba que Android
-   abre ERPlora como pantalla de inicio. Al final dice cuál era la pantalla de inicio de antes y cómo volver a
-   ella.
+   como pantalla de inicio (`cmd package set-home-activity` con su alias `HomeScreen`); comprueba que Android
+   abre ERPlora como pantalla de inicio y dice cuál era la de antes y cómo volver a ella; y pone la navegación
+   por gestos en vez de los tres botones de fábrica (`cmd overlay enable-exclusive --category
+   com.android.internal.systemui.navbar.gestural`), comprobando que Android la tomó (`navigation_mode` 2).
 4. Se reinicia (`adb reboot`): al encender sale ERPlora sola. Se entra, se abre el negocio del cliente
    (HUB_APP-F02) y se quita la depuración USB.
 Entra: la tablet y la copia firmada por Google Play.
 Sale: ERPlora es la pantalla de inicio: Android la abre al encender y la vuelve a abrir cuando la aplicación
 se actualiza, sin permisos especiales ni nada en segundo plano; la elección se mantiene tras cada
 actualización. ERPlora sigue en la lista de aplicaciones con su icono, y con ella delante la pantalla ya no se
-apaga (HUB_APP-F02, paso 6). En cualquier dispositivo, ERPlora aparece como una opción más en «Aplicación de
+apaga (HUB_APP-F02, paso 6). Con la navegación por gestos, Android deja dentro de las aplicaciones solo la
+rayita de gestos, sin la franja de los tres botones ni la barra de tareas. En cualquier dispositivo, ERPlora aparece como una opción más en «Aplicación de
 inicio» de los ajustes de Android, sin cambiar la que tenga puesta: al instalarla o actualizarla Android no
 pregunta cuál usar; en la tablet preparada la elige el script.
 Si falla: el script para y dice qué hacer. Si hay otra copia de ERPlora firmada con otra clave, hay que
 desinstalarla primero; con PIN, patrón o deslizar, Android se queda en la pantalla de bloqueo al encender y
 el script pide ponerlo en Ninguno; una copia sin el alias encendido (la 1.1.38 o anteriores) no puede ser
-pantalla de inicio, y el script para con lo que contestó Android. Con ERPlora como pantalla de inicio, a los
+pantalla de inicio, y el script para con lo que contestó Android. Si la tablet no admite la navegación por
+gestos, el script para al final con lo que contestó Android y lo demás queda hecho: sigue con los tres
+botones, y ERPlora los esconde mientras está abierta (Ventana de ERPlora). Con ERPlora como pantalla de inicio, a los
 ajustes de Android y a otras aplicaciones se llega desde la barra de notificaciones (el engranaje) y desde
 Recientes; para volver al lanzador de Android, la orden que imprime el script
 (`cmd package set-home-activity <lanzador>`) o elegirlo en Ajustes › Aplicaciones › Aplicaciones

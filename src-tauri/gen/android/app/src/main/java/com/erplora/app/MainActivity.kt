@@ -7,6 +7,7 @@ import android.view.View
 import androidx.activity.enableEdgeToEdge
 import com.erplora.android.AutofillOptOut
 import com.erplora.android.BackToBackground
+import com.erplora.android.HiddenNavigationBar
 import com.erplora.android.NoticeTaps
 import com.erplora.android.ScreenOn
 import com.erplora.android.SystemBarInsets
@@ -46,6 +47,15 @@ class MainActivity : TauriActivity() {
         setReferenceCounted(false)
         acquire()
       }
+  }
+
+  /**
+   * The first moment the window knows whether its navigation bar has buttons, and Android shows the
+   * bar again whenever another window takes the focus.
+   */
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) HiddenNavigationBar.hide(window)
   }
 
   override fun onDestroy() {
