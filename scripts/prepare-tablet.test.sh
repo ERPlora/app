@@ -37,16 +37,26 @@ case "$*" in
     "shell cmd package resolve-activity "*)
         echo "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true$cr"
         if [ -e "$FAKE_HOME_SET" ]; then echo "com.erplora.app/.HomeScreen$cr"; else echo "com.zui.launcher/.drawer.DrawerLauncher$cr"; fi ;;
+    "shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural")
+        if [ -n "${FAKE_NO_GESTURES:-}" ]; then
+            echo "Error: Unable to retrieve overlay information for com.android.internal.systemui.navbar.gestural$cr"; exit 255
+        fi
+        [ -n "${FAKE_GESTURES_IGNORED:-}" ] || : > "$FAKE_GESTURES_SET" ;;
+    "shell settings get secure navigation_mode")
+        if [ -e "$FAKE_GESTURES_SET" ]; then echo "2$cr"; else echo "0$cr"; fi ;;
     *) echo "fake adb: unexpected call: $*" >&2; exit 99 ;;
 esac
 FAKE
 chmod +x "$tmp_dir/bin/adb"
+# Android takes a moment to report a new navigation mode, and the script waits for it; the tests do not.
+printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp_dir/bin/sleep"
+chmod +x "$tmp_dir/bin/sleep"
 
 # Runs the script with the fake tablet. Leaves the exit code in $status, stdout+stderr in $out
 # and the adb calls, one per line, in $calls.
 run() {
-    export FAKE_LOG="$tmp_dir/calls" FAKE_HOME_SET="$tmp_dir/home-set"
-    rm -f "$FAKE_LOG" "$FAKE_HOME_SET"
+    export FAKE_LOG="$tmp_dir/calls" FAKE_HOME_SET="$tmp_dir/home-set" FAKE_GESTURES_SET="$tmp_dir/gestures-set"
+    rm -f "$FAKE_LOG" "$FAKE_HOME_SET" "$FAKE_GESTURES_SET"
     : > "$FAKE_LOG"
     out=$(PATH="$tmp_dir/bin:$PATH" bash "$SCRIPT" "$@" 2>&1)
     status=$?
@@ -81,6 +91,9 @@ check "ERPlora becomes the home screen" "$calls" called "shell cmd package set-h
 check "it says how to go back to the launcher it had before" "$out" \
     says "adb shell cmd package set-home-activity com.zui.launcher/.drawer.DrawerLauncher"
 check "the way back does not touch the state of a component" "$out" not_says "default-state"
+check "the tablet is switched to gesture navigation" "$calls" \
+    called "shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural"
+check "it checks that gesture navigation took" "$calls" called "shell settings get secure navigation_mode"
 
 FAKE_CR=1 run "$APK"
 expect "the \\r of older adb versions does not break the checks" 0
@@ -108,10 +121,20 @@ FAKE_LOCK=false run "$APK"
 expect "a tablet with a screen lock stops it" 1
 check "it says to set the screen lock to None" "$out" says "None"
 check "the home screen is not touched while there is a lock" "$calls" not_called "set-home-activity"
+check "the navigation is not touched while there is a lock" "$calls" not_called "overlay"
 
 FAKE_HOME_STAYS=1 run "$APK"
 expect "a home screen Android did not take stops it" 1
 check "it says what Android answered" "$out" says "Failed to set default home"
+
+FAKE_NO_GESTURES=1 run "$APK"
+expect "a tablet without gesture navigation stops it" 1
+check "it says the tablet did not take gesture navigation" "$out" says "gesture navigation"
+check "it says what Android answered about the navigation" "$out" says "Unable to retrieve overlay information"
+
+FAKE_GESTURES_IGNORED=1 run "$APK"
+expect "a navigation mode that never becomes gestures stops it" 1
+check "it says the navigation is still not gestures" "$out" says "gesture navigation"
 
 echo
 echo "$pass passed, $fail failed"
