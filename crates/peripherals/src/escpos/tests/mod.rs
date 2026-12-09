@@ -20,9 +20,17 @@ mod paper_rules;
 mod payment_and_words;
 mod prebill;
 mod receipt;
+mod spelling;
 mod text_mode;
 
-/// Strips the ESC/POS commands and leaves the text a cook reads.
+/// Strips the ESC/POS commands and leaves the text a cook reads, decoded from cp437, the table of
+/// the paper without a profile, so an accented word reads as written.
+fn strip_escpos(bytes: &[u8]) -> String {
+    use oem_cp::StringExt;
+    String::from_cp_lossy::<Cp437>(&strip_commands(bytes))
+}
+
+/// The bytes of the paper's text, without its ESC/POS commands.
 ///
 /// Filtering out «control bytes» alone does NOT work, and it is a trap: in `ESC a 0` only the
 /// `ESC` is a control byte — the `a` and the `0` are printable ASCII, so the chit would read as
@@ -31,7 +39,7 @@ mod text_mode;
 /// The chit's commands are all three bytes long (`ESC a n`, `ESC E n`, `ESC M n`, `GS ! n`,
 /// `GS V n`): there is no QR or barcode here, which are the variable-length ones. Should one
 /// ever come in, this helper flags it instead of swallowing it.
-fn strip_escpos(bytes: &[u8]) -> String {
+fn strip_commands(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
@@ -54,7 +62,7 @@ fn strip_escpos(bytes: &[u8]) -> String {
             }
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 /// How each line is PRINTED, not just what it says: `(text, bold, double_height)`.
@@ -63,6 +71,7 @@ fn strip_escpos(bytes: &[u8]) -> String {
 /// only looks at the text cannot tell a discreet header from one that steals the eye from the
 /// dish — which is exactly what the chit has to guarantee.
 fn lines_with_modes(bytes: &[u8]) -> Vec<(String, bool, bool)> {
+    use oem_cp::StringExt;
     let (mut bold, mut double_h) = (false, false);
     let (mut out, mut cur) = (Vec::new(), Vec::new());
     // The mode in force when the line STARTS is the one that prints it.
@@ -82,7 +91,7 @@ fn lines_with_modes(bytes: &[u8]) -> Vec<(String, bool, bool)> {
             0x1b | 0x1d => i += 3,
             b'\n' => {
                 out.push((
-                    String::from_utf8_lossy(&cur).into_owned(),
+                    String::from_cp_lossy::<Cp437>(&cur),
                     line_bold,
                     line_double,
                 ));

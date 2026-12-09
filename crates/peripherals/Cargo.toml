@@ -29,3 +29,4 @@ workspace = true
 [dev-dependencies]
 png = "0.18"    # writes the paper printed as an image to a file, to look at it
 rqrr = "0.11"   # reads back the QR drawn into that image
+strum = { version = "0.28", features = ["derive"] }  # walks every key of the paper's catalogue

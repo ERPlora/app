@@ -444,9 +444,10 @@ Pasos:
    solo con el corte automático y nunca abre el cajón.
 4. Si el documento trae `encoding_probe`, sale en su lugar el **tique de prueba de codificación**, haya
    perfil o no y sea cual sea su modo, siempre como texto de la impresora: la impresora no dice qué
-   tabla tiene, así que se elige mirando el papel. Lleva un título («En que linea sale bien el euro?»,
-   sin tildes porque aún no hay tabla elegida) y una línea por candidata, en su orden: su tabla
-   (`ESC t n`, si la trae), su letra en doble alto y doble ancho y la muestra «€ á ñ» en su codificación.
+   tabla tiene, así que se elige mirando el papel. Lleva un título («Busca el euro bien impreso», en
+   ASCII y sin palabras que pidan tilde porque aún no hay tabla elegida) y una línea por candidata, en
+   su orden: su tabla (`ESC t n`, si la trae), su letra en doble alto y doble ancho y la muestra
+   «€ á ñ» en su codificación.
    Empieza por `ESC @` y `FS .`; una candidata UTF-8 empieza su línea con `ESC @`, como un trabajo
    UTF-8, y la siguiente de un byte vuelve a mandar `FS .`, para que cada línea salga como saldrían
    sus tiques. Donde la tabla no tiene el euro se escribe «EUR», como en sus tiques, y una letra que no

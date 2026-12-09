@@ -210,6 +210,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
             DocumentType::DeliveryNote,
             json!({ "receipt_id": "A-1", "customer_name": "Bob", "delivery_address": "Calle 1",
                     "items": [{ "name": "Cafe", "quantity": 1 }] }),
+            // cp437 has no capital Á: the paper without a profile prints «ALBARÁN» without it.
             vec!["ALBARAN", "N: A-1", "Cliente: Bob", "Dir: Calle 1", "Firma: _______________"],
         ),
         (
@@ -218,7 +219,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
                     "opening_balance": 100.0, "closing_balance": 150.0 }),
             // A report that does not say X or Z is titled neutrally and carries no invented
             // «Diferencia».
-            vec!["INFORME DE CAJA", "Sesion: S-1", "Cajero: Ana", "Apertura", "Cierre"],
+            vec!["INFORME DE CAJA", "Sesión: S-1", "Cajero: Ana", "Apertura", "Cierre"],
         ),
     ];
     for (doc, data, spanish) in cases {

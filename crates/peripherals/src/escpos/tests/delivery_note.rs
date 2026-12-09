@@ -25,3 +25,13 @@ fn every_item_prints_its_quantity_and_name_in_order() {
     }));
     assert_eq!(lines, ["24x Cerveza", "3x Piña", "1,5x JAMON"]);
 }
+
+#[test]
+fn the_title_keeps_its_accent_on_a_printer_whose_table_has_the_letter() {
+    let utf8 = text_mode::profile(PrintMode::Text, Encoding::Utf8, None, PaperWidth::Mm80);
+    let data = json!({ "receipt_id": "A-7", "items": [{ "name": "Cerveza", "quantity": 1 }] });
+    let printed = render_document_with(DocumentType::DeliveryNote, &data, Some(&utf8))
+        .expect("a valid delivery note");
+    let lines = text_mode::utf8_lines(&printed.bytes);
+    assert!(lines.iter().any(|l| l.trim() == "ALBARÁN"), "{lines:#?}");
+}

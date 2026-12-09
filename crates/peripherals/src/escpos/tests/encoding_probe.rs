@@ -92,7 +92,7 @@ fn the_title_is_in_the_documents_language_and_plain_ascii() {
     let mut data = two_candidates();
     data["locale"] = json!("es");
     let bytes = printed(&data, Some(&text_80())).bytes;
-    let title = b"En que linea sale bien el euro?\n";
+    let title = b"Busca el euro bien impreso\n";
     assert!(bytes.windows(title.len()).any(|w| w == title));
 }
 
