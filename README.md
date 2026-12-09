@@ -109,9 +109,10 @@ decide:
 - **no existe** y no es mayor (o no es `X.Y.Z`, o minor/patch ≥ 1000) → **rojo** con el motivo: la
   Store y Play solo aceptan versiones crecientes y el `versionCode` es `major·10⁶ + minor·10³ + patch`.
 
-Para publicar: subir `version` en `src-tauri/tauri.conf.json` (hoy 1.1.40; la 1.1.39 llevó a las tiendas
-ERPlora como opción de pantalla de inicio de fábrica, que el script de preparación elige en una tablet: app#130;
-la 1.1.38 llevó a las tiendas la
+Para publicar: subir `version` en `src-tauri/tauri.conf.json` (hoy 1.1.41; la 1.1.40 llevó a las tiendas
+que, al arrancar sin conexión, salga la pantalla de ERPlora y la app entre sola cuando vuelve la red: app#135;
+la 1.1.39 llevó a las tiendas ERPlora como opción de pantalla de inicio de fábrica, que el script de preparación
+elige en una tablet: app#130; la 1.1.38 llevó a las tiendas la
 impresión por perfil de impresora, los tiques corregidos y ERPlora como pantalla de inicio de una tablet
 preparada, que no se podía elegir con la app publicada: app#128; la 1.1.37 llevó a las tiendas los
 arreglos de impresión, del inicio de sesión con Google en Android y de la compatibilidad en Google Play: app#89;
