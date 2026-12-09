@@ -98,8 +98,8 @@ hub#1895) para que ninguna página se pinte sobre el reloj.
 
 ### Sin conexión a internet
 Página incluida en la propia aplicación, con la marca. Título «Sin conexión a internet»; texto «ERPlora
-no puede conectar con tu negocio ahora mismo. Es un problema de conexión, no es un fallo de la
-aplicación: no se ha perdido nada de lo que guardaste.»; consejo «Comprueba el wifi o los datos móviles.
+necesita conexión a internet para funcionar y ahora mismo no puede conectar con tu negocio. Es un problema
+de conexión, no es un fallo de la aplicación: no se ha perdido nada de lo que guardaste.»; consejo «Comprueba el wifi o los datos móviles.
 ERPlora vuelve a conectarse solo en cuanto haya red.»; botón «Reintentar»; línea de estado «Comprobando
 la conexión…» (al pulsar, al menos 1 s, con el botón desactivado) y después «Sigue sin conexión. Comprueba
 el wifi o los datos móviles.». Va en español, o en
