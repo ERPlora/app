@@ -13,8 +13,10 @@ import androidx.core.view.WindowInsetsControllerCompat
  * [SystemBarInsets] reserves for it.
  *
  * Only a bar of buttons: with gesture navigation the bar is a thin line that takes no taps, and
- * hiding it would make Back and Home take two swipes. The part of the bar that takes taps is read
- * ignoring whether the bar is shown right now, because once hidden it would report nothing.
+ * hiding it would make Back and Home take two swipes. The part of the screen that takes taps is
+ * read ignoring whether the bar is shown right now, because once hidden it would report nothing,
+ * and only at the bottom and the sides, where the navigation bar sits: the status bar at the top
+ * takes taps too.
  *
  * Android shows the bar again whenever another window takes the focus (a dialog, another app, the
  * lock screen), so the activity hides it again each time its window gets the focus back.
@@ -29,7 +31,7 @@ object HiddenNavigationBar {
     }
 
     fun hide(tappable: Insets, setBehavior: (Int) -> Unit, hideBars: (Int) -> Unit) {
-        if (tappable == Insets.NONE) return
+        if (tappable.bottom == 0 && tappable.left == 0 && tappable.right == 0) return
         setBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE)
         hideBars(WindowInsetsCompat.Type.navigationBars())
     }

@@ -68,4 +68,18 @@ class HiddenNavigationBarTest {
         assertNull(hidden, "hiding the gesture line makes Back and Home take two swipes")
         assertNull(behavior)
     }
+
+    /**
+     * The status bar takes taps too, so with gesture navigation the window still reports a tappable
+     * strip at the top. Seen on an Android 15 tablet emulator: the gesture line was hidden because
+     * of it.
+     */
+    @Test
+    fun `does not take the status bar for a bar of buttons`() {
+        var hidden: Int? = null
+
+        HiddenNavigationBar.hide(Insets.of(0, 48, 0, 0), setBehavior = {}, hideBars = { hidden = it })
+
+        assertNull(hidden, "with gesture navigation only the status bar takes taps")
+    }
 }
