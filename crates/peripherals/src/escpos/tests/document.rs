@@ -131,7 +131,7 @@ fn the_test_page_is_signed_with_a_product_that_still_exists() {
     // the only reason anybody prints this page. The wording is the catalogue's, so the
     // assertion follows the fallback language.
     assert!(
-        paper.contains("Prueba de impresion correcta"),
+        paper.contains("Prueba de impresión correcta"),
         "the outcome is still printed:\n{paper}"
     );
     assert!(
@@ -169,7 +169,7 @@ fn the_test_page_is_printed_in_the_language_the_document_carries() {
         &json!({ "locale": "es" }),
     ));
     assert!(
-        spanish.contains("Prueba de impresion correcta"),
+        spanish.contains("Prueba de impresión correcta"),
         "a Spanish hub gets the Spanish outcome:\n{spanish}"
     );
     assert!(
@@ -190,7 +190,7 @@ fn the_test_page_is_printed_in_the_language_the_document_carries() {
 fn the_test_page_reads_a_language_tag_with_its_region() {
     let spanish = strip_escpos(&render_test_page("usb:001:002", &json!({ "locale": "es-ES" })));
     assert!(
-        spanish.contains("Prueba de impresion correcta"),
+        spanish.contains("Prueba de impresión correcta"),
         "`es-ES` is Spanish:\n{spanish}"
     );
     let english = strip_escpos(&render_test_page("usb:001:002", &json!({ "locale": "en_GB" })));

@@ -43,7 +43,7 @@ pub(super) fn utf8_lines(bytes: &[u8]) -> Vec<String> {
     let body = bytes
         .strip_prefix(&[0x1b, 0x40])
         .expect("the paper starts with ESC @");
-    strip_escpos(body).lines().map(str::to_string).collect()
+    String::from_utf8_lossy(&strip_commands(body)).lines().map(str::to_string).collect()
 }
 
 #[test]

@@ -77,8 +77,6 @@ fn the_kitchen_order_says_which_table_it_is_for() {
 /// cooked twice — so the sign is pinned here, where the paper is made.
 #[test]
 fn a_void_slip_prints_the_word_and_negative_quantities() {
-    // Read back with the cp437 decoder: `paper` decodes as UTF-8 and the `·` of the label
-    // (cp437 0xFA) would come out as U+FFFD even though the printer gets it right.
     let bytes = render_document(DocumentType::KitchenOrder, &json!({
         "receipt_id": "K-217",
         "label": "ANULADA · Mesa 4",

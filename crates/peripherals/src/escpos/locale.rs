@@ -8,6 +8,7 @@ use icu_properties::CodePointMapData;
 /// An enum rather than free strings so the compiler, not a reviewer, is what guarantees every
 /// label has both columns filled in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub(super) enum Label {
     // Ticket / invoice.
     VatNumber,
@@ -205,7 +206,7 @@ impl Locale {
             // «RUSH» is what an English-speaking kitchen has printed on its chits for decades;
             // a literal «URGENT» is a translation of the word, not of the paper.
             Label::Rush => ("!! RUSH !!", "!! URGENTE !!"),
-            Label::DeliveryNoteTitle => ("DELIVERY NOTE", "ALBARAN"),
+            Label::DeliveryNoteTitle => ("DELIVERY NOTE", "ALBARÁN"),
             Label::Number => ("No: ", "N: "),
             Label::Address => ("Addr: ", "Dir: "),
             Label::Signature => ("Signature: ___________", "Firma: _______________"),
@@ -215,16 +216,12 @@ impl Locale {
             // closing (Z)»), so the paper and the browser print never disagree.
             Label::PartialReportTitle => ("PARTIAL REPORT (X)", "INFORME PARCIAL (X)"),
             Label::CashClosingTitle => ("CASH CLOSING (Z)", "CIERRE DE CAJA (Z)"),
-            Label::Session => ("Session: ", "Sesion: "),
+            Label::Session => ("Session: ", "Sesión: "),
             Label::Opening => ("Opening", "Apertura"),
             Label::Closing => ("Closing", "Cierre"),
             Label::GenericTitle => ("Document", "Documento"),
-            // The two lines of the test sheet. Unaccented like every other `es` entry
-            // above: the column is ASCII from end to end, which is also what lets the tests read
-            // the paper back (`strip_escpos` decodes the cp437 bytes as UTF-8).
-            Label::TestPageOk => ("Test Print OK", "Prueba de impresion correcta"),
+            Label::TestPageOk => ("Test Print OK", "Prueba de impresión correcta"),
             Label::TestPagePrinter => ("Printer: ", "Impresora: "),
-            // The diagnostic ticket prints only with a profile, whose paper carries accents.
             Label::CurrencySymbols => ("Currency symbols", "Símbolos de moneda"),
             Label::Spanish => ("Spanish", "Español"),
             Label::Romanian => ("Romanian", "Rumano"),
@@ -247,10 +244,11 @@ impl Locale {
             Label::Yes => ("yes", "sí"),
             Label::No => ("no", "no"),
             Label::NoTable => ("none", "ninguna"),
-            // It prints before any table is chosen: ASCII in both columns.
+            // It prints before any table is chosen, so both columns are plain ASCII: the Spanish
+            // is worded to need no accent and no «¿».
             Label::EncodingProbeTitle => (
                 "Which line shows the euro right?",
-                "En que linea sale bien el euro?",
+                "Busca el euro bien impreso",
             ),
         };
         match self {
