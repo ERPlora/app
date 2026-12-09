@@ -27,6 +27,10 @@ LIVE = scenario.get("readyz", {})
 # scenario says so. The test reads how many are left from `<login_log>.hub_sessions`.
 OPEN = {f"another-device-{n}" for n in range(scenario.get("open_sessions", 0))}
 DEVICES_COVERED = scenario.get("devices_covered", 1)
+# The entries held at the Access page, by the session that holds each one: where it was going.
+HELD = {}
+# How the hub's «Devices» names the device signed out by an entry anyway.
+OTHER_DEVICE = "Chrome · Android"
 opened = 0
 
 
@@ -74,6 +78,15 @@ class H(BaseHTTPRequestHandler):
         cookies = self.cookies()
         if cookies.get("csrftoken") == CSRF or cookies.get("sessionid") == SAAS_SESSION:
             self._send(400, {"error": {"code": "saas_cookie_leaked"}})
+            return True
+        return False
+
+    def _csrf_refused(self):
+        """Django's CsrfViewMiddleware on an unsafe request: the `csrftoken` cookie, the same value as
+        `X-CSRFToken`, and a same-origin `Origin`."""
+        cookie = self.cookies().get("csrftoken")
+        if not cookie or cookie != self.headers.get("X-CSRFToken") or self.headers.get("Origin") != self.origin():
+            self._send(403, "<h1>Forbidden (CSRF)</h1>", content_type="text/html")
             return True
         return False
 
@@ -143,6 +156,16 @@ class H(BaseHTTPRequestHandler):
                 return self._redirect(
                     target, ("Set-Cookie", f"hub_login_state={STATE}; Path=/hub/{slug}/auth/callback; HttpOnly")
                 )
+            if rest == "/login":
+                # The Access page is the hub's SPA, which sets the CSRF cookie (`ensure_csrf_cookie`).
+                return self._send(200, "<p>Access</p>", content_type="text/html",
+                                  headers=[("Set-Cookie", f"csrftoken={HUB_CSRF}; Path=/; SameSite=Lax")])
+            if rest == "/auth/entry":
+                if self.cookies().get("sessionid") not in HELD:
+                    return self._send(200, {"held": False})
+                device = {"name": OTHER_DEVICE, "agent": OTHER_DEVICE, "last_user": "Reviewer", "duties": []}
+                return self._send(200, {"held": True, "covered": DEVICES_COVERED, "devices": [device],
+                                        "plan_url": f"{self.origin()}/hubs/{slug}/plans"})
             if rest == "/api/me":
                 signed_in = self.cookies().get("sessionid") in OPEN and not scenario.get("me_anonymous")
                 if not signed_in:
@@ -206,31 +229,50 @@ class H(BaseHTTPRequestHandler):
                 if len(OPEN) >= DEVICES_COVERED:
                     # Entering would sign the other device out: the hub holds the entry in a
                     # session of its own and asks at its Access page. Nobody is signed in.
+                    HELD[f"held-entry-{opened}"] = form.get("next", "/")
                     return self._redirect(
                         f"/hub/{slug}/login?{urlencode({'entry': 'held', 'next': form.get('next', '/')})}",
                         ("Set-Cookie", f"sessionid=held-entry-{opened}; Path=/; HttpOnly; SameSite=Lax"),
                     )
-                session = f"{HUB_SESSION}-{opened}"
-                OPEN.add(session)
-                count_sessions()
-                # `next` is a path of the hub (the hub's safe_next): here, under its prefix. Django's
-                # login rotates the CSRF token, so the hub's `csrftoken` comes with the session.
-                return self._redirect(
-                    f"/hub/{slug}{form.get('next', '/')}",
-                    ("Set-Cookie", f"sessionid={session}; Path=/; HttpOnly; SameSite=Lax"),
-                    ("Set-Cookie", f"csrftoken={HUB_CSRF}; Path=/; SameSite=Lax"),
-                )
+                # `next` is a path of the hub (the hub's safe_next): here, under its prefix.
+                return self._redirect(f"/hub/{slug}{form.get('next', '/')}", *self._open_session())
+            if rest == "/auth/entry" and slug in LIVE:
+                return self._enter_anyway()
             if rest == "/auth/logout" and slug in LIVE:
-                # Django's CsrfViewMiddleware, as on the SaaS's login: cookie, header and Origin.
-                cookie = self.cookies().get("csrftoken")
-                if not cookie or cookie != self.headers.get("X-CSRFToken") or self.headers.get("Origin") != self.origin():
-                    return self._send(403, "<h1>Forbidden (CSRF)</h1>", content_type="text/html")
+                if self._csrf_refused():
+                    return
                 if scenario.get("logout_status"):
                     return self._send(scenario["logout_status"], "<h1>Server Error</h1>", content_type="text/html")
                 OPEN.discard(self.cookies().get("sessionid"))
                 count_sessions()
                 return self._redirect(f"{self.origin()}/logout")
         self._send(404, {"detail": "nope"})
+
+    def _open_session(self):
+        """A new session of the hub, as Django's login: the session cookie, and the CSRF token it rotates."""
+        global opened
+        opened += 1
+        session = f"{HUB_SESSION}-{opened}"
+        OPEN.add(session)
+        count_sessions()
+        return (
+            ("Set-Cookie", f"sessionid={session}; Path=/; HttpOnly; SameSite=Lax"),
+            ("Set-Cookie", f"csrftoken={HUB_CSRF}; Path=/; SameSite=Lax"),
+        )
+
+    def _enter_anyway(self):
+        """`POST /auth/entry`: the held entry goes in, signing out the devices past the plan's cover."""
+        if self._csrf_refused():
+            return None
+        next_path = HELD.pop(self.cookies().get("sessionid"), None)
+        if next_path is None:
+            return self._send(404, {"error": {"code": "base.entry_not_held", "message": "Enter again."}})
+        refused = scenario.get("entry_refused")
+        if refused:
+            return self._send(403, {"error": {"code": refused, "message": "Refused."}})
+        while len(OPEN) >= DEVICES_COVERED:
+            OPEN.pop()
+        return self._send(200, {"next": next_path}, headers=self._open_session())
 
     def log_message(self, *a):
         pass

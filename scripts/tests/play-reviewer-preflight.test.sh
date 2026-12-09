@@ -27,6 +27,9 @@
 #                hub's `base/auth_views.py`). The review business is on a plan covering ONE
 #                device: while a session is open, the next entry is held at the hub's Access page
 #                (`/login?entry=held`) and `/api/me` sees nobody.
+#   · held entry GET `<hub>/auth/entry` says the entry is held and which device it would sign out;
+#                `POST <hub>/auth/entry`, behind the CSRF pair that the Access page sets, enters
+#                anyway and signs that device out (the hub's `base/entry_views.py`).
 #
 # WHAT THE CONTROL MUST NOT BECOME, and why each one is worse than having no control at all:
 #
@@ -401,19 +404,25 @@ expect_fail "🔴 the hub does not close the session → RED, everything else be
     "$tmp/env.logout500" "hub_session_left_open"
 expect_said "…and the red says 500" "500"
 
+# Another device holds the business's only session (the reviewer's own Android, somebody checking
+# the account): the reviewer meets the Access page and takes «Enter anyway», and so does the control.
+# It went red here instead, and every release stopped until somebody freed the session by hand.
 start_stub "$(healthy '"open_sessions": 1,')"
 write_env "$tmp/env.held" "$FAKE_SLUG"
-expect_fail "🔴 another device holds the business's only session → RED" "$tmp/env.held" "hub_session_refused"
-if [[ "$out" == *hub_session_left_open* ]]; then
-    bad "…with no second red about a session it never opened" "$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-240)"
+run_preflight "$tmp/env.held"
+if [ "$rc" -eq 0 ]; then
+    ok "another device holds the business's only session → enters anyway, as the reviewer does → GREEN"
 else
-    ok "…with no second red about a session it never opened"
+    bad "another device holds the business's only session → enters anyway, as the reviewer does → GREEN" \
+        "exit $rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-240)"
 fi
-if [ "$(open_sessions)" = "1" ]; then
-    ok "…and the other device keeps its session"
-else
-    bad "…and the other device keeps its session" "$(open_sessions) session(s) open instead of 1"
-fi
+expect_said "…and it says which device it signed out" "Chrome · Android"
+expect_no_session_left "…leaving the business free: neither the other device's session nor its own"
+
+start_stub "$(healthy '"open_sessions": 1, "entry_refused": "base.user_inactive",')"
+write_env "$tmp/env.heldrefused" "$FAKE_SLUG"
+expect_fail "🔴 the hub will not let the held entry in → RED" "$tmp/env.heldrefused" "hub_session_refused"
+expect_said "…naming the hub's reason" "base.user_inactive"
 
 # ── 3. No escape valve: missing configuration is RED, never a silent skip ───
 start_stub "$(healthy)"
@@ -459,8 +468,8 @@ fi
 # `publish-play` and the `scripts` job run the system python3 of `ubuntu-latest` (3.12). A local
 # formatter targeting 3.14 rewrites `except (A, B):` into PEP 758's `except A, B:`, a
 # SyntaxError before 3.14 that would turn every release red without checking anything. The same
-# goes for the module the control imports to sign out of the hub.
-control_files=("$script" "$repo_root/scripts/ci/hub_logout.py")
+# goes for the modules the control imports for the hub (`scripts/ci/hub_*.py`).
+control_files=("$script" "$repo_root"/scripts/ci/hub_*.py)
 if grep -nE '^[[:space:]]*except[[:space:]]+[^(:][^:]*,[^:]*:' "${control_files[@]}"; then
     bad "every multi-type \`except\` is parenthesized (Python < 3.14 parses it)" \
         "an unparenthesized \`except A, B:\` is 3.14-only: the runner's python3 would not even start the control"
