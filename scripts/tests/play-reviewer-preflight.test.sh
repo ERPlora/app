@@ -23,6 +23,10 @@
 #                `<hub>/auth/callback` opens the hub's session (the hub's `base/auth_views.py`,
 #                the SaaS's `accounts/handoff.py`). The same door the reviewer's «Open» goes through.
 #   · modules    GET `<hub>/api/me` with that session → `apps[]` (the hub's `base/queries.py`).
+#   · sign-out   POST `<hub>/auth/logout`, Django's CSRF pair and a same-origin `Origin` (the
+#                hub's `base/auth_views.py`). The review business is on a plan covering ONE
+#                device: while a session is open, the next entry is held at the hub's Access page
+#                (`/login?entry=held`) and `/api/me` sees nobody.
 #
 # WHAT THE CONTROL MUST NOT BECOME, and why each one is worse than having no control at all:
 #
@@ -108,12 +112,26 @@ scenario = json.load(open(sys.argv[1]))
 port_file, login_log = sys.argv[2], sys.argv[3]
 expected_email, expected_password = sys.argv[4], sys.argv[5]
 CSRF = "csrf-of-the-saas"
+HUB_CSRF = "csrf-of-the-hub"
 SAAS_SESSION = "saas-session"
 HUB_SESSION = "hub-session"
 CODE = "one-time-code"
 STATE = "state-of-this-browser"
 HUBS = scenario.get("hubs", [])
 LIVE = scenario.get("readyz", {})
+# The hub's sessions still open, across every run against this server: another device's when the
+# scenario says so. The test reads how many are left from `<login_log>.hub_sessions`.
+OPEN = {f"another-device-{n}" for n in range(scenario.get("open_sessions", 0))}
+DEVICES_COVERED = scenario.get("devices_covered", 1)
+opened = 0
+
+
+def count_sessions():
+    with open(login_log + ".hub_sessions", "w") as fh:
+        fh.write(str(len(OPEN)))
+
+
+count_sessions()
 
 
 class H(BaseHTTPRequestHandler):
@@ -146,10 +164,11 @@ class H(BaseHTTPRequestHandler):
 
     def _saas_cookie_leaked(self):
         """A browser never sends `erplora.com`'s host-only cookies to `<slug>.erplora.com`; Python's
-        cookiejar does, and both sites call their session `sessionid`. Here
-        both live on 127.0.0.1, so the fake hub refuses any cookie of the SaaS outright."""
+        cookiejar does, and both sites call their session `sessionid` and their CSRF cookie
+        `csrftoken`. Here both live on 127.0.0.1, so the fake hub refuses any cookie of the SaaS
+        outright."""
         cookies = self.cookies()
-        if "csrftoken" in cookies or cookies.get("sessionid") == SAAS_SESSION:
+        if cookies.get("csrftoken") == CSRF or cookies.get("sessionid") == SAAS_SESSION:
             self._send(400, {"error": {"code": "saas_cookie_leaked"}})
             return True
         return False
@@ -221,7 +240,7 @@ class H(BaseHTTPRequestHandler):
                     target, ("Set-Cookie", f"hub_login_state={STATE}; Path=/hub/{slug}/auth/callback; HttpOnly")
                 )
             if rest == "/api/me":
-                signed_in = self.cookies().get("sessionid") == HUB_SESSION and not scenario.get("me_anonymous")
+                signed_in = self.cookies().get("sessionid") in OPEN and not scenario.get("me_anonymous")
                 if not signed_in:
                     return self._send(200, {"user": None, "scope": {"kind": "host", "key": slug},
                                             "permissions": [], "menu": [], "apps": []})
@@ -278,11 +297,35 @@ class H(BaseHTTPRequestHandler):
                 error = scenario.get("callback_error")
                 if error:
                     return self._redirect(f"{self.origin()}/hub-login/?{urlencode({'hub': slug, 'error': error})}")
-                # `next` is a path of the hub (the hub's safe_next): here, under its prefix.
+                global opened
+                opened += 1
+                if len(OPEN) >= DEVICES_COVERED:
+                    # Entering would sign the other device out: the hub holds the entry in a
+                    # session of its own and asks at its Access page. Nobody is signed in.
+                    return self._redirect(
+                        f"/hub/{slug}/login?{urlencode({'entry': 'held', 'next': form.get('next', '/')})}",
+                        ("Set-Cookie", f"sessionid=held-entry-{opened}; Path=/; HttpOnly; SameSite=Lax"),
+                    )
+                session = f"{HUB_SESSION}-{opened}"
+                OPEN.add(session)
+                count_sessions()
+                # `next` is a path of the hub (the hub's safe_next): here, under its prefix. Django's
+                # login rotates the CSRF token, so the hub's `csrftoken` comes with the session.
                 return self._redirect(
                     f"/hub/{slug}{form.get('next', '/')}",
-                    ("Set-Cookie", f"sessionid={HUB_SESSION}; Path=/; HttpOnly; SameSite=Lax"),
+                    ("Set-Cookie", f"sessionid={session}; Path=/; HttpOnly; SameSite=Lax"),
+                    ("Set-Cookie", f"csrftoken={HUB_CSRF}; Path=/; SameSite=Lax"),
                 )
+            if rest == "/auth/logout" and slug in LIVE:
+                # Django's CsrfViewMiddleware, as on the SaaS's login: cookie, header and Origin.
+                cookie = self.cookies().get("csrftoken")
+                if not cookie or cookie != self.headers.get("X-CSRFToken") or self.headers.get("Origin") != self.origin():
+                    return self._send(403, "<h1>Forbidden (CSRF)</h1>", content_type="text/html")
+                if scenario.get("logout_status"):
+                    return self._send(scenario["logout_status"], "<h1>Server Error</h1>", content_type="text/html")
+                OPEN.discard(self.cookies().get("sessionid"))
+                count_sessions()
+                return self._redirect(f"{self.origin()}/logout")
         self._send(404, {"detail": "nope"})
 
     def log_message(self, *a):
@@ -298,7 +341,7 @@ STUB
 start_stub() { # $1 = scenario json
     [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null
     stub_pid=""
-    rm -f "$tmp/port" "$tmp/logins" "$tmp/logins.signups"
+    rm -f "$tmp/port" "$tmp/logins" "$tmp/logins.signups" "$tmp/logins.hub_sessions"
     printf '%s' "$1" > "$tmp/scenario.json"
     python3 "$tmp/stub.py" "$tmp/scenario.json" "$tmp/port" "$tmp/logins" "$FAKE_EMAIL" "$FAKE_PASSWORD" &
     stub_pid=$!
@@ -555,6 +598,59 @@ write_env "$tmp/env.noapps" "$FAKE_SLUG"
 expect_fail "🔴 \`/api/me\` without \`apps\` → RED (cannot check what the reviewer sees)" \
     "$tmp/env.noapps" "hub_detail_withheld"
 
+# ── 2b. It leaves the business free for the next entry ──────────────────────
+# The review business covers one device. A session the control leaves open holds the next entry
+# with the account at the hub's Access page: the next release's run went red `hub_session_refused`,
+# and Google's reviewer would have met the «sign the other device out?» question.
+open_sessions() { cat "$tmp/logins.hub_sessions" 2>/dev/null || echo "?"; }
+
+expect_no_session_left() { # $1 = case name
+    if [ "$(open_sessions)" = "0" ]; then
+        ok "$1"
+    else
+        bad "$1" "$(open_sessions) session(s) of the hub are still open: the next entry with the account is held"
+    fi
+}
+
+start_stub "$(healthy)"
+write_env "$tmp/env.twice" "$FAKE_SLUG"
+for pass_number in 1 2; do
+    run_preflight "$tmp/env.twice"
+    if [ "$rc" -eq 0 ]; then
+        ok "run $pass_number in a row against the same one-device business → GREEN"
+    else
+        bad "run $pass_number in a row against the same one-device business → GREEN" \
+            "exit $rc: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-240)"
+    fi
+done
+expect_no_session_left "…and it signs out of the hub after each run"
+
+start_stub "$(healthy '"apps": [],')"
+write_env "$tmp/env.redtwice" "$FAKE_SLUG"
+expect_fail "🔴 a red run (zero modules) …" "$tmp/env.redtwice" "hub_without_modules"
+expect_no_session_left "…signs out of the hub as well"
+expect_fail "…so the next run meets the same red, not a held entry" "$tmp/env.redtwice" "hub_without_modules"
+
+start_stub "$(healthy '"logout_status": 500,')"
+write_env "$tmp/env.logout500" "$FAKE_SLUG"
+expect_fail "🔴 the hub does not close the session → RED, everything else being fine" \
+    "$tmp/env.logout500" "hub_session_left_open"
+expect_said "…and the red says 500" "500"
+
+start_stub "$(healthy '"open_sessions": 1,')"
+write_env "$tmp/env.held" "$FAKE_SLUG"
+expect_fail "🔴 another device holds the business's only session → RED" "$tmp/env.held" "hub_session_refused"
+if [[ "$out" == *hub_session_left_open* ]]; then
+    bad "…with no second red about a session it never opened" "$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-240)"
+else
+    ok "…with no second red about a session it never opened"
+fi
+if [ "$(open_sessions)" = "1" ]; then
+    ok "…and the other device keeps its session"
+else
+    bad "…and the other device keeps its session" "$(open_sessions) session(s) open instead of 1"
+fi
+
 # ── 3. No escape valve: missing configuration is RED, never a silent skip ───
 start_stub "$(healthy)"
 : > "$tmp/env.empty-file"
@@ -598,8 +694,10 @@ fi
 # ── 5. It runs on the runner's Python, not only on the newest one ───────────
 # `publish-play` and the `scripts` job run the system python3 of `ubuntu-latest` (3.12). A local
 # formatter targeting 3.14 rewrites `except (A, B):` into PEP 758's `except A, B:`, a
-# SyntaxError before 3.14 that would turn every release red without checking anything.
-if grep -nE '^[[:space:]]*except[[:space:]]+[^(:][^:]*,[^:]*:' "$script"; then
+# SyntaxError before 3.14 that would turn every release red without checking anything. The same
+# goes for the module the control imports to sign out of the hub.
+control_files=("$script" "$repo_root/scripts/ci/hub_logout.py")
+if grep -nE '^[[:space:]]*except[[:space:]]+[^(:][^:]*,[^:]*:' "${control_files[@]}"; then
     bad "every multi-type \`except\` is parenthesized (Python < 3.14 parses it)" \
         "an unparenthesized \`except A, B:\` is 3.14-only: the runner's python3 would not even start the control"
 else
@@ -614,7 +712,7 @@ fi
 #   · the grammar is 3.9's (no `match`, no `except*`…);
 #   · an `X | Y` annotation needs `from __future__ import annotations` (never evaluated then);
 #   · an `X | Y` type union outside an annotation (`isinstance(v, str | None)`) is 3.10-only.
-floor_problems=$(python3 - "$script" <<'PY'
+cat > "$tmp/floor.py" <<'PY'
 import ast
 import sys
 
@@ -672,8 +770,12 @@ for node in ast.walk(tree):
     ):
         print(f"line {node.lineno}: `X | Y` type union outside an annotation is Python 3.10+")
 PY
-)
-floor_rc=$?
+floor_problems=""
+floor_rc=0
+for file in "${control_files[@]}"; do
+    problems=$(python3 "$tmp/floor.py" "$file") || floor_rc=$?
+    [ -n "$problems" ] && floor_problems+="${file##*/}: $problems "
+done
 if [ "$floor_rc" -eq 0 ] && [ -z "$floor_problems" ]; then
     ok "the control starts on Python 3.9 (the python3 a Mac ships), not only on the runner's 3.12"
 else

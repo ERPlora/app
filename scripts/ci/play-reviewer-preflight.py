@@ -35,12 +35,12 @@ Exits 0 only when ALL of it holds, and 1 naming the first thing that does not:
   hub_session_refused  the jump into the hub did not open a session for the account
   hub_detail_withheld  the hub opened one but would not say which apps the account sees
   hub_without_modules  it is up and EMPTY                               → an empty shell
+  hub_session_left_open  the control could not close its own session on the hub
 
-What it writes on the platform: the SaaS session of the login, and, on success, one single-use code
-and the hub's session — exactly what the reviewer's own «Open» writes (the hub keeps its copy of the
-user on first entry). It never creates an account nor a hub: it posts only to the sign-in, which in
-allauth.headless never signs anyone up — the sign-up is its own door, `POST …/auth/signup`, that this
-control never calls (the SaaS's `accounts/doors.py`), whatever `is_open_for_signup` says (app#7).
+What it writes on the platform is what the reviewer's own «Open» writes: the SaaS session, a
+single-use code and the hub's session, which it closes before it ends. It never creates an account
+nor a hub: it posts only to the sign-in, which in allauth.headless never signs anyone up — the sign-up
+is its own door, `POST …/auth/signup`, never called here, whatever `is_open_for_signup` says (app#7).
 
 The slug is never written here: it comes from `PLAY_REVIEWER_HUB`. A hardcoded one would keep
 passing after the `.env` is pointed elsewhere. The password is read and sent, never
@@ -62,6 +62,8 @@ import urllib.error
 import urllib.request
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
+
+from hub_logout import signed_out_at_the_end
 
 # 🪤 With urllib's default User-Agent, Cloudflare answers 403 «error code: 1010» and the control
 # dies at the login without looking at anything.
@@ -297,9 +299,6 @@ def sign_in(saas: Browser, email: str, password: str) -> None:
             f"{SAAS_URL}{CONFIG_PATH} answers HTTP {config.status} without allauth's configuration: "
             "the SaaS's sign-in is not there.",
         )
-    # `is_open_for_signup` is not read: the sign-in below never signs anyone up (the sign-up is
-    # `auth/signup`, never called here), so an open sign-up is no reason to leave the account
-    # unproven (app#7).
     csrf = saas.cookie("csrftoken")
     if not csrf:
         fail(
@@ -513,8 +512,9 @@ def main() -> None:
     row = find_business(saas, wanted_slug)
     hub_url = HUB_URL.replace("{slug}", wanted_slug).rstrip("/")
     check_hub_up(hub, hub_url)
-    enter_hub(saas, hub, hub_url, wanted_slug)
-    labels = count_modules(hub, hub_url, wanted_slug)
+    with signed_out_at_the_end(hub, hub_url, fail):
+        enter_hub(saas, hub, hub_url, wanted_slug)
+        labels = count_modules(hub, hub_url, wanted_slug)
     print(
         f"OK: the review account signs in, its business `{wanted_slug}` is `{row.get('status')}` and "
         f"opens at {hub_url}, and inside it sees {len(labels)} modules: {', '.join(labels)}."
