@@ -94,7 +94,8 @@ ni botón de recargar. Carga `erplora.com/shell/` si no recuerda ningún negocio
 lo hay. Si la dirección inicial es ilegible carga la pantalla «Sin conexión a internet». Una sola por
 instalación en ordenador (una segunda apertura entrega sus argumentos a la ya abierta). En Android la
 ventana reserva el hueco de la barra de estado y del recorte de pantalla (`SystemBarInsets.kt`, hub#1719,
-hub#1895) para que ninguna página se pinte sobre el reloj.
+hub#1895) para que ninguna página se pinte sobre el reloj. Con el teclado abierto, la página acaba encima
+de las teclas y el campo en el que se escribe queda a la vista (app#143).
 
 ### Sin conexión a internet
 Página incluida en la propia aplicación, con la marca. Título «Sin conexión a internet»; texto «ERPlora

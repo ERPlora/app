@@ -72,6 +72,6 @@ class SystemBarInsetsTest {
      */
     @Test
     fun `does not bring the app down when there is no view to pad`() {
-        SystemBarInsets.applyTopSystemBarPadding(null)
+        SystemBarInsets.applyPadding(null)
     }
 }

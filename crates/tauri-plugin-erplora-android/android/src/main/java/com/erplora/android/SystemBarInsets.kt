@@ -49,7 +49,13 @@ object SystemBarInsets {
         maxOf(systemBarsTop, displayCutoutTop).coerceAtLeast(0)
 
     /**
-     * Pads [view] so whatever it hosts starts below the status bar and the cutout.
+     * Pads [view] so whatever it hosts starts below the status bar and the cutout, and ends above
+     * the keyboard while it is open.
+     *
+     * An edge-to-edge window is not resized for the keyboard (`adjustResize` stops applying), so
+     * the room for it is made here as well: the WebView shrinks to what the keys leave free and
+     * scrolls the field being typed in into view. Without it, the password field of the sign-in
+     * page sat half under the keys on a Teclast T70.
      *
      * Pass the activity's content view rather than the WebView itself. The strip left above is
      * painted by whatever the padded view's background is, and the WebView's is an opaque white
@@ -59,9 +65,9 @@ object SystemBarInsets {
      * is `DayNight` and therefore flips with the same system setting the icons follow.
      *
      * What the listener hands back is what the WebView below sees. It is the incoming insets with
-     * the reserved strip taken off the top: `WindowInsetsCompat.inset` subtracts it from the top of
-     * every inset type — the status bar and the cutout — clamping at zero, and leaves left, right,
-     * bottom and the IME exactly as they came. That is the difference from consuming them
+     * the padded room taken off: `WindowInsetsCompat.inset` subtracts the strip from the top of
+     * every inset type — the status bar and the cutout — and the keyboard from the bottom, clamping
+     * at zero, and leaves the rest exactly as it came. That is the difference from consuming them
      * outright, which would also flatten `env(safe-area-inset-bottom)` and drop the tabbar under
      * the gesture bar. The amount is always the one this device reports, so a phone reserving 52
      * and a 10" tablet reserving 24 both come out flush against the clock: a fixed number would fit
@@ -71,7 +77,7 @@ object SystemBarInsets {
      * empty the app is still perfectly usable — it just paints high — so this says so in the log
      * and returns, rather than taking the till down on startup over a margin.
      */
-    fun applyTopSystemBarPadding(view: View?) {
+    fun applyPadding(view: View?) {
         if (view == null) {
             Log.w(TAG, "no content view to pad: the app will paint under the status bar")
             return
@@ -81,8 +87,9 @@ object SystemBarInsets {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val reserved = topInset(bars.top, cutout.top)
-            target.updatePadding(top = reserved)
-            insets.inset(0, reserved, 0, 0)
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            target.updatePadding(top = reserved, bottom = keyboard)
+            insets.inset(0, reserved, 0, keyboard)
         }
         // The view may already be attached with its insets dispatched, in which case the listener
         // above would not run again until the next layout change — a first frame under the clock.

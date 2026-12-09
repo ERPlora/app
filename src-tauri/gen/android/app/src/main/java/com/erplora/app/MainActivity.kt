@@ -38,7 +38,7 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     ScreenOn.apply(window::addFlags)
-    SystemBarInsets.applyTopSystemBarPadding(findViewById<View>(android.R.id.content))
+    SystemBarInsets.applyPadding(findViewById<View>(android.R.id.content))
     BackToBackground.install(onBackPressedDispatcher) { moveTaskToBack(true) }
     printerAnswers = applicationContext.getSystemService(WifiManager::class.java)
       ?.createMulticastLock("erplora-printers")
