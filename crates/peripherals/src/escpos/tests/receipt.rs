@@ -349,3 +349,64 @@ fn a_ticket_prints_accented_capitals_without_question_marks_and_keeps_the_rest()
     assert!(text.contains("ALBONDIGAS"), "{text}");
     assert!(!text.contains('?'), "{text}");
 }
+
+fn table_ticket(breakdown: serde_json::Value) -> serde_json::Value {
+    json!({
+        "receipt_id": "TICKET-2026-000004",
+        "locale": "es",
+        "items": [{ "name": "Menu del dia", "quantity": 2, "total": 60.3 }],
+        "subtotal": 54.82,
+        "tax_amount": 5.48,
+        "tax_breakdown": breakdown,
+        "total": 60.3,
+    })
+}
+
+fn lines_starting(paper: &[String], prefix: &str) -> Vec<String> {
+    paper.iter().map(|l| l.trim().to_string()).filter(|l| l.starts_with(prefix)).collect()
+}
+
+/// A simplified invoice must state the VAT rate applied (RD 1619/2012 art. 7.1.f): the ticket
+/// prints one line per rate with its quota, as the screen's ticket does.
+#[test]
+fn a_ticket_prints_the_vat_rate_it_applied_with_its_quota() {
+    let data = table_ticket(json!([{ "rate": 10, "base": 54.82, "tax": 5.48 }]));
+    let paper = money_paper(DocumentType::Receipt, &data);
+    assert_eq!(
+        lines_starting(&paper, "IVA"),
+        [format!("IVA 10%{}5,48", " ".repeat(21))],
+        "{paper:#?}"
+    );
+}
+
+#[test]
+fn a_ticket_with_two_rates_prints_one_line_per_rate_between_subtotal_and_total() {
+    let data = table_ticket(json!([
+        { "rate": 10, "base": 45.73, "tax": 4.57 },
+        { "rate": 21, "base": 9.09, "tax": 1.91 }
+    ]));
+    let paper = money_paper(DocumentType::Receipt, &data);
+    assert_eq!(
+        lines_starting(&paper, "IVA"),
+        [
+            format!("IVA 10%{}4,57", " ".repeat(21)),
+            format!("IVA 21%{}1,91", " ".repeat(21)),
+        ],
+        "{paper:#?}"
+    );
+    let at = |prefix: &str| paper.iter().position(|l| l.trim().starts_with(prefix)).unwrap();
+    assert!(at("Subtotal") < at("IVA 10%") && at("IVA 21%") < at("TOTAL"), "{paper:#?}");
+    assert!(lines_starting(&paper, "Tipo").is_empty(), "a ticket has no base/quota table: {paper:#?}");
+}
+
+#[test]
+fn a_ticket_whose_breakdown_is_unusable_keeps_its_single_vat_line() {
+    for breakdown in [json!([]), json!([{ "rate": 10, "base": 54.82 }]), json!("10%")] {
+        let paper = money_paper(DocumentType::Receipt, &table_ticket(breakdown.clone()));
+        assert_eq!(
+            lines_starting(&paper, "IVA"),
+            [format!("IVA{}5,48", " ".repeat(25))],
+            "{breakdown}: {paper:#?}"
+        );
+    }
+}

@@ -53,16 +53,7 @@ pub(super) fn check_full_invoice(data: &serde_json::Value) -> Result<()> {
             return refuse(field, what);
         }
     }
-    let rows = data.get("tax_breakdown").and_then(|v| v.as_array());
-    let valid = rows.is_some_and(|rows| {
-        !rows.is_empty()
-            && rows.iter().all(|row| {
-                ["rate", "base", "tax"]
-                    .iter()
-                    .all(|k| row.get(k).and_then(|v| v.as_f64()).is_some())
-            })
-    });
-    if !valid {
+    if tax_breakdown_rows(data).is_none() {
         return refuse(
             "tax_breakdown",
             "a non-empty array of `{ rate, base, tax }`, one per VAT rate",
@@ -71,10 +62,34 @@ pub(super) fn check_full_invoice(data: &serde_json::Value) -> Result<()> {
     Ok(())
 }
 
+/// The rows of `tax_breakdown` when there is at least one and each carries `rate`, `base` and
+/// `tax` as numbers.
+fn tax_breakdown_rows(data: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
+    data.get("tax_breakdown").and_then(|v| v.as_array()).filter(|rows| {
+        !rows.is_empty()
+            && rows.iter().all(|row| {
+                ["rate", "base", "tax"]
+                    .iter()
+                    .all(|k| row.get(k).and_then(|v| v.as_f64()).is_some())
+            })
+    })
+}
+
 /// A rate as a person writes it: `21`, `5.2` — not `21.00` or `5.20`.
 fn fmt_rate(rate: f64) -> String {
     let s = format!("{rate:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// A breakdown row's name: its own `label`, or `IVA <rate>%`.
+fn breakdown_name(row: &serde_json::Value, t: Locale) -> String {
+    match row.get("label").and_then(|v| v.as_str()).map(str::trim) {
+        Some(label) if !label.is_empty() => label.to_string(),
+        _ => {
+            let rate = row.get("rate").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            format!("{} {}%", t.label(Label::Tax), t.decimal(fmt_rate(rate)))
+        }
+    }
 }
 
 /// The VAT breakdown of a full invoice: a header naming the columns and one row per rate, the
@@ -101,10 +116,7 @@ fn render_tax_breakdown(b: &mut EscposBuilder, data: &serde_json::Value, t: Loca
     b.text(&header);
     for row in rows {
         let num = |k: &str| row.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let name = match row.get("label").and_then(|v| v.as_str()).map(str::trim) {
-            Some(label) if !label.is_empty() => label.to_string(),
-            _ => format!("{} {}%", t.label(Label::Tax), t.decimal(fmt_rate(num("rate")))),
-        };
+        let name = breakdown_name(row, t);
         let (base, tax) = (b.money(num("base")), b.money(num("tax")));
         if name.chars().count() > rate_width {
             b.text(&format!("{name}\n"));
@@ -260,7 +272,7 @@ pub(super) fn render_receipt(b: &mut EscposBuilder, data: &serde_json::Value, ki
         render_tax_breakdown(b, data, t);
     }
 
-    print_totals(b, data, t);
+    print_totals(b, data, t, kind);
     print_payment(b, data, t);
     print_claim_qr(b, data);
     print_closing(b, data, t, kind);
@@ -329,15 +341,27 @@ fn print_lines(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
     }
 }
 
-fn print_totals(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
+/// The tax under the subtotal. A ticket with a usable breakdown says each rate with its quota, as
+/// a simplified invoice must (RD 1619/2012 art. 7.1.f); otherwise one line with the whole quota.
+/// The full invoice keeps that line: its rates are already in the table above.
+fn print_tax(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale, kind: Fiscal) {
+    if let Some(rows) = tax_breakdown_rows(data).filter(|_| kind == Fiscal::Ticket) {
+        for row in rows {
+            let tax = row.get("tax").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            b.total_line(&breakdown_name(row, t), tax);
+        }
+    } else if let Some(tax_amount) = data.get("tax_amount").and_then(|v| v.as_f64()) {
+        let tax_label = str_field(data, "tax_label", t.label(Label::Tax));
+        b.total_line(tax_label, tax_amount);
+    }
+}
+
+fn print_totals(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale, kind: Fiscal) {
     if let Some(subtotal) = data.get("subtotal").and_then(|v| v.as_f64()) {
         b.total_line(t.label(Label::Subtotal), subtotal);
     }
 
-    if let Some(tax_amount) = data.get("tax_amount").and_then(|v| v.as_f64()) {
-        let tax_label = str_field(data, "tax_label", t.label(Label::Tax));
-        b.total_line(tax_label, tax_amount);
-    }
+    print_tax(b, data, t, kind);
 
     if let Some(discount) = data.get("discount").and_then(|v| v.as_f64()) {
         if discount > 0.0 {
