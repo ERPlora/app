@@ -7,6 +7,7 @@ import android.view.View
 import androidx.activity.enableEdgeToEdge
 import com.erplora.android.AutofillOptOut
 import com.erplora.android.BackToBackground
+import com.erplora.android.HiddenNavigationBar
 import com.erplora.android.NoticeTaps
 import com.erplora.android.ScreenOn
 import com.erplora.android.SystemBarInsets
@@ -39,6 +40,7 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     ScreenOn.apply(window::addFlags)
     SystemBarInsets.applyTopSystemBarPadding(findViewById<View>(android.R.id.content))
+    HiddenNavigationBar.hide(window)
     BackToBackground.install(onBackPressedDispatcher) { moveTaskToBack(true) }
     printerAnswers = applicationContext.getSystemService(WifiManager::class.java)
       ?.createMulticastLock("erplora-printers")
@@ -46,6 +48,12 @@ class MainActivity : TauriActivity() {
         setReferenceCounted(false)
         acquire()
       }
+  }
+
+  /** Android shows the navigation bar again whenever another window takes the focus. */
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) HiddenNavigationBar.hide(window)
   }
 
   override fun onDestroy() {
