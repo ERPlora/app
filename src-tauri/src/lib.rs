@@ -402,6 +402,19 @@ mod tests {
     }
 
     #[test]
+    fn the_try_again_button_goes_through_the_retry_that_knows_where_the_window_is() {
+        // The command behind «Try again» once asked the guard's plain probe, which trusts what the
+        // guard remembers: with the window on the offline page and the guard believing otherwise,
+        // it answered «online» and moved nothing.
+        let command = body_of(code_of(include_str!("window.rs")), "pub(crate) async fn shell_retry(");
+        assert!(
+            command.contains("connectivity::retry(&window, nav.inner())")
+                && !command.contains("connectivity::probe_and_apply("),
+            "«Try again» decides from what the guard remembers, not from the page that called it"
+        );
+    }
+
+    #[test]
     fn the_window_hands_google_s_page_to_the_app_s_sign_in_and_takes_its_way_back() {
         let window = code_of(include_str!("window.rs"));
         let opening = body_of(window, "pub(crate) fn open_main_window(");
