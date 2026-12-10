@@ -181,6 +181,13 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "android")]
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("erplora"),
+    );
+
     let builder = tauri::Builder::default();
 
     // Desktop: the system answers an `erplora://` link by LAUNCHING the executable again. Without
@@ -373,6 +380,38 @@ mod tests {
         let app = app_with_kept_tap();
         on_second_launch(app.handle(), vec!["ERPlora.exe".into(), "erplora://hub/demo.a.erplora.com".into()]);
         assert_eq!(app.state::<notice_tap::KeptNoticeTap>().take(), None);
+    }
+
+    #[test]
+    fn android_hands_the_shell_s_log_to_logcat() {
+        // `log` is a facade: with no logger behind it every `log::` line of the shell is dropped.
+        // On Android not one line of the connectivity guard reached logcat, so a till stuck on the
+        // offline page left no trace of what its network check saw.
+        let run = body_of(code_of(include_str!("lib.rs")), "pub fn run() {");
+        assert!(
+            run.contains("android_logger::init_once("),
+            "run() installs no logger on Android: the shell's log never reaches logcat"
+        );
+        let manifest = include_str!("../Cargo.toml");
+        let android = manifest
+            .split("[target.'cfg(target_os = \"android\")'.dependencies]")
+            .nth(1)
+            .and_then(|section| section.split("\n[").next())
+            .unwrap_or_default();
+        assert!(android.contains("android_logger"), "android_logger is not a dependency of the Android build");
+    }
+
+    #[test]
+    fn the_try_again_button_goes_through_the_retry_that_knows_where_the_window_is() {
+        // The command behind «Try again» once asked the guard's plain probe, which trusts what the
+        // guard remembers: with the window on the offline page and the guard believing otherwise,
+        // it answered «online» and moved nothing.
+        let command = body_of(code_of(include_str!("window.rs")), "pub(crate) async fn shell_retry(");
+        assert!(
+            command.contains("connectivity::retry(&window, nav.inner())")
+                && !command.contains("connectivity::probe_and_apply("),
+            "«Try again» decides from what the guard remembers, not from the page that called it"
+        );
     }
 
     #[test]

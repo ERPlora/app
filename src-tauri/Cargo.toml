@@ -45,8 +45,8 @@ tauri-plugin-erplora-android = { path = "../crates/tauri-plugin-erplora-android"
 # Without it, a deleted hub walls the app into a permanent 404 with no way out through the UI.
 # Same spec as the rest of the workspace, so it adds no new compilation.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
-# Rust's `eprintln!` does NOT reach logcat on Android: without this, a failure of the
-# remembered-hub check is invisible, which is how a check that never runs goes unnoticed.
+# The shell's diagnostics. `log` is only a facade: on Android they reach logcat through
+# `android_logger` (below), and `eprintln!` never does.
 log = "0.4"
 # Deep link `erplora://`. Registration is what makes a link from the SaaS open the
 # APP, and each platform learns about the scheme somewhere else: Windows from a registry key and
@@ -109,6 +109,11 @@ sys-locale = "0.3"
 # buttons. Windows shows the notice through WinRT itself, so the notice can carry the link a click
 # in the Action Center launches the app with; `notify-rust` cannot set it. All three are
 # already in the tree through the plugin, at these versions.
+# The logger that hands `log` to logcat, so a till stuck on a screen leaves a trace of why. The
+# same crate tauri-plugin-log uses on Android; that plugin needs a newer tauri than this one.
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = { version = "0.15", default-features = false }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6"
 

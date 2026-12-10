@@ -184,7 +184,7 @@ pub(crate) async fn shell_retry(
     window: tauri::WebviewWindow,
     nav: tauri::State<'_, Arc<ShellNav>>,
 ) -> Result<bool, ShellError> {
-    let reachability = connectivity::probe_and_apply(&window, nav.inner()).await;
+    let reachability = connectivity::retry(&window, nav.inner()).await;
     Ok(reachability == connectivity::Reachability::Online)
 }
 
@@ -343,9 +343,8 @@ fn page_finished<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, url: &taur
     if let Some(link) = window.try_state::<hub_link::HubLink>() {
         link.landed(url);
     }
-    let target = connectivity::remote_target(url);
-    if let (Some(nav), Some(target)) = (window.try_state::<Arc<ShellNav>>(), target) {
-        nav.landed(target);
+    if let Some(nav) = window.try_state::<Arc<ShellNav>>() {
+        nav.page_loaded(url);
     }
 }
 
