@@ -4,9 +4,11 @@ import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import com.erplora.android.AutofillOptOut
 import com.erplora.android.BackToBackground
+import com.erplora.android.BlankWindowRescue
 import com.erplora.android.HiddenNavigationBar
 import com.erplora.android.NoticeTaps
 import com.erplora.android.ScreenOn
@@ -47,6 +49,12 @@ class MainActivity : TauriActivity() {
         setReferenceCounted(false)
         acquire()
       }
+  }
+
+  /** A window that never paints its first page is restarted ([BlankWindowRescue]). */
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    BlankWindowRescue.watch(this, webView)
   }
 
   /**

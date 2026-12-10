@@ -245,12 +245,18 @@ Pasos:
    1 s a la vista para que cada toque se note (sin red, la comprobación falla en milésimas). Si hay red, la
    ventana vuelve siempre, llegara como llegara a la pantalla; si no, «Sigue sin conexión…» y el botón se
    puede volver a pulsar.
+7. En Android, si a los 30 s de abrirse la ventana no ha pintado nada (ni una página, ni la de error del
+   sistema, ni la pantalla de espera) y la aplicación está delante, la aplicación se reinicia sola una vez:
+   pasa a segundo plano, termina su proceso y vuelve a la misma pantalla en uno nuevo, en unos 3 s. Es lo
+   que pasa en las tablets con MediaTek tras cerrar la aplicación a la fuerza: el sistema no deja arrancar
+   el proceso que pinta la página y la ventana se quedaría en blanco con la red funcionando. Si la ventana
+   sigue en blanco tras el reinicio, no lo repite hasta pasados 10 minutos.
 Entra: el último origen al que fue la ventana.
 Sale: la ventana en la pantalla de espera o de vuelta; sin datos guardados.
 Si falla: si no puede construir la comprobación se queda en la pantalla de espera. En Android cada
 comprobación fallida deja en logcat (etiqueta `erplora`) la dirección y lo que contestó el sistema (el nombre
-no resuelve, conexión rechazada, plazo agotado), igual que el motivo de no poder construirla y cada cambio de
-pantalla; en ordenador no queda registro. Con red pero con el servidor del negocio caído y el borde contestando, no hay pantalla
+no resuelve, conexión rechazada, plazo agotado), igual que el motivo de no poder construirla, cada cambio de
+pantalla y el reinicio de una ventana que no pintó (o que no se repite); en ordenador no queda registro. Con red pero con el servidor del negocio caído y el borde contestando, no hay pantalla
 de espera (es lo que el borde sirva). No es la franja «sin conexión» de dentro del hub (eso lo pinta el
 hub, `HUB_SHELL`).
 Implicados: HUB_SHELL-F13, HUB_SHELL-F14, REC_ALTA-F16
