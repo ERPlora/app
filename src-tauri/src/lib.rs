@@ -376,6 +376,25 @@ mod tests {
     }
 
     #[test]
+    fn android_hands_the_shell_s_log_to_logcat() {
+        // `log` is a facade: with no logger behind it every `log::` line of the shell is dropped.
+        // On Android not one line of the connectivity guard reached logcat, so a till stuck on the
+        // offline page left no trace of what its network check saw.
+        let run = body_of(code_of(include_str!("lib.rs")), "pub fn run() {");
+        assert!(
+            run.contains("android_logger::init_once("),
+            "run() installs no logger on Android: the shell's log never reaches logcat"
+        );
+        let manifest = include_str!("../Cargo.toml");
+        let android = manifest
+            .split("[target.'cfg(target_os = \"android\")'.dependencies]")
+            .nth(1)
+            .and_then(|section| section.split("\n[").next())
+            .unwrap_or_default();
+        assert!(android.contains("android_logger"), "android_logger is not a dependency of the Android build");
+    }
+
+    #[test]
     fn the_window_hands_google_s_page_to_the_app_s_sign_in_and_takes_its_way_back() {
         let window = code_of(include_str!("window.rs"));
         let opening = body_of(window, "pub(crate) fn open_main_window(");

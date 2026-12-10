@@ -341,6 +341,16 @@ fn serve_with(
     Origin { stop }
 }
 
+/// A loopback port nobody listens on: every connect to it is REFUSED at once, so the network being
+/// down costs no `PROBE_TIMEOUT`, and serving it later is the line coming back.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .expect("bind")
+        .local_addr()
+        .expect("addr")
+        .port()
+}
+
 /// Where the window points, polled until it is `expected` or the deadline runs out.
 fn wait_for_window<R: Runtime>(window: &WebviewWindow<R>, expected: &Url, whose_fault: &str) {
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
@@ -362,14 +372,7 @@ fn the_guard_takes_the_window_off_a_dead_origin_by_itself_and_brings_it_back_by_
     // them the wrong question and then sleeps forever. The loop is the seam that rots silently,
     // so it is the seam that has to be driven — against a real socket, because "the network
     // came back and nobody reloaded anything" cannot be asserted against a mock.
-    //
-    // A port we own: with nothing listening every connect is REFUSED instantly, so the network
-    // being down costs no `PROBE_TIMEOUT`; binding it later is the line coming back.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind")
-        .local_addr()
-        .expect("addr")
-        .port();
+    let port = free_port();
     let target = Url::parse(&format!("http://127.0.0.1:{port}/pos/tickets?shell=1"))
         .expect("target url");
 
@@ -404,11 +407,7 @@ fn a_window_that_starts_before_the_network_is_loaded_again_when_the_network_come
     // answer as "all fine" and go to sleep on the platform's error page.
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind")
-        .local_addr()
-        .expect("addr")
-        .port();
+    let port = free_port();
     let target = Url::parse(&format!("http://127.0.0.1:{port}/shell/")).expect("target url");
     // The network is down: every probe reaches the origin and gets no answer.
     let answering = Arc::new(AtomicBool::new(false));
@@ -479,5 +478,123 @@ fn a_dead_target_leaves_the_window_on_the_bundled_page_and_a_live_one_brings_it_
         window.url().unwrap().as_str(),
         target.as_str(),
         "the window never came back to the hub on its own"
+    );
+}
+
+// ── The offline page the guard did not put up ────────────────────────────────────────────────
+
+#[test]
+fn the_offline_page_reached_with_back_is_left_by_itself_once_the_network_answers() {
+    // The offline page stays in the window's history after the guard brings the window back to its
+    // page. Back on a page that does not take it (erplora.com's sign-in) walks the window onto it
+    // with the network fine, and nobody navigated: the guard, asleep with no timer, never learns.
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let port = free_port();
+    let target = Url::parse(&format!("http://127.0.0.1:{port}/account/login/")).expect("target url");
+    let probes = Arc::new(AtomicUsize::new(0));
+    let _origin = serve_with(port, Arc::new(AtomicBool::new(true)), probes.clone());
+    let window = mock_window();
+    window.navigate(target.clone()).expect("navigate");
+    let nav = Arc::new(ShellNav::new(target.clone()));
+    spawn_connectivity_guard(window.clone(), nav.clone());
+
+    // The check at start answers, and the guard goes to sleep with the window on its page.
+    let started = std::time::Instant::now();
+    while probes.load(Ordering::SeqCst) == 0 {
+        assert!(started.elapsed() < Duration::from_secs(10), "the guard did not probe at start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+
+    let offline = bundled_page_url().expect("bundled page url");
+    window.navigate(offline.clone()).expect("navigate");
+    nav.page_loaded(&offline);
+    wait_for_window(
+        &window,
+        &target,
+        "Back left the window on the offline page with the network up: «Try again» and the \
+         guard both answer that all is fine, and only killing the app brings the till back",
+    );
+}
+
+#[test]
+fn try_again_takes_the_window_back_whenever_the_network_answers() {
+    // Only the offline page can call «Try again» (`capabilities/degraded.json`), so the window is on
+    // it whatever the guard remembers. Deciding from what it remembers answered «online» and left
+    // the window there, with «Checking the connection…» on screen for good.
+    let port = free_port();
+    let target = Url::parse(&format!("http://127.0.0.1:{port}/account/login/")).expect("target url");
+    let _origin = serve(port);
+    let window = mock_window();
+    window.navigate(bundled_page_url().expect("bundled page url")).expect("navigate");
+    let nav = ShellNav::new(target.clone());
+
+    let answer = tauri::async_runtime::block_on(retry(&window, &nav));
+
+    assert_eq!(answer, Reachability::Online);
+    assert_eq!(
+        window.url().expect("url"),
+        target,
+        "the network answered and «Try again» left the window on the offline page"
+    );
+}
+
+// ── What the guard leaves in the log ─────────────────────────────────────────────────────────
+
+/// Every record logged while the tests run, as (level, message).
+static LOGGED: Mutex<Vec<(log::Level, String)>> = Mutex::new(Vec::new());
+
+struct CapturedLog;
+
+impl log::Log for CapturedLog {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        LOGGED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push((record.level(), record.args().to_string()));
+    }
+
+    fn flush(&self) {}
+}
+
+fn capture_logs() {
+    static CAPTURED: CapturedLog = CapturedLog;
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        if log::set_logger(&CAPTURED).is_ok() {
+            log::set_max_level(log::LevelFilter::Trace);
+        }
+    });
+}
+
+#[test]
+fn a_probe_that_cannot_reach_the_origin_logs_what_the_system_said() {
+    // «error sending request for url (…)» is all reqwest's own message says. What the network
+    // answered — the name did not resolve, the connection was refused, nothing came back in time —
+    // is further down its chain of causes, and it is the one line that says why a till went offline.
+    capture_logs();
+    let target = Url::parse(&format!("http://127.0.0.1:{}/", free_port())).expect("target url");
+
+    let probed = tauri::async_runtime::block_on(probe(&target));
+
+    assert_eq!(probed, Reachability::Offline);
+    let error = tauri::async_runtime::block_on(reqwest::Client::new().head(target.as_str()).send())
+        .expect_err("nothing listens on the port");
+    let mut cause: &dyn std::error::Error = &error;
+    while let Some(deeper) = cause.source() {
+        cause = deeper;
+    }
+    let cause = cause.to_string();
+    let logged = LOGGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    assert!(
+        logged.iter().any(|(level, line)| *level == log::Level::Warn
+            && line.contains(target.as_str())
+            && line.contains(&cause)),
+        "no warning names {target} with what the system said ({cause}): {logged:?}"
     );
 }
