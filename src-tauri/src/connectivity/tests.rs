@@ -540,6 +540,18 @@ fn try_again_takes_the_window_back_whenever_the_network_answers() {
     );
 }
 
+#[test]
+fn the_offline_page_the_guard_put_up_asks_for_no_extra_probe() {
+    // The guard already polls with backoff while its own offline page is up; its load finishing
+    // must not cut that wait short with a request on every outage.
+    let nav = ShellNav::new(Url::parse("https://a.erplora.com/").unwrap());
+    nav.record(Reachability::Offline);
+    assert_eq!(nav.record(Reachability::Offline).0, Some(ShellScreen::Offline));
+    let _ = probe_pending(&nav);
+    nav.page_loaded(&bundled_page_url().expect("bundled page url"));
+    assert!(!probe_pending(&nav), "every outage would cost an extra request");
+}
+
 // ── What the guard leaves in the log ─────────────────────────────────────────────────────────
 
 /// Every record logged while the tests run, as (level, message).

@@ -235,15 +235,22 @@ Pasos:
    un cambio de wifi o un portal cautivo se ven igual.
 4. Mientras la pantalla de espera está puesta, la aplicación vuelve a comprobar a los 4, 8 y 16 s y
    después cada 30 s (`retry_delay` en `connectivity.rs`); en cuanto contesta, **devuelve sola la ventana** a donde estaba.
+   La pantalla se queda en el historial de la ventana: si Atrás vuelve a ella (una página que no toma el
+   botón, como la de entrar de erplora.com), la aplicación comprueba en el acto y, con red, la ventana vuelve
+   a la página de la que venía.
 5. Si una comprobación falla y la siguiente contesta con la ventana todavía en su página, la **vuelve a cargar**:
    esa página se cargó sin red, y lo que se ve puede ser la página de error del sistema o una ventana en blanco.
    Es lo que pasa en una tablet que arranca en ERPlora antes de que conecte el wifi: entra sola en cuanto hay red.
 6. «Reintentar» comprueba ya: el botón se desactiva y sale «Comprobando la conexión…», que se queda al menos
    1 s a la vista para que cada toque se note (sin red, la comprobación falla en milésimas). Si hay red, la
-   ventana vuelve; si no, «Sigue sin conexión…» y el botón se puede volver a pulsar.
+   ventana vuelve siempre, llegara como llegara a la pantalla; si no, «Sigue sin conexión…» y el botón se
+   puede volver a pulsar.
 Entra: el último origen al que fue la ventana.
 Sale: la ventana en la pantalla de espera o de vuelta; sin datos guardados.
-Si falla: si no puede construir la comprobación se queda en la pantalla de espera sin dejar rastro del motivo. Con red pero con el servidor del negocio caído y el borde contestando, no hay pantalla
+Si falla: si no puede construir la comprobación se queda en la pantalla de espera. En Android cada
+comprobación fallida deja en logcat (etiqueta `erplora`) la dirección y lo que contestó el sistema (el nombre
+no resuelve, conexión rechazada, plazo agotado), igual que el motivo de no poder construirla y cada cambio de
+pantalla; en ordenador no queda registro. Con red pero con el servidor del negocio caído y el borde contestando, no hay pantalla
 de espera (es lo que el borde sirva). No es la franja «sin conexión» de dentro del hub (eso lo pinta el
 hub, `HUB_SHELL`).
 Implicados: HUB_SHELL-F13, HUB_SHELL-F14, REC_ALTA-F16

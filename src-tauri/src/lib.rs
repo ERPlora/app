@@ -181,6 +181,13 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "android")]
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("erplora"),
+    );
+
     let builder = tauri::Builder::default();
 
     // Desktop: the system answers an `erplora://` link by LAUNCHING the executable again. Without

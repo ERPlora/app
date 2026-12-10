@@ -24,8 +24,9 @@
 //!
 //! Nothing while the network is fine. The guard probes once at start, once per remote navigation
 //! (Back to a page the window left included), and then sleeps on a [`Notify`] with no timer at
-//! all; it only polls — with backoff — while a failure is pending or the offline page is up, which
-//! is exactly when someone is waiting for the network to come back. That matters: this runs on
+//! all; it only polls — with backoff — while a failure is pending or the offline page is up, also
+//! when Back brought the window to it from the history, which is exactly when someone is waiting
+//! for the network to come back. That matters: this runs on
 //! tablets on mobile data.
 //!
 //! A probe that fails right after a load says that load most likely failed too, even when the
@@ -134,13 +135,19 @@ pub fn probe_url(target: &Url) -> Url {
 /// platform's error page (`chrome-error://`, `about:`). On Windows and Android the bundled page is
 /// served over `http` from `tauri.localhost`, so the scheme alone is not enough to tell them apart.
 pub fn remote_target(url: &Url) -> Option<Url> {
-    if !matches!(url.scheme(), "http" | "https") {
-        return None;
-    }
-    if url.host_str() == Some("tauri.localhost") {
+    if !matches!(url.scheme(), "http" | "https") || is_bundled_page(url) {
         return None;
     }
     Some(url.clone())
+}
+
+/// Whether `url` is the app's own bundled page, the offline screen, wherever Tauri serves it.
+pub fn is_bundled_page(url: &Url) -> bool {
+    match url.scheme() {
+        "tauri" => true,
+        "http" | "https" => url.host_str() == Some("tauri.localhost"),
+        _ => false,
+    }
 }
 
 /// Where the window should be, and how the last few probes went.
@@ -219,7 +226,24 @@ impl ShellNav {
     pub fn page_loaded(&self, url: &Url) {
         if let Some(target) = remote_target(url) {
             self.landed(target);
+        } else if is_bundled_page(url) {
+            self.offline_page_shown();
         }
+    }
+
+    /// The window shows the offline page. The guard usually put it there, but the page stays in the
+    /// window's history after the guard takes the window back, and Back reaches it again with the
+    /// network fine; the guard has to start asking, or the page stays up until the app is killed.
+    pub fn offline_page_shown(&self) {
+        {
+            let mut state = self.locked();
+            if state.screen == ShellScreen::Offline {
+                return;
+            }
+            state.screen = ShellScreen::Offline;
+        }
+        log::info!("shell: the window is on the offline page without the guard sending it there");
+        self.wake.notify_one();
     }
 
     /// The window did not load the page it was heading to (sent to the system browser, or refused,
@@ -292,10 +316,23 @@ async fn probe(target: &Url) -> Reachability {
             Reachability::Online
         }
         Err(e) => {
-            log::info!("shell: {url} is unreachable: {e}");
+            log::warn!("shell: {url} is unreachable: {}", with_causes(&e));
             Reachability::Offline
         }
     }
+}
+
+/// An error and every cause under it, outermost first. reqwest's own message only says the request
+/// failed; what the network said (no such name, refused, timed out) is further down.
+fn with_causes(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(deeper) = cause {
+        text.push_str(": ");
+        text.push_str(&deeper.to_string());
+        cause = deeper.source();
+    }
+    text
 }
 
 /// One probe, applied to the window. Shared by the background guard and the retry button so both
@@ -316,9 +353,13 @@ pub async fn probe_and_apply<R: Runtime>(window: &WebviewWindow<R>, nav: &ShellN
     reachability
 }
 
-/// «Try again» on the offline page.
+/// «Try again» on the offline page. Only that page may call it (`capabilities/degraded.json`), so the
+/// window is on it whatever the guard remembers: with the network answering, it always goes back.
 pub async fn retry<R: Runtime>(window: &WebviewWindow<R>, nav: &ShellNav) -> Reachability {
-    probe_and_apply(window, nav).await
+    nav.offline_page_shown();
+    let reachability = probe_and_apply(window, nav).await;
+    log::info!("shell: «Try again» on the offline page found the network {reachability:?}");
+    reachability
 }
 
 /// When to probe again after a probe, or `None` to sleep until something asks.
