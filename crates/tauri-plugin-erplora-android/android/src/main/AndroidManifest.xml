@@ -118,4 +118,18 @@
         </intent>
     </queries>
 
+    <!-- Restarts the app when its window never paints (`BlankWindowRescue`). Its own process, so
+         it outlives the app's; its own task, so the app's task goes to the background with its
+         state kept and comes back in a new process. -->
+    <application>
+        <activity
+            android:name="com.erplora.android.RestartActivity"
+            android:process=":restart"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+    </application>
+
 </manifest>
