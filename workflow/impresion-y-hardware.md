@@ -384,61 +384,52 @@ Implicados: HUB_APP-F13, HUB_APP-F14, HUB_APP-F17, PRINTING-F25 (ERPlora/hub)
 QA: printing-setup (recorrido del Hub)
 
 ### HUB_APP-F36 Poner en marcha una impresora WiFi recién sacada de la caja (Android)
-Estado: no hecho — falta en la aplicación; con la impresora delante quedan por probar una clave de WiFi equivocada o
-con símbolos y por anotar cómo se confirma la vuelta a fábrica en el menú que imprime la impresora (app#123)
+Estado: no hecho — falta en la aplicación; con la impresora delante queda por probar una clave de WiFi equivocada o
+con símbolos (app#123)
 Actor: administrador, responsable
 Pantalla: printing: Impresoras (solo en la aplicación instalada en Android 10 o superior)
 Pasos:
-1. Lo que ve la persona, sus textos y sus avisos están en PRINTING-F27 del Hub. Aquí, lo que hace la aplicación por
-   debajo, comprobado con una iggual TP EASY 80 WiFi (versión `3.003PR6M`, módulo `WF-B30D` 1.2.7) en sus dos
-   estados.
+1. Lo que ve la persona, sus textos y sus avisos (también los pasos del botón para que la impresora emita su red)
+   están en PRINTING-F27 del Hub. Aquí, lo que hace la aplicación por debajo, comprobado con una iggual TP EASY 80
+   WiFi (versión `3.003PR6M`, módulo `WF-B30D` 1.2.7).
 2. `erplora_printer_setup_brands` ofrece, solo en Android 10 o superior, una marca más, «Iggual WiFi», con su propio
    módulo: esta impresora no contesta a la búsqueda de las Iggual de cable (`ZY0001FIND`, UDP 1460) y su camino es
    otro. La orden que la configura recibe la red y la clave de la WiFi del negocio; la clave no se guarda en el
    registro ni se escribe en los logs.
-3. La impresora puede estar en dos estados y la aplicación prueba los dos sola, sin que la persona elija: primero el
-   de la caja, que es lo habitual, y, si no llega a ella así, el de después de volver a fábrica.
-4. **Tal como sale de la caja** está en modo cliente (STA), sin red propia, buscando la WiFi `Printer004` (WPA2, AES,
-   clave `123456789`), con la dirección fija `192.168.123.101`. Con Android 13 o superior la aplicación crea un
-   momento un punto de acceso solo local con ese nombre y esa clave (permiso `NEARBY_WIFI_DEVICES`, que Android pide
-   la primera vez), y la impresora se une en unos 15 s. Por IPv4 no se alcanza, porque su dirección fija no es de la
-   red del punto de acceso: la aplicación saca su MAC de la lista de clientes del punto de acceso y le habla por IPv6
-   de enlace local, la dirección derivada de esa MAC, atada a la interfaz del punto de acceso. Si el dispositivo no
-   puede crear el punto de acceso (un Android anterior al 13, sin el permiso o un aparato que no lo admite) o la
-   impresora no se une, pasa al otro estado.
-5. **Tras volver a fábrica** está en modo punto de acceso: emite la red `Printer`, abierta, en 2,4 GHz; ella es
-   `10.10.100.254` y da dirección (`10.10.100.x`) a quien se une. La aplicación se une a esa red sin salir de ella con
-   `WifiNetworkSpecifier` y `ConnectivityManager.requestNetwork` (permiso `CHANGE_NETWORK_STATE`; el sistema enseña
-   su diálogo para aceptar la conexión) y ata sus sockets a la red concedida.
-6. En los dos estados la impresora tiene la misma página de configuración en el puerto 80, con autenticación básica
-   `admin` / `admin`. La aplicación envía `POST save_action.html` con `wifi_ssid` (la red del negocio), `wifi_key` (su
-   clave; el formulario admite de 8 a 64 caracteres), `EncType=WPA2PSK`, `EncAlgorithm=AES` y `setting_dhcp=DHCP`. La
-   impresora contesta 200 y lo guarda, pero no cambia de red hasta reiniciarse.
-7. El reinicio depende del estado:
-   - tras volver a fábrica, la aplicación la reinicia por UDP en el puerto 48899 de `10.10.100.254`:
-     `HF-A11ASSISTHREAD` (contesta `<dirección>,<MAC>,WF-B30D`), `+ok` y `AT+Z`. Después suelta la red y Android
-     devuelve la tableta a la WiFi del negocio. Nadie toca la impresora;
-   - tal como sale de la caja no se la puede reiniciar a distancia, porque el protocolo del 48899 no contesta por
-     IPv6: la aplicación cierra el punto de acceso y se lo dice a la página para que pida a la persona apagarla y
-     encenderla.
-8. Tras reiniciarse, la impresora entra en la WiFi del negocio (también en 5 GHz) con la dirección que le da el
-   router; en la prueba del estado de fábrica, a los 20-40 s, y deja de emitir `Printer`. No contesta al puerto 1460:
-   la aplicación la busca por difusión de `HF-A11ASSISTHREAD` al 48899 de la red del negocio, que devuelve
-   `<dirección>,<MAC>,WF-B30D`, sin barrido. La deja en el registro por su MAC con su dirección, como HUB_APP-F34, y
-   la devuelve como la búsqueda (`network:<dirección>:9100`, de nombre «Iggual WiFi (<dirección>)»), lista para darle
-   su función (HUB_APP-F17). Imprime por el 9100.
-9. Si no llega a la impresora en ninguno de los dos estados (una impresora ya configurada para otra WiFi, o una de
-   caja con un Android anterior al 13), la salida es la vuelta a fábrica desde el menú del botón de la impresora:
-   FEED pulsado al encenderla hasta que imprime el menú; con pulsaciones cortas se elige «Factory reset», la opción 5
-   en la unidad probada. Después emite `Printer`.
+3. La aplicación trabaja con la impresora en modo punto de acceso, en el que emite la red `Printer`, abierta, en
+   2,4 GHz; ella es `10.10.100.254` y da dirección (`10.10.100.x`) a quien se une. La aplicación se une a esa red sin salir de ella
+   con `WifiNetworkSpecifier` y `ConnectivityManager.requestNetwork` (permiso `CHANGE_NETWORK_STATE`; el sistema
+   enseña su diálogo para aceptar la conexión) y ata sus sockets a la red concedida. Espera hasta un minuto a que
+   aparezca `Printer`, lo que tarda en salir tras pasarla a AP con el botón, antes de darla por no encontrada.
+4. Por esa red, la aplicación envía a la página del puerto 80 de `10.10.100.254`, con autenticación básica
+   `admin` / `admin`, `POST save_action.html` con `wifi_ssid` (la red del negocio), `wifi_key` (su clave; el
+   formulario admite de 8 a 64 caracteres), `EncType=WPA2PSK`, `EncAlgorithm=AES` y `setting_dhcp=DHCP`. La impresora
+   contesta 200 y lo guarda, pero no cambia de red hasta reiniciarse.
+5. La reinicia por UDP en el puerto 48899 de `10.10.100.254`: `HF-A11ASSISTHREAD` (contesta
+   `<dirección>,<MAC>,WF-B30D`), `+ok` y `AT+Z`. Después suelta la red y Android devuelve la tableta a la WiFi del
+   negocio. Nadie toca la impresora.
+6. Tras reiniciarse, la impresora deja de emitir `Printer` y entra en la WiFi del negocio (también en 5 GHz) con la
+   dirección que le da el router; en la prueba, a los 20-40 s. No contesta al puerto 1460: la aplicación la busca por
+   difusión de `HF-A11ASSISTHREAD` al 48899 de la red del negocio, que devuelve `<dirección>,<MAC>,WF-B30D`, sin
+   barrido. La deja en el registro por su MAC con su dirección, como HUB_APP-F34, y la devuelve como la búsqueda
+   (`network:<dirección>:9100`, de nombre «Iggual WiFi (<dirección>)»), lista para darle su función (HUB_APP-F17).
+   Imprime por el 9100.
 Entra: la red de la tableta y la clave que escribe la persona, que solo pasa de camino a la impresora.
-Sale: la impresora en la WiFi del negocio, en automático, añadida en el registro por su MAC con su dirección nueva.
-Si falla: la aplicación distingue, para que la página dé su aviso, que no llega a la impresora en ninguno de los dos
-estados (el punto de acceso no se crea o la impresora no se une, y la red `Printer` no se consigue porque el sistema
-no la encuentra o la persona rechaza el diálogo: `requestNetwork` acaba en `onUnavailable`), que llega pero la página
-del puerto 80 o el reinicio por el 48899 no contestan, y que tras el reinicio no aparece en la WiFi del negocio (clave
-equivocada o red que no admite WPA2: la impresora no ofrece WPA3). Sin el permiso de red local de Android, contesta
+Sale: la impresora en la WiFi del negocio, en automático, añadida en el registro por su MAC con su dirección nueva;
+la tableta, de vuelta en su WiFi.
+Si falla: la aplicación distingue, para que la página dé su aviso, que no consigue la red `Printer` (el sistema no la
+encuentra, lo normal con una impresora tal como sale de la caja, o la persona rechaza el diálogo: `requestNetwork`
+acaba en `onUnavailable`), que la consigue pero la página del puerto 80 o el reinicio por el 48899 no contestan, y que
+tras el reinicio no aparece en la WiFi del negocio (clave equivocada o red que no admite WPA2: la impresora no ofrece
+WPA3); en este último caso la impresora ya busca la WiFi del negocio y no emite `Printer`, así que al repetir hay que
+volver a pasarla a AP con el botón. Sin el permiso de red local de Android, contesta
 `local_network_permission_denied`, como la búsqueda. En un ordenador y en un Android anterior al 10 la marca no se
 ofrece.
+Cómo llega la impresora y su menú: tal como sale de la caja suele estar en modo cliente (STA), sin emitir red,
+buscando la WiFi `Printer004` con la dirección fija `192.168.123.101`; entonces la aplicación no encuentra `Printer` y
+la página enseña los pasos del botón. El menú del botón sale al encenderla con FEED pulsado y se recorre con
+pulsaciones cortas, con un tiempo de espera de 10 s: la opción 1, modo WiFi AP/STA, abre 1 AP, 2 STA y 3 volver; la
+opción 5 devuelve la configuración de fábrica. Elegir AP la deja emitiendo `Printer` sin apagarla ni encenderla (la
+hoja que imprime sola dice `Run mode: AP` y `SSID: Printer`), y su red tarda hasta un minuto en aparecer.
 Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F34, PRINTING-F27 (ERPlora/hub)
 QA: ninguno todavía
