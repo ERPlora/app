@@ -10,6 +10,7 @@ import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import org.json.JSONArray
@@ -53,6 +54,21 @@ object PrinterNetwork {
             null
         }
     }
+
+    fun locationToAsk(context: Context): List<String> =
+        locationToAsk { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+
+    /**
+     * What to ask for before the WiFi's name can be read: nothing once the precise location is
+     * [allowed]. Since Android 12 the precise location is asked for with the approximate one.
+     */
+    @JvmStatic
+    fun locationToAsk(allowed: (String) -> Boolean): List<String> =
+        if (allowed(PermissionPolicy.ACCESS_FINE_LOCATION)) {
+            emptyList()
+        } else {
+            listOf(PermissionPolicy.ACCESS_FINE_LOCATION, PermissionPolicy.ACCESS_COARSE_LOCATION)
+        }
 
     /** The system quotes a UTF-8 name, and writes any other in hex or as `<unknown ssid>`. */
     @JvmStatic

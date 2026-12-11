@@ -80,6 +80,23 @@ class PrinterNetworkTest {
     }
 
     @Test
+    fun `the wifi name asks for the precise location together with the approximate one`() {
+        // Android names the WiFi only to an app allowed the precise location. Since Android 12 a
+        // request for the precise one alone is ignored, and the person may still pick the
+        // approximate one, which does not name the WiFi: then it is asked for again.
+        val both = listOf(PermissionPolicy.ACCESS_FINE_LOCATION, PermissionPolicy.ACCESS_COARSE_LOCATION)
+
+        assertEquals(both, PrinterNetwork.locationToAsk { false })
+        assertEquals(both, PrinterNetwork.locationToAsk { it == PermissionPolicy.ACCESS_COARSE_LOCATION })
+    }
+
+    @Test
+    fun `the wifi name is read without asking once the precise location is allowed`() {
+        assertEquals(emptyList(), PrinterNetwork.locationToAsk { it == PermissionPolicy.ACCESS_FINE_LOCATION })
+        assertEquals(emptyList(), PrinterNetwork.locationToAsk { true })
+    }
+
+    @Test
     fun `a wifi name the system does not say is no name`() {
         // Without the device's location the system answers `<unknown ssid>`; a name that is not
         // UTF-8 comes as hex, without quotes.

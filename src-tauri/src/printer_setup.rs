@@ -32,11 +32,12 @@ pub(crate) struct CurrentWifi {
 }
 
 /// `erplora_current_wifi` — the WiFi the device is on, to fill in the shop's WiFi. On Android the
-/// system names it only to an app allowed the device's location; otherwise, and off Android,
-/// `{ ssid: null }`.
+/// system names it only to an app allowed the device's location, which is asked for when missing;
+/// refused, or off Android, `{ ssid: null }`. Off the async workers: it waits for the person.
 #[tauri::command]
 pub(crate) async fn erplora_current_wifi<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> CurrentWifi {
-    let ssid = app.erplora_android().current_wifi().unwrap_or_else(|e| {
+    let read = tauri::async_runtime::spawn_blocking(move || app.erplora_android().current_wifi()).await;
+    let ssid = read.map_err(|e| e.to_string()).and_then(|read| read.map_err(|e| e.to_string())).unwrap_or_else(|e| {
         log::warn!("shell: could not read the WiFi the device is on ({e})");
         None
     });
@@ -198,6 +199,20 @@ mod tests {
             let signature = body.lines().find(|line| line.contains("fn erplora_")).unwrap();
             if body.contains("erplora_android()") {
                 assert!(signature.contains("async fn"), "{signature}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_plugin_call_that_waits_for_the_person_runs_off_the_async_workers() {
+        // Joining the printer's network and reading the WiFi's name wait while the person answers
+        // Android's question; on an async worker that wait would hold the worker.
+        let source = include_str!("printer_setup.rs").split("#[cfg(test)]").next().unwrap();
+        for call in [".join_printer_network(", ".current_wifi()"] {
+            let lines: Vec<_> = source.lines().filter(|line| line.contains(call)).collect();
+            assert!(!lines.is_empty(), "{call} is not called");
+            for line in lines {
+                assert!(line.contains("spawn_blocking("), "{call} runs on an async worker: {line}");
             }
         }
     }

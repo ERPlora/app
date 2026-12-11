@@ -95,7 +95,10 @@ impl<R: Runtime> ErploraAndroid<R> {
         }
     }
 
-    /// The name of the WiFi the device is on; `None` when the system does not say it.
+    /// The name of the WiFi the device is on; `None` when the system does not say it. Android says
+    /// it only to an app allowed the location, which is asked for here when missing.
+    ///
+    /// ⚠️ **Blocks** while the person answers the system's question: call it from a blocking thread.
     pub fn current_wifi(&self) -> Result<Option<String>, Error> {
         #[cfg(target_os = "android")]
         {
@@ -164,6 +167,24 @@ mod tests {
             let kotlin = format!("{PRINTER_NETWORK_COMMANDS_KT}{PRINTER_NETWORK_KT}");
             assert!(kotlin.contains(&format!("put({key}")), "Kotlin does not answer under {key}");
         }
+    }
+
+    #[test]
+    fn the_wifi_name_asks_for_the_location_it_is_missing() {
+        // Android names the WiFi only to an app allowed the location: without asking for it the
+        // person sees «WiFi network» empty even on a device that is on WiFi.
+        let commands = without_kotlin_comments(PRINTER_NETWORK_COMMANDS_KT);
+        let body = commands
+            .split("fun currentWifi(invoke: Invoke)")
+            .nth(1)
+            .and_then(|rest| rest.split("\n    }").next())
+            .expect("no Kotlin currentWifi command");
+
+        assert!(body.contains("PrinterNetwork.locationToAsk(activity)"), "currentWifi does not look at the location:{body}");
+        assert!(
+            body.contains("requestPermissionForAliases(") && body.contains("WIFI_NAME_ANSWERED"),
+            "currentWifi never asks for the location, or not with the callback that answers it:{body}"
+        );
     }
 
     /// Every key of `value`, at any depth.

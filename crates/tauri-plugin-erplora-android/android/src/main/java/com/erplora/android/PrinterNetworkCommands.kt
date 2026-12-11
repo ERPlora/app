@@ -3,6 +3,7 @@ package com.erplora.android
 import android.app.Activity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.PermissionCallback
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
@@ -61,9 +62,28 @@ abstract class PrinterNetworkCommands(private val activity: Activity) : Plugin(a
     @Command
     fun joinPrinterNetwork(invoke: Invoke) = PrinterNetwork.join(activity, invoke)
 
-    /** `currentWifi` — `{ ssid }` of the WiFi the device is on, absent when the system does not say. */
+    /**
+     * `currentWifi` — `{ ssid }` of the WiFi the device is on, absent when the system does not say.
+     * Android names it only to an app allowed the location: when that is missing it is asked for,
+     * once, and the answer comes after the person's (absent if refused, or if Android no longer asks).
+     */
     @Command
     fun currentWifi(invoke: Invoke) {
+        val missing = PrinterNetwork.locationToAsk(activity)
+        if (missing.isEmpty()) {
+            currentWifiAnswered(invoke)
+        } else {
+            requestPermissionForAliases(missing.toTypedArray(), invoke, WIFI_NAME_ANSWERED)
+        }
+    }
+
+    /** Tauri calls it by its name, [WIFI_NAME_ANSWERED], once the person answers about the location. */
+    @PermissionCallback
+    fun currentWifiAnswered(invoke: Invoke) {
         invoke.resolve(JSObject().put("ssid", PrinterNetwork.currentSsid(activity)))
+    }
+
+    companion object {
+        const val WIFI_NAME_ANSWERED = "currentWifiAnswered"
     }
 }
