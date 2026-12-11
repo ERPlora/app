@@ -382,3 +382,50 @@ impresora en `192.168.1.100` fija, la búsqueda la encontró en 1,5 s y la confi
 `192.168.100.174` en 7,7 s, añadida en el registro por su MAC.
 Implicados: HUB_APP-F13, HUB_APP-F14, HUB_APP-F17, PRINTING-F25 (ERPlora/hub)
 QA: printing-setup (recorrido del Hub)
+
+### HUB_APP-F36 Poner en marcha una impresora WiFi recién sacada de la caja (Android)
+Estado: no hecho — falta en la aplicación; con la impresora delante quedan por probar la vuelta a fábrica, una clave
+equivocada o con símbolos, el punto de acceso creado por la aplicación en una tableta con Android 16 y cómo reconoce la
+aplicación a la impresora por su MAC tras el barrido (app#123)
+Actor: administrador, responsable
+Pantalla: printing: Impresoras (solo en la aplicación instalada en Android)
+Pasos:
+1. Lo que ve la persona, sus textos y sus avisos están en PRINTING-F27 del Hub. Aquí, lo que hace la aplicación por
+   debajo, comprobado con una iggual TP EASY 80 WiFi (versión `3.003PR6M`, módulo `WF-B30D`, de 2,4 y 5 GHz).
+2. `erplora_printer_setup_brands` ofrece, solo en Android, una marca más, «Iggual WiFi», con su propio módulo: esta
+   impresora no contesta a la búsqueda de las Iggual de cable (`ZY0001FIND`, UDP 1460) y su camino es otro. La orden
+   que la configura recibe la red y la clave de la WiFi del negocio; la clave no se guarda en el registro ni se escribe
+   en los logs.
+3. De fábrica la impresora está en modo cliente (STA), sin red propia, buscando la WiFi `Printer004` con clave
+   `123456789` (WPA2, AES), con la dirección fija `192.168.123.101` (puerta `192.168.123.1`) y el 9100 abierto. Se une
+   en segundos a un punto de acceso con ese nombre y esa clave, también en 5 GHz. La aplicación le ofrece esa red:
+   - con Android 16 o superior, un punto de acceso local con ese nombre y esa clave, que crea ella (el sistema pide un
+     permiso la primera vez);
+   - con un Android anterior, una aplicación no puede elegir el nombre de su punto de acceso: da a la página el nombre
+     y la clave para que la persona los ponga en el punto de acceso de la tableta, abre ese ajuste del sistema y
+     espera a que la impresora se una.
+
+   La tableta sigue a la vez en la WiFi del negocio (medido con una tableta con Android 15).
+4. Unida a esa red, la impresora conserva su dirección fija, que no es de la red que reparte la tableta, así que por
+   IPv4 no se alcanza. Sí contesta por IPv6 de enlace local, la dirección derivada de su MAC, en los puertos 9100 y 80:
+   la aplicación le habla por ahí, atada a la interfaz del punto de acceso.
+5. En el puerto 80 hay una página de configuración con autenticación básica `admin` / `admin`. La aplicación envía
+   `POST save_action.html` con `wifi_ssid` (la red del negocio), `wifi_key` (su clave; el formulario admite de 8 a
+   64 caracteres), `EncType=WPA2PSK`, `EncAlgorithm=AES` y `setting_dhcp=DHCP`. La impresora contesta 200 y lo
+   guarda, pero no cambia de red hasta que se apaga y se enciende: la aplicación se lo dice a la página para que lo
+   pida a la persona y, si había creado el punto de acceso, lo cierra.
+6. Tras reiniciarse, la impresora entra en la WiFi del negocio con la dirección que le da el router, imprime por el
+   9100 y deja de buscar `Printer004`. No contesta al puerto 1460: la aplicación la espera con el barrido del 9100 de
+   la búsqueda de impresoras (HUB_APP-F13), la reconoce por su MAC y la deja en el registro por su MAC con su
+   dirección nueva, como HUB_APP-F34: la devuelve como la búsqueda (`network:<dirección>:9100`, de nombre «Iggual WiFi
+   (<dirección>)»), lista para darle su función (HUB_APP-F17).
+Entra: la red de la tableta y la clave que escribe la persona, que solo pasa de camino a la impresora.
+Sale: la impresora en la WiFi del negocio, en automático, añadida en el registro por su MAC con su dirección nueva.
+Si falla: la aplicación distingue, para que la página dé su aviso, que la impresora no se une a la red ofrecida (no
+está de fábrica: se devuelve a fábrica con FEED pulsado unos 20 s al encenderla, hasta el pitido), que se une pero la
+página del puerto 80 no contesta o no guarda, que tras el reinicio no aparece en la WiFi del negocio (clave
+equivocada o red que no admite WPA2: la impresora no ofrece WPA3) y que no se puede crear el punto de acceso. Sin el
+permiso de red local de Android, contesta `local_network_permission_denied`, como la búsqueda. En un ordenador la marca
+no se ofrece.
+Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F34, PRINTING-F27 (ERPlora/hub)
+QA: ninguno todavía

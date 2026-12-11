@@ -210,7 +210,7 @@ tests `tests/shell_surface.rs`, `app_update_channel.rs` y `notice_tap.rs`.
 | `erplora_open_drawer` | SDK → `print-on-sale.ts` | ui `src/shell/device-printer.ts` | F21 | PRINTING-F13, SALES-F01, HUB-F207 |
 | `erplora_set_device_role` | SDK → Impresión, `print-host.ts` | **nadie** | F17, F18 | PRINTING-F04 |
 | `erplora_add_network_printer` | SDK → Impresión | **nadie** | F14 | PRINTING-F03 |
-| `erplora_printer_setup_brands`, `erplora_find_printers_to_set_up`, `erplora_set_up_network_printer` | — (no existían) | **nadie** todavía: las llamará «Configurar mi impresora de red» de Impresión › Impresoras | F34 | Pendiente de enlazar: printing |
+| `erplora_printer_setup_brands`, `erplora_find_printers_to_set_up`, `erplora_set_up_network_printer` | — (no existían) | hub `apps/printing/frontend/lib/setup.ts` («Configurar mi impresora de red» de Impresión › Impresoras) | F34 | PRINTING-F25 |
 | `erplora_set_device_name`, `erplora_remove_device` | nadie | **nadie** | F17 | — |
 | `erplora_notify` | `bridge-transport.ts`, SDK `notify` | ui `src/shell/device-notices.ts` | F24 | KITCHEN-F05, HUB-F60 |
 | `erplora_take_notice_tap` | `main.ts:342-345` | ui `src/shell/device-notices.ts` | F25 | — |
@@ -264,6 +264,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F33 | Leer en voz alta las respuestas del asistente con la voz del sistema (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F35 | Preparar una tablet Android para entregarla y que arranque en ERPlora | parcial | [workflow/instalar-y-enlazar.md](workflow/instalar-y-enlazar.md) |
+| HUB_APP-F36 | Poner en marcha una impresora WiFi recién sacada de la caja (Android) | no hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 
 ## Cobertura contra la referencia
 
@@ -282,7 +283,8 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Pantalla sin conexión y vuelta sola | hecho | F11 |
 | Buscar impresoras (red, Bluetooth, USB) | parcial: Bluetooth negado sin aviso | F13 |
 | Añadir por IP | hecho | F14 |
-| Poner en automático una impresora nueva (Iggual) | no hecho: el motor existe, falta la pantalla | F34 |
+| Poner en automático una impresora nueva (Iggual) | hecho | F34 |
+| Poner en marcha una impresora WiFi nueva (iggual TP EASY 80 WiFi) | no hecho | F36 |
 | Impresora Bluetooth | parcial: no se empareja desde ERPlora | F15 |
 | Impresora USB | parcial / no hecho en Windows | F16 |
 | Nombre, función y quitar impresora | parcial | F17 |
