@@ -71,6 +71,12 @@ const REQUIRED: &[&str] = &[
     // dialog, the page gets PERMISSION_DENIED, and a personal-device clock-in is rejected forever.
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.ACCESS_COARSE_LOCATION",
+    // Giving a WiFi printer the shop's WiFi from the tablet: joining the open network the printer
+    // broadcasts (`ConnectivityManager.requestNetwork`), and reading the name of the WiFi the
+    // tablet is on to fill in the shop's. Install-time `normal` permissions: no dialog, but without
+    // the declaration the request throws and the name is never read.
+    "android.permission.CHANGE_NETWORK_STATE",
+    "android.permission.ACCESS_WIFI_STATE",
 ];
 
 /// What no manifest may declare: Google Play refuses every build with a foreground-service

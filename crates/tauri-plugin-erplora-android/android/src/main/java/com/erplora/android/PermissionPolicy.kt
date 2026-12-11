@@ -26,6 +26,10 @@ object PermissionPolicy {
     const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
     const val BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT"
 
+    /** Asked for only to read the WiFi's name ([PrinterNetwork.locationToAsk]), never in [required]. */
+    const val ACCESS_FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION"
+    const val ACCESS_COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
+
     /** Android 13 — before it, notifications are granted out of the box. */
     const val SDK_NOTIFICATIONS = 33
 

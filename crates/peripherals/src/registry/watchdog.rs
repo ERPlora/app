@@ -2,11 +2,10 @@
 //! network by MAC, to follow them when DHCP has moved them to a new IP.
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use crate::discovery::sweep::{local_subnet_prefixes, sweep_targets};
-use crate::discovery::{announced_printers, ask_printers, AnnouncedPrinter};
+use crate::discovery::{announced_printers, ask_printers, AnnounceTargets, AnnouncedPrinter};
 use crate::protocol::Device;
 use crate::registry::mac::get_mac_for_ip;
 use crate::registry::DeviceRegistry;
@@ -50,7 +49,7 @@ pub struct Watchdog {
     events: Option<tokio::sync::mpsc::UnboundedSender<WatchdogEvent>>,
     /// Where the printers are asked for their MAC; `None` is the broadcast address of each network
     /// the device is on at that moment.
-    announce_to: Option<Vec<SocketAddr>>,
+    announce_to: Option<AnnounceTargets>,
 }
 
 impl Watchdog {
@@ -256,6 +255,7 @@ pub async fn tcp_check(host: &str, port: u16, timeout_ms: u64) -> bool {
 mod tests {
     use super::*;
     use crate::print_target::NetworkTarget;
+    use crate::test_support::{hiflying_module, WIFI_MODULE_ANSWER, WIFI_PRINTER_MAC};
 
     // ── tcp_check: the watchdog's reachability probe ────────────────────────────────────────────
 
@@ -336,12 +336,47 @@ mod tests {
         reply.extend([0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01, 0x3C, 0x00]);
         let module = crate::test_support::zywell_module_answering(reply).await;
         let mut watchdog = Watchdog::new(WatchdogConfig::default());
-        watchdog.announce_to = Some(vec![module]);
+        watchdog.announce_to = Some(AnnounceTargets { zywell: vec![module], hiflying: Vec::new() });
 
         watchdog.recovery_scan(&registry).await;
 
         assert_eq!(registry.get(BAR).unwrap().ip, "127.0.0.1");
         assert_eq!(registry.current_target(at("10.0.0.20")), at("127.0.0.1"));
+    }
+
+    async fn wifi_module_answering(answer: &str) -> AnnounceTargets {
+        let module = hiflying_module(answer, Duration::ZERO).await;
+        AnnounceTargets { zywell: Vec::new(), hiflying: vec![module.address] }
+    }
+
+    #[tokio::test]
+    async fn the_recovery_scan_follows_a_wifi_printer_the_router_moved() {
+        // A WiFi printer does not answer the cable printers' question, and Android reads no ARP:
+        // its own module's answer is what says where it is now.
+        let registry = temp_registry("recovery-wifi");
+        registry.register(Some(WIFI_PRINTER_MAC), "10.0.0.20", 9100, "Kitchen", "network").unwrap();
+        registry.set_status(WIFI_PRINTER_MAC, "offline").unwrap();
+        let mut watchdog = Watchdog::new(WatchdogConfig { arp_recovery: false, ..Default::default() });
+        watchdog.announce_to = Some(wifi_module_answering(WIFI_MODULE_ANSWER).await);
+
+        watchdog.recovery_scan(&registry).await;
+
+        let device = registry.get(WIFI_PRINTER_MAC).unwrap();
+        assert_eq!((device.ip.as_str(), device.status.as_str()), ("127.0.0.1", "online"));
+        assert_eq!(registry.current_target(at("10.0.0.20")), at("127.0.0.1"));
+    }
+
+    #[tokio::test]
+    async fn a_wifi_printer_nobody_registered_moves_no_printer() {
+        let registry = temp_registry("recovery-wifi-unknown");
+        registry.register(Some(BAR), "10.0.0.20", 9100, "Bar", "network").unwrap();
+        let mut watchdog = Watchdog::new(WatchdogConfig { arp_recovery: false, ..Default::default() });
+        watchdog.announce_to = Some(wifi_module_answering(WIFI_MODULE_ANSWER).await);
+
+        watchdog.recovery_scan(&registry).await;
+
+        assert_eq!(registry.get(BAR).unwrap().ip, "10.0.0.20");
+        assert_eq!(registry.get_all().len(), 1, "{:?}", registry.get_all());
     }
 
     #[test]
@@ -358,7 +393,8 @@ mod tests {
         let config =
             WatchdogConfig { arp_recovery: false, connect_timeout_ms: 30, ..Default::default() };
         let mut watchdog = Watchdog::new(config);
-        watchdog.announce_to = Some(vec![silent.local_addr().unwrap()]);
+        let silent = vec![silent.local_addr().unwrap()];
+        watchdog.announce_to = Some(AnnounceTargets { zywell: silent.clone(), hiflying: silent });
         let started = Instant::now();
 
         watchdog.recovery_scan(&registry).await;

@@ -14,7 +14,8 @@ use std::time::Duration;
 use tokio::net::UdpSocket;
 use tokio::time::Instant;
 
-use super::setup::PrinterToSetUp;
+use super::setup::{Patience, PrinterToSetUp};
+use super::udp::{ask_for_macs, broadcast_socket, gather, next_answer};
 use super::{AnnouncedPrinter, ANNOUNCE_WINDOW};
 use crate::registry::mac::normalize_mac;
 use crate::{PeripheralError, Result};
@@ -41,14 +42,7 @@ const DHCP_AT: usize = 22;
 /// A `ZY0001SAVE` is as long as an answer.
 const DATAGRAM_LEN: usize = 64;
 
-/// How long a printer gets to answer a question, and to come back after restarting with new
-/// settings: an Iggual comes back with the router's address in about 8 s.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Patience {
-    pub(crate) answer: Duration,
-    pub(crate) comeback: Duration,
-}
-
+/// An Iggual comes back with the router's address in about 8 s.
 pub(crate) const PATIENCE: Patience =
     Patience { answer: ANNOUNCE_WINDOW, comeback: Duration::from_secs(30) };
 
@@ -95,24 +89,7 @@ pub(crate) fn broadcast_targets(prefixes: &[String]) -> Vec<SocketAddr> {
 ///
 /// Never fails: a network it cannot use is logged and leaves the list shorter.
 pub(crate) async fn find(targets: &[SocketAddr], window: Duration) -> Vec<AnnouncedPrinter> {
-    let socket = match broadcast_socket().await {
-        Ok(socket) => socket,
-        Err(e) => {
-            tracing::warn!("cannot open a socket to ask the printers for their MAC: {e}");
-            return Vec::new();
-        }
-    };
-    for target in targets {
-        if let Err(e) = socket.send_to(FIND, target).await {
-            tracing::warn!("cannot ask the printers on {target} for their MAC: {e}");
-        }
-    }
-
-    let found = gather(&socket, window, |reply| Some((mac_in_reply(reply)?, ()))).await;
-    found
-        .into_iter()
-        .map(|(mac, (), from)| AnnouncedPrinter { mac, ip: from.ip().to_string() })
-        .collect()
+    ask_for_macs(targets, FIND, window, mac_in_reply).await
 }
 
 /// Asks `target` for the printers to set up and gathers the answers that arrive within `window`,
@@ -196,12 +173,6 @@ fn is_automatic(reply: &[u8]) -> bool {
     takes_address_from_router(reply) == Some(true)
 }
 
-async fn broadcast_socket() -> std::io::Result<UdpSocket> {
-    let socket = UdpSocket::bind("0.0.0.0:0").await?;
-    socket.set_broadcast(true)?;
-    Ok(socket)
-}
-
 /// Asks `target` and waits up to `window` for the first answer `read` takes.
 async fn ask<T>(
     socket: &UdpSocket,
@@ -211,47 +182,6 @@ async fn ask<T>(
 ) -> Result<Option<(T, SocketAddr)>> {
     socket.send_to(FIND, target).await?;
     Ok(next_answer(socket, Instant::now() + window, read).await)
-}
-
-/// The answers `read` takes among those reaching `socket` within `window`, one per printer, with
-/// where each came from: `read` gives the printer's MAC and what else is wanted from its answer.
-async fn gather<T>(
-    socket: &UdpSocket,
-    window: Duration,
-    read: impl Fn(&[u8]) -> Option<(String, T)>,
-) -> Vec<(String, T, SocketAddr)> {
-    let deadline = Instant::now() + window;
-    let mut found: Vec<(String, T, SocketAddr)> = Vec::new();
-    while let Some(((mac, rest), from)) = next_answer(socket, deadline, &read).await {
-        if !found.iter().any(|(known, ..)| *known == mac) {
-            found.push((mac, rest, from));
-        }
-    }
-    found
-}
-
-/// What `read` makes of the first datagram it takes among those reaching `socket` before
-/// `deadline`, with where that datagram came from.
-async fn next_answer<T>(
-    socket: &UdpSocket,
-    deadline: Instant,
-    read: impl Fn(&[u8]) -> Option<T>,
-) -> Option<(T, SocketAddr)> {
-    let mut buf = [0u8; 512];
-    loop {
-        match tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await {
-            Err(_) => return None,
-            Ok(Err(e)) => {
-                // Windows reports an earlier datagram nobody took as an error on the next read.
-                tracing::debug!("an answer from the printers could not be read: {e}");
-            }
-            Ok(Ok((len, from))) => {
-                if let Some(answer) = read(&buf[..len]) {
-                    return Some((answer, from));
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]

@@ -4,12 +4,20 @@
 //! comes back at that address it is registered by its MAC, ready to be given its role.
 //!
 //! One brand, one protocol module with those two steps. Only the brands listed here are offered.
+//!
+//! A printer with WiFi and no cable leaves the factory off the shop's network altogether; after a
+//! factory reset it broadcasts an open WiFi of its own. The device joins it for a moment, gives the
+//! printer the shop's WiFi and restarts it ([`set_up_wifi_printer`]); it is then found and
+//! registered on the shop's network by its MAC, like the others.
 
+use std::future::Future;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::zywell::{self, Patience};
+use super::hiflying::{self, AccessPointPlan};
+use super::zywell;
 use super::{AnnouncedPrinter, LocalNetworkAccess};
 use crate::protocol::PrinterInfo;
 use crate::registry::DeviceRegistry;
@@ -21,16 +29,25 @@ use crate::{PeripheralError, Result, ESCPOS_NETWORK_PORT};
 pub enum Brand {
     /// Iggual thermal printers, whose Ethernet board is a Zywell module.
     Iggual,
+    /// The Iggual TP EASY 80 WiFi, whose WiFi board is a Hi-Flying module.
+    IggualWifi,
 }
 
 impl Brand {
-    const ALL: [Self; 1] = [Self::Iggual];
+    const ALL: [Self; 2] = [Self::Iggual, Self::IggualWifi];
 
     /// How the brand is written on screen and in the name of a printer set up.
     fn name(self) -> &'static str {
         match self {
             Self::Iggual => "Iggual",
+            Self::IggualWifi => "Iggual WiFi",
         }
+    }
+
+    /// Whether its printers leave the factory off the shop's network, on a WiFi of their own that
+    /// the device has to join to give them the shop's.
+    fn on_its_own_wifi(self) -> bool {
+        matches!(self, Self::IggualWifi)
     }
 }
 
@@ -41,9 +58,14 @@ pub struct BrandInfo {
     pub name: &'static str,
 }
 
-/// The brands the app can set up: the only ones the screen offers.
-pub fn brands() -> Vec<BrandInfo> {
-    Brand::ALL.iter().map(|&brand| BrandInfo { id: brand, name: brand.name() }).collect()
+/// The brands the app can set up: the only ones the screen offers. A printer on a WiFi of its own
+/// only on a device that can join that WiFi (`joins_printer_wifi`).
+pub fn brands(joins_printer_wifi: bool) -> Vec<BrandInfo> {
+    Brand::ALL
+        .iter()
+        .filter(|brand| joins_printer_wifi || !brand.on_its_own_wifi())
+        .map(|&brand| BrandInfo { id: brand, name: brand.name() })
+        .collect()
 }
 
 /// A printer that answered the question for printers to set up: its MAC, the address it answered
@@ -74,6 +96,50 @@ pub async fn set_up_network_printer(
     Setup::of(brand).set_up(registry, mac).await
 }
 
+/// The shop's WiFi a printer is given. The key goes to the printer and nowhere else: never into a
+/// log or an error.
+pub struct ShopWifi {
+    pub ssid: String,
+    pub key: String,
+}
+
+/// Where the set-up of a printer on a WiFi of its own is, for the screen to say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupStep {
+    /// Joining the printer's own network: the system may ask the person first.
+    Connecting,
+    /// The printer took the settings and restarts: it is awaited on the shop's network.
+    Searching,
+}
+
+/// Gives the printer of `brand`, out of the box on a WiFi of its own, the shop's `wifi`: `join`
+/// joins the printer's network, does what the plan says there and answers what the printer said
+/// to each datagram. Then waits for the printer on the shop's network and registers it there by
+/// its MAC, answering it as [`set_up_network_printer`] does. `step` hears where it is.
+pub async fn set_up_wifi_printer<J, F>(
+    registry: &DeviceRegistry,
+    brand: Brand,
+    wifi: &ShopWifi,
+    access: LocalNetworkAccess,
+    join: J,
+    step: impl Fn(SetupStep),
+) -> Result<PrinterInfo>
+where
+    J: FnOnce(AccessPointPlan) -> F,
+    F: Future<Output = Result<Vec<Option<String>>>>,
+{
+    Setup::of(brand).give_wifi(registry, wifi, access, join, step).await
+}
+
+/// How long a printer gets to answer a question, and to come back after restarting with new
+/// settings.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Patience {
+    pub(crate) answer: Duration,
+    pub(crate) comeback: Duration,
+}
+
 /// Where a brand's printers are asked and how long they get to answer and to come back.
 struct Setup {
     brand: Brand,
@@ -87,6 +153,9 @@ impl Setup {
             Brand::Iggual => {
                 Self { brand, target: zywell::SETUP_TARGET, patience: zywell::PATIENCE }
             }
+            Brand::IggualWifi => {
+                Self { brand, target: hiflying::NETWORK_TARGET, patience: hiflying::PATIENCE }
+            }
         }
     }
 
@@ -98,13 +167,49 @@ impl Setup {
         }
         match self.brand {
             Brand::Iggual => zywell::find_to_set_up(self.target, self.patience.answer).await,
+            // Out of the box it is on a WiFi of its own: nothing of it answers here.
+            Brand::IggualWifi => Ok(Vec::new()),
         }
+    }
+
+    async fn give_wifi<J, F>(
+        &self,
+        registry: &DeviceRegistry,
+        wifi: &ShopWifi,
+        access: LocalNetworkAccess,
+        join: J,
+        step: impl Fn(SetupStep),
+    ) -> Result<PrinterInfo>
+    where
+        J: FnOnce(AccessPointPlan) -> F,
+        F: Future<Output = Result<Vec<Option<String>>>>,
+    {
+        let plan = match self.brand {
+            Brand::IggualWifi => hiflying::access_point_plan(&wifi.ssid, &wifi.key),
+            Brand::Iggual => {
+                let name = self.brand.name();
+                return Err(PeripheralError::InvalidPayload(format!("{name} is not given a WiFi")));
+            }
+        };
+        if let LocalNetworkAccess::Denied { permission } = access {
+            return Err(PeripheralError::LocalNetworkPermissionDenied(permission));
+        }
+        step(SetupStep::Connecting);
+        let answers = join(plan).await?;
+        let mac = hiflying::mac_in_answers(&answers).ok_or_else(|| {
+            PeripheralError::SettingsNotSaved("the printer did not answer on its own network".into())
+        })?;
+        step(SetupStep::Searching);
+        self.set_up(registry, &mac).await
     }
 
     async fn set_up(&self, registry: &DeviceRegistry, mac: &str) -> Result<PrinterInfo> {
         let printer = match self.brand {
             Brand::Iggual => {
                 zywell::switch_to_automatic_at(self.target, mac, self.patience).await?
+            }
+            Brand::IggualWifi => {
+                hiflying::await_on_network(self.target, mac, self.patience).await?
             }
         };
         register(registry, self.brand, &printer)
@@ -135,14 +240,14 @@ fn register(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::cell::{Cell, RefCell};
 
     use serde_json::json;
 
     use super::*;
     use crate::test_support::{
-        bytes, temp_registry, zywell_module_answering, zywell_module_with_settings, AfterSave,
-        FACTORY_REPLY, IGGUAL_MAC, IGGUAL_REPLY,
+        bytes, hiflying_module, temp_registry, zywell_module_answering, zywell_module_with_settings,
+        AfterSave, FACTORY_REPLY, IGGUAL_MAC, IGGUAL_REPLY, WIFI_MODULE_ANSWER, WIFI_PRINTER_MAC,
     };
 
     const QUICK: Patience =
@@ -151,6 +256,14 @@ mod tests {
     fn iggual_at(target: SocketAddr) -> Setup {
         Setup { brand: Brand::Iggual, target, patience: QUICK }
     }
+
+    fn iggual_wifi_at(target: SocketAddr) -> Setup {
+        Setup { brand: Brand::IggualWifi, target, patience: QUICK }
+    }
+
+    /// A port on loopback nothing answers at.
+    const NETWORK_NOBODY_LISTENS_ON: SocketAddr =
+        SocketAddr::V4(std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 9));
 
     fn coming_back_in_automatic() -> AfterSave {
         AfterSave {
@@ -166,14 +279,29 @@ mod tests {
 
     #[test]
     fn the_screen_is_offered_only_the_brands_the_app_can_set_up() {
-        let offered = serde_json::to_value(brands()).unwrap();
+        let offered = serde_json::to_value(brands(false)).unwrap();
 
         assert_eq!(offered, json!([{ "id": "iggual", "name": "Iggual" }]));
     }
 
     #[test]
+    fn a_device_that_joins_a_printer_wifi_is_offered_the_wifi_printers_too() {
+        let offered = serde_json::to_value(brands(true)).unwrap();
+
+        assert_eq!(
+            offered,
+            json!([
+                { "id": "iggual", "name": "Iggual" },
+                { "id": "iggual_wifi", "name": "Iggual WiFi" },
+            ])
+        );
+    }
+
+    #[test]
     fn the_page_names_a_brand_by_its_id() {
         assert_eq!(serde_json::from_value::<Brand>(json!("iggual")).unwrap(), Brand::Iggual);
+        let wifi = serde_json::from_value::<Brand>(json!("iggual_wifi")).unwrap();
+        assert_eq!(wifi, Brand::IggualWifi);
         let unknown = serde_json::from_value::<Brand>(json!("epson"));
         assert!(unknown.is_err(), "a brand the app cannot set up: {unknown:?}");
     }
@@ -199,6 +327,176 @@ mod tests {
         assert_eq!(setup.target.to_string(), "255.255.255.255:1460");
         assert_eq!(setup.patience.answer, super::super::ANNOUNCE_WINDOW);
         assert_eq!(setup.patience.comeback, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn an_iggual_wifi_is_awaited_on_the_shop_network_by_the_limited_broadcast() {
+        // It joins the shop's WiFi 20 to 40 s after its restart.
+        let setup = Setup::of(Brand::IggualWifi);
+
+        assert_eq!(setup.target.to_string(), "255.255.255.255:48899");
+        assert_eq!(setup.patience.comeback, Duration::from_secs(60));
+    }
+
+    #[tokio::test]
+    async fn a_wifi_printer_out_of_the_box_answers_no_search_on_the_device_network() {
+        // It is on a network of its own until it is given the shop's WiFi.
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::ZERO).await;
+        let started = std::time::Instant::now();
+
+        let found = iggual_wifi_at(module.address).find(LocalNetworkAccess::Granted).await.unwrap();
+
+        assert!(found.is_empty(), "{found:?}");
+        assert_eq!(module.greetings(), 0, "the network was asked");
+        assert!(started.elapsed() < QUICK.answer, "the person waited for answers");
+    }
+
+    #[tokio::test]
+    async fn an_iggual_wifi_on_the_shop_network_is_registered_by_its_mac() {
+        let registry = temp_registry("setup-wifi-registered");
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::ZERO).await;
+
+        let printer = iggual_wifi_at(module.address).set_up(&registry, WIFI_PRINTER_MAC).await.unwrap();
+
+        assert_eq!(printer.id, "network:127.0.0.1:9100");
+        assert_eq!(printer.name, "Iggual WiFi (127.0.0.1)");
+        assert_eq!(printer.mac.as_deref(), Some(WIFI_PRINTER_MAC));
+        assert!(registry.get(WIFI_PRINTER_MAC).is_some(), "not registered by its MAC");
+    }
+
+    // ── Giving a printer on a WiFi of its own the shop's ─────────────────────────────────────
+
+    fn shop_wifi() -> ShopWifi {
+        ShopWifi { ssid: "Bar Pepe".into(), key: "clave-del-bar".into() }
+    }
+
+    fn said(answers: &[Option<&str>]) -> Vec<Option<String>> {
+        answers.iter().map(|answer| answer.map(str::to_owned)).collect()
+    }
+
+    #[tokio::test]
+    async fn an_iggual_wifi_given_the_shop_wifi_is_registered_where_it_appears() {
+        let registry = temp_registry("wifi-given");
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::from_millis(200)).await;
+        let (steps, mut visited) = (RefCell::new(Vec::new()), None);
+        let join = |plan: AccessPointPlan| {
+            visited = Some(serde_json::to_value(plan).unwrap());
+            std::future::ready(Ok(said(&[Some("0.0.0.0,A4B039F38318,WF-B30D"), None, Some("+ok")])))
+        };
+        let step = |step| steps.borrow_mut().push(step);
+
+        let printer = iggual_wifi_at(module.address)
+            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, step)
+            .await
+            .unwrap();
+
+        let visited = visited.expect("the printer's network was not joined");
+        assert_eq!(visited["ssid"], "Printer");
+        let body = visited["form"]["body"].as_str().unwrap();
+        assert!(body.starts_with("wifi_ssid=Bar+Pepe&wifi_key=clave-del-bar&"), "{body}");
+        assert_eq!(*steps.borrow(), [SetupStep::Connecting, SetupStep::Searching]);
+        assert_eq!(printer.name, "Iggual WiFi (127.0.0.1)");
+        assert_eq!(printer.mac.as_deref(), Some(WIFI_PRINTER_MAC));
+        let device = registry.get(WIFI_PRINTER_MAC).expect("registered by its MAC");
+        assert_eq!((device.ip.as_str(), device.port), ("127.0.0.1", 9100));
+    }
+
+    #[tokio::test]
+    async fn without_the_printer_network_the_set_up_says_so_and_registers_nothing() {
+        // Not in range, not reset to its factory settings, or the person said no to joining it.
+        let registry = temp_registry("wifi-no-network");
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::ZERO).await;
+        let steps = RefCell::new(Vec::new());
+        let join = |_| {
+            let unavailable = PeripheralError::PrinterNetworkUnavailable("not found".into());
+            std::future::ready(Err(unavailable))
+        };
+
+        let outcome = iggual_wifi_at(module.address)
+            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |step| {
+                steps.borrow_mut().push(step)
+            })
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("printer_network_unavailable"));
+        assert_eq!(*steps.borrow(), [SetupStep::Connecting]);
+        assert_eq!(module.greetings(), 0, "the shop's network was searched");
+        assert!(registry.get_all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_printer_that_does_not_answer_on_its_own_network_did_not_take_its_settings() {
+        let registry = temp_registry("wifi-no-answer");
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::ZERO).await;
+        let join = |_| std::future::ready(Ok(said(&[None, None, None])));
+
+        let outcome = iggual_wifi_at(module.address)
+            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |_| ())
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("printer_settings_not_saved"));
+        assert_eq!(module.greetings(), 0, "the shop's network was searched");
+        assert!(registry.get_all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_printer_that_never_appears_on_the_shop_network_is_unreachable() {
+        // A wrong key, or a network the printer cannot join.
+        let registry = temp_registry("wifi-never-there");
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::from_secs(60)).await;
+        let join = |_| std::future::ready(Ok(said(&[Some(WIFI_MODULE_ANSWER)])));
+
+        let outcome = iggual_wifi_at(module.address)
+            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |_| ())
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("printer_unreachable"));
+        assert!(module.greetings() > 0, "the shop's network was not searched");
+        assert!(registry.get_all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn without_the_local_network_no_printer_network_is_joined() {
+        let registry = temp_registry("wifi-denied");
+        let denied = LocalNetworkAccess::Denied {
+            permission: "android.permission.ACCESS_LOCAL_NETWORK".into(),
+        };
+        let joined = Cell::new(false);
+        let join = |_| {
+            joined.set(true);
+            std::future::ready(Ok(Vec::new()))
+        };
+
+        let outcome = iggual_wifi_at(NETWORK_NOBODY_LISTENS_ON)
+            .give_wifi(&registry, &shop_wifi(), denied, join, |_| ())
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("local_network_permission_denied"));
+        assert!(!joined.get(), "the printer's network was joined anyway");
+    }
+
+    #[tokio::test]
+    async fn a_printer_on_the_shop_cable_is_not_given_a_wifi() {
+        let registry = temp_registry("wifi-wired");
+        let joined = Cell::new(false);
+        let join = |_| {
+            joined.set(true);
+            std::future::ready(Ok(Vec::new()))
+        };
+
+        let outcome = iggual_at(NETWORK_NOBODY_LISTENS_ON)
+            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |_| ())
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("invalid_payload"));
+        assert!(!joined.get(), "a printer on the cable was sent a WiFi");
+    }
+
+    #[test]
+    fn the_steps_reach_the_screen_by_their_keys() {
+        let steps = serde_json::to_value([SetupStep::Connecting, SetupStep::Searching]).unwrap();
+
+        assert_eq!(steps, json!(["connecting", "searching"]));
     }
 
     #[tokio::test]

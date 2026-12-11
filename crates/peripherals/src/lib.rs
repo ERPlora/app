@@ -52,6 +52,13 @@ pub enum PeripheralError {
     /// The system does not let the app on the local network: no printer there can be asked.
     #[error("local network permission denied: {0}")]
     LocalNetworkPermissionDenied(String),
+    /// The device could not join the network a printer broadcasts out of the box: not in range,
+    /// not at its factory settings, or the person said no to joining it.
+    #[error("printer network unavailable: {0}")]
+    PrinterNetworkUnavailable(String),
+    /// The printer did not answer on its own network, or did not take the settings it was sent.
+    #[error("printer settings not saved: {0}")]
+    SettingsNotSaved(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -71,6 +78,8 @@ impl PeripheralError {
             Self::UnknownDocumentType(_) => "unknown_document_type",
             Self::InvalidPayload(_) => "invalid_payload",
             Self::LocalNetworkPermissionDenied(_) => discovery::LOCAL_NETWORK_PERMISSION_DENIED,
+            Self::PrinterNetworkUnavailable(_) => "printer_network_unavailable",
+            Self::SettingsNotSaved(_) => "printer_settings_not_saved",
             Self::Io(_) => "io_error",
             Self::Json(_) => "invalid_payload",
         }

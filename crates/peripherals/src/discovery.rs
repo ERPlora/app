@@ -9,9 +9,11 @@
 //! `registry::DeviceRegistry`: the MAC the printer gives when asked with its maker's broadcast
 //! ([`zywell`]) or, failing that, the one ARP resolves.
 
+pub mod hiflying;
 pub mod mdns;
 pub mod setup;
 pub mod sweep;
+mod udp;
 pub mod zywell;
 
 use std::collections::HashSet;
@@ -63,15 +65,34 @@ pub struct AnnouncedPrinter {
 /// milliseconds.
 pub(crate) const ANNOUNCE_WINDOW: Duration = Duration::from_millis(1500);
 
+/// Where the printers are asked for their MAC, by the maker's protocol their board speaks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AnnounceTargets {
+    pub(crate) zywell: Vec<SocketAddr>,
+    pub(crate) hiflying: Vec<SocketAddr>,
+}
+
+/// Each protocol's broadcast on the device's /24 networks (`prefixes`).
+pub(crate) fn announce_targets(prefixes: &[String]) -> AnnounceTargets {
+    AnnounceTargets {
+        zywell: zywell::broadcast_targets(prefixes),
+        hiflying: vec![hiflying::NETWORK_TARGET],
+    }
+}
+
 /// Asks the printers on the device's networks for their MAC with their maker's broadcast. ARP
 /// cannot give it on Android, which keeps the neighbour table to itself.
 pub async fn announced_printers() -> Vec<AnnouncedPrinter> {
-    ask_printers(&zywell::broadcast_targets(&sweep::local_subnet_prefixes())).await
+    ask_printers(&announce_targets(&sweep::local_subnet_prefixes())).await
 }
 
-/// Asks the printers at `targets` for their MAC.
-pub(crate) async fn ask_printers(targets: &[SocketAddr]) -> Vec<AnnouncedPrinter> {
-    zywell::find(targets, ANNOUNCE_WINDOW).await
+/// Asks the printers at `targets` for their MAC, in every maker's protocol at once.
+pub(crate) async fn ask_printers(targets: &AnnounceTargets) -> Vec<AnnouncedPrinter> {
+    let (wired, wifi) = tokio::join!(
+        zywell::find(&targets.zywell, ANNOUNCE_WINDOW),
+        hiflying::find(&targets.hiflying, ANNOUNCE_WINDOW),
+    );
+    wired.into_iter().chain(wifi).collect()
 }
 
 /// Outcome of a discovery run.
@@ -284,6 +305,16 @@ fn register_found(
 mod tests {
     use super::*;
     use crate::test_support::temp_registry;
+
+    #[test]
+    fn the_printers_are_asked_in_each_maker_protocol() {
+        let targets = announce_targets(&["192.168.100".to_string()]);
+
+        let asked = |targets: &[SocketAddr]| targets.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert_eq!(asked(&targets.zywell), ["192.168.100.255:1460"]);
+        // The WiFi module answers the limited broadcast.
+        assert_eq!(asked(&targets.hiflying), ["255.255.255.255:48899"]);
+    }
 
     // ── "No permission" is not "no printers" ──────────────────────────────────────────────────
     //

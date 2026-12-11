@@ -428,6 +428,7 @@ mod tests {
             "erplora_open_drawer",
             "erplora_discover_printers",
             "erplora_add_network_printer",
+            "erplora_set_up_wifi_printer",
             "erplora_nfc_read",
             "open_external_url",
             "save_download",

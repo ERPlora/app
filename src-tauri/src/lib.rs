@@ -164,6 +164,9 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         printer_setup::erplora_printer_setup_brands,
         printer_setup::erplora_find_printers_to_set_up,
         printer_setup::erplora_set_up_network_printer,
+        // Giving a printer that broadcasts a WiFi of its own the shop's WiFi.
+        printer_setup::erplora_current_wifi,
+        printer_setup::erplora_set_up_wifi_printer,
         hardware::erplora_set_device_name,
         hardware::erplora_remove_device,
         notices::erplora_notify,

@@ -277,6 +277,52 @@ pub(crate) const FACTORY_REPLY: &str = "5a5930303031464f554e4400522caa32c53c00c0
 /// The MAC of that printer.
 pub(crate) const IGGUAL_MAC: &str = "00:52:2C:AA:32:C5";
 
+/// A Hi-Flying WiFi module on loopback, and how many times it was greeted.
+pub(crate) struct FakeWifiModule {
+    pub(crate) address: std::net::SocketAddr,
+    greetings: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl FakeWifiModule {
+    /// How many `HF-A11ASSISTHREAD` it took.
+    pub(crate) fn greetings(&self) -> usize {
+        self.greetings.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// A Hi-Flying WiFi module on loopback that answers every `HF-A11ASSISTHREAD` with `answer` once
+/// `joins_after` has passed, the way a printer appears on the shop's WiFi a while after its
+/// restart. It answers from its own address, as the real one does.
+pub(crate) async fn hiflying_module(answer: &str, joins_after: std::time::Duration) -> FakeWifiModule {
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let module = FakeWifiModule {
+        address: socket.local_addr().unwrap(),
+        greetings: std::sync::Arc::default(),
+    };
+    let (greeted, answer) = (module.greetings.clone(), answer.to_owned());
+    let joined_at = tokio::time::Instant::now() + joins_after;
+    tokio::spawn(async move {
+        let mut buf = [0u8; 64];
+        while let Ok((len, from)) = socket.recv_from(&mut buf).await {
+            if &buf[..len] != b"HF-A11ASSISTHREAD" {
+                continue;
+            }
+            greeted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if tokio::time::Instant::now() >= joined_at {
+                let _ = socket.send_to(answer.as_bytes(), from).await;
+            }
+        }
+    });
+    module
+}
+
+/// The answer of the Iggual TP EASY 80 WiFi (module `WF-B30D`) on a shop's WiFi, as seen on the
+/// bench: its address, its MAC without separators and its model.
+pub(crate) const WIFI_MODULE_ANSWER: &str = "192.168.100.37,A4B039F38318,WF-B30D";
+
+/// The MAC of that printer, as the registry keys it.
+pub(crate) const WIFI_PRINTER_MAC: &str = "A4:B0:39:F3:83:18";
+
 /// The bytes a hex capture stands for.
 pub(crate) fn bytes(hex: &str) -> Vec<u8> {
     (0..hex.len())

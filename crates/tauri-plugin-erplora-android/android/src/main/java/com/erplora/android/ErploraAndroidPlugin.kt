@@ -19,7 +19,6 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
-import app.tauri.plugin.Plugin
 import java.io.File
 import java.util.Locale
 
@@ -43,19 +42,19 @@ class WatchNoticeTapsArgs {
  * The class is glue: the decisions live in pure functions, tested on the JVM without an emulator.
  */
 @TauriPlugin(
-    // The ALIAS IS the permission string, on purpose: what `check_permissions` returns reads the
-    // same as what `dumpsys` says, with no second naming scheme to maintain.
-    //
-    // Declaring them here is NOT decoration: `requestPermissionForAliases` resolves the alias
-    // against this annotation and, when it is not found, **does nothing** — no dialog, no
-    // exception, and the `invoke` hangs forever. A test checks it against `PermissionPolicy`.
+    // The ALIAS IS the permission string, on purpose: what `check_permissions` returns reads the same as
+    // what `dumpsys` says, with no second naming scheme to maintain. Declaring them here is NOT decoration:
+    // `requestPermissionForAliases` resolves the alias against this annotation and, when it is not found,
+    // **does nothing** — no dialog, no exception, and the `invoke` hangs forever. Tests check it.
     permissions = [
         Permission(strings = [PermissionPolicy.POST_NOTIFICATIONS], alias = PermissionPolicy.POST_NOTIFICATIONS),
         Permission(strings = [PermissionPolicy.ACCESS_LOCAL_NETWORK], alias = PermissionPolicy.ACCESS_LOCAL_NETWORK),
         Permission(strings = [PermissionPolicy.BLUETOOTH_CONNECT], alias = PermissionPolicy.BLUETOOTH_CONNECT),
+        Permission(strings = [PermissionPolicy.ACCESS_FINE_LOCATION], alias = PermissionPolicy.ACCESS_FINE_LOCATION),
+        Permission(strings = [PermissionPolicy.ACCESS_COARSE_LOCATION], alias = PermissionPolicy.ACCESS_COARSE_LOCATION),
     ]
 )
-class ErploraAndroidPlugin(private val activity: Activity) : Plugin(activity) {
+class ErploraAndroidPlugin(private val activity: Activity) : PrinterNetworkCommands(activity) {
 
     /**
      * The system's voice for the assistant's «Read aloud» (the Android WebView
