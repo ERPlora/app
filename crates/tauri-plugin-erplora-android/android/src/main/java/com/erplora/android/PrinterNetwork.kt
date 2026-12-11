@@ -1,0 +1,202 @@
+package com.erplora.android
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
+import androidx.annotation.RequiresApi
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.Closeable
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * A printer's own WiFi network, on Android. After a factory reset the printer broadcasts an open
+ * network that has no internet, so the system never uses it on its own: the app asks for it with a
+ * [WifiNetworkSpecifier] (the system asks the person first) and talks to the printer through that
+ * [Network] only. Once the work is done the network is let go and the device goes back to its WiFi.
+ */
+object PrinterNetwork {
+    /**
+     * How long the system looks for the printer's network, the person included. A printer as
+     * shipped only broadcasts it after a button gesture, and then it takes up to about a minute to
+     * show up. Past it the system answers `onUnavailable`.
+     */
+    const val JOIN_TIMEOUT_MS = 75_000
+
+    fun joinable(context: Context): Boolean =
+        joinable(Build.VERSION.SDK_INT, context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI))
+
+    @JvmStatic
+    fun joinable(sdkInt: Int, hasWifi: Boolean): Boolean = hasWifi && sdkInt >= Build.VERSION_CODES.Q
+
+    /** The WiFi the device is on. The system only says it to an app allowed the device's location. */
+    fun currentSsid(context: Context): String? {
+        val wifi = context.applicationContext.getSystemService(WifiManager::class.java) ?: return null
+        return try {
+            ssidOf(wifi.connectionInfo?.ssid)
+        } catch (e: SecurityException) {
+            null
+        }
+    }
+
+    /** The system quotes a UTF-8 name, and writes any other in hex or as `<unknown ssid>`. */
+    @JvmStatic
+    fun ssidOf(raw: String?): String? =
+        raw?.takeIf { it.length > 2 && it.startsWith('"') && it.endsWith('"') }?.let { it.substring(1, it.length - 1) }
+
+    fun join(context: Context, invoke: Invoke) {
+        // Arguments that do not read are refused without the parser's words, which could repeat the WiFi key.
+        val args = try {
+            invoke.parseArgs(JoinPrinterNetworkArgs::class.java)
+        } catch (e: Exception) {
+            invoke.reject("joinPrinterNetwork got arguments it cannot read")
+            return
+        }
+        if (!joinable(context)) {
+            invoke.reject("this device cannot join a printer's network", ModuleVisit.PRINTER_NETWORK_UNAVAILABLE)
+            return
+        }
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val callback = JoinCallback(args, invoke) { callback -> runCatching { connectivity.unregisterNetworkCallback(callback) } }
+        try {
+            connectivity.requestNetwork(request(args.ssid), callback, JOIN_TIMEOUT_MS)
+        } catch (e: RuntimeException) {
+            callback.refuse("the printer's network could not be asked for (${e.javaClass.simpleName})")
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun request(ssid: String): NetworkRequest =
+        NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(WifiNetworkSpecifier.Builder().setSsid(ssid).build())
+            .build()
+}
+
+/**
+ * Answers the invoke once: with what the module said, or why the printer's network failed. The
+ * work goes off the callback's thread; [release] lets the network request go.
+ */
+private class JoinCallback(
+    private val args: JoinPrinterNetworkArgs,
+    private val invoke: Invoke,
+    release: (JoinCallback) -> Unit,
+) : ConnectivityManager.NetworkCallback() {
+    private val attempt = JoinAttempt { release(this) }
+
+    override fun onAvailable(network: Network) {
+        Thread { attempt.joined { visit(network) } }.start()
+    }
+
+    /** Not found in time, or the person said no. */
+    override fun onUnavailable() = refuse("the printer's network was not found or not accepted")
+
+    fun refuse(why: String) = attempt.missed { invoke.reject(why, ModuleVisit.PRINTER_NETWORK_UNAVAILABLE) }
+
+    private fun visit(network: Network) {
+        try {
+            val answers = NetworkModuleLink(network, args.module).use { link ->
+                ModuleVisit.run(args.form, args.module.datagrams.toList(), link)
+            }
+            invoke.resolve(JSObject().put("answers", JSONArray(answers.map { it ?: JSONObject.NULL })))
+        } catch (e: PrinterNetworkFailure) {
+            invoke.reject(e.message, e.code)
+        } catch (e: IOException) {
+            invoke.reject("the printer's module could not be reached (${e.javaClass.simpleName})", ModuleVisit.PRINTER_SETTINGS_NOT_SAVED)
+        } catch (e: RuntimeException) {
+            // On this thread an uncaught exception would close the app.
+            invoke.reject("the printer's network could not be used (${e.javaClass.simpleName})", ModuleVisit.PRINTER_SETTINGS_NOT_SAVED)
+        }
+    }
+}
+
+/** The printer's module, reached through the printer's network only. */
+private class NetworkModuleLink(private val network: Network, module: ModuleArgs) : ModuleLink, Closeable {
+    private val address = InetSocketAddress(module.host, module.port)
+    private val socket = DatagramSocket().also {
+        network.bindSocket(it)
+        it.soTimeout = ANSWER_WINDOW_MS
+    }
+
+    override fun post(form: SettingsFormArgs): Int {
+        val connection = network.openConnection(URL("http", address.hostString, form.port, form.path)) as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = HTTP_TIMEOUT_MS
+            connection.readTimeout = HTTP_TIMEOUT_MS
+            connection.doOutput = true
+            connection.setRequestProperty("Authorization", form.authorization)
+            connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            connection.outputStream.use { it.write(form.body.toByteArray(Charsets.UTF_8)) }
+            return connection.responseCode
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    override fun send(text: String) {
+        val bytes = text.toByteArray(Charsets.US_ASCII)
+        socket.send(DatagramPacket(bytes, bytes.size, address))
+    }
+
+    override fun receive(): String? {
+        val packet = DatagramPacket(ByteArray(ANSWER_BYTES), ANSWER_BYTES)
+        return try {
+            socket.receive(packet)
+            String(packet.data, 0, packet.length, Charsets.US_ASCII)
+        } catch (e: SocketTimeoutException) {
+            null
+        }
+    }
+
+    override fun close() = socket.close()
+
+    private companion object {
+        const val HTTP_TIMEOUT_MS = 10_000
+        const val ANSWER_WINDOW_MS = 1_000
+        const val ANSWER_BYTES = 512
+    }
+}
+
+/**
+ * One attempt at a printer's network: the invoke is answered once, and the network request is let
+ * go on every way out, so the person can try again at once.
+ */
+internal class JoinAttempt(private val release: () -> Unit) {
+    private val answered = AtomicBoolean(false)
+
+    /** The network came up: [visit] runs unless the attempt was already answered, then it is let go. */
+    fun joined(visit: () -> Unit) {
+        if (!answered.compareAndSet(false, true)) return
+        try {
+            visit()
+        } finally {
+            release()
+        }
+    }
+
+    /** Not found in time, or the person said no: [refuse] runs unless already answered; it is let go. */
+    fun missed(refuse: () -> Unit) {
+        try {
+            if (answered.compareAndSet(false, true)) refuse()
+        } finally {
+            release()
+        }
+    }
+}

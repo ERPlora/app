@@ -17,6 +17,15 @@ pub(crate) const PLUGIN_MANIFEST: &str = include_str!("../android/src/main/Andro
 pub(crate) const PERMISSION_POLICY_KT: &str =
     include_str!("../android/src/main/java/com/erplora/android/PermissionPolicy.kt");
 
+/// The Kotlin side of a printer's own network: its commands and argument classes, what it does
+/// there, and how it joins the network.
+pub(crate) const PRINTER_NETWORK_COMMANDS_KT: &str =
+    include_str!("../android/src/main/java/com/erplora/android/PrinterNetworkCommands.kt");
+pub(crate) const MODULE_VISIT_KT: &str =
+    include_str!("../android/src/main/java/com/erplora/android/ModuleVisit.kt");
+pub(crate) const PRINTER_NETWORK_KT: &str =
+    include_str!("../android/src/main/java/com/erplora/android/PrinterNetwork.kt");
+
 /// Everything outside XML comments. Commenting a tag out is the easiest way to "temporarily"
 /// drop a permission, and the edit nobody remembers to undo.
 pub(crate) fn without_comments(xml: &str) -> String {

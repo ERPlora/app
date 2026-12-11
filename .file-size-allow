@@ -1,6 +1,6 @@
 # Code files over their size cap today, checked by scripts/ci/file-size.py. The list only shrinks.
 # <ceiling> <path> <issue>: the ceiling is the file's exact size in lines; a Rust source file takes <production>/<whole file>, "-" for a part within its cap.
-592 crates/tauri-plugin-erplora-android/android/src/main/java/com/erplora/android/ErploraAndroidPlugin.kt erplora-next#78
+591 crates/tauri-plugin-erplora-android/android/src/main/java/com/erplora/android/ErploraAndroidPlugin.kt erplora-next#78
 131 scripts/ci/function-limits.sh erplora-next#78
 525 scripts/ci/play-reviewer-preflight.py erplora-next#78
 213 scripts/release-gate.sh erplora-next#78

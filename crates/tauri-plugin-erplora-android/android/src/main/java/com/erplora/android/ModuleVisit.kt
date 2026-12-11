@@ -1,0 +1,61 @@
+package com.erplora.android
+
+import java.io.IOException
+
+/** How the device reaches a printer's WiFi module once it is on the printer's network. */
+interface ModuleLink {
+    /** Posts [form] to the module's settings page and answers the HTTP status. */
+    fun post(form: SettingsFormArgs): Int
+
+    fun send(text: String)
+
+    /** The next datagram the module sends, or `null` if none comes in time. */
+    fun receive(): String?
+}
+
+/** Why a printer could not be given the shop's WiFi, under the code Rust branches on. */
+class PrinterNetworkFailure(val code: String, message: String, cause: Throwable? = null) :
+    Exception(message, cause)
+
+/**
+ * What the device does on a printer's own network: post the settings form, then send the module
+ * its datagrams in order. The form carries the shop's WiFi key, so no failure repeats it.
+ */
+object ModuleVisit {
+    /** The device could not join the printer's network: not found, or the person said no. */
+    const val PRINTER_NETWORK_UNAVAILABLE = "printer_network_unavailable"
+
+    /** The printer did not answer on its network or did not take the settings. */
+    const val PRINTER_SETTINGS_NOT_SAVED = "printer_settings_not_saved"
+
+    /** A datagram is lost now and then: one that awaits an answer is sent up to this many times. */
+    const val ATTEMPTS = 3
+
+    private const val HTTP_OK = 200
+
+    /** What the module said to each datagram, `null` for none. */
+    fun run(form: SettingsFormArgs, datagrams: List<DatagramArgs>, link: ModuleLink): List<String?> {
+        val status = reach("the printer's settings page could not be reached") { link.post(form) }
+        if (status != HTTP_OK) {
+            throw PrinterNetworkFailure(PRINTER_SETTINGS_NOT_SAVED, "the printer answered HTTP $status to its settings")
+        }
+        return reach("the printer's module could not be reached") { datagrams.map { exchange(it, link) } }
+    }
+
+    private fun exchange(datagram: DatagramArgs, link: ModuleLink): String? {
+        val attempts = if (datagram.awaitsAnswer) ATTEMPTS else 1
+        repeat(attempts) {
+            link.send(datagram.text)
+            if (!datagram.awaitsAnswer) return null
+            link.receive()?.let { return it }
+        }
+        return null
+    }
+
+    private fun <T> reach(failure: String, block: () -> T): T =
+        try {
+            block()
+        } catch (e: IOException) {
+            throw PrinterNetworkFailure(PRINTER_SETTINGS_NOT_SAVED, "$failure (${e.javaClass.simpleName})", e)
+        }
+}

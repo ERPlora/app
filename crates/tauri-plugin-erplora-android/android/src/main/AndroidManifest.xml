@@ -42,6 +42,13 @@
         android:name="android.hardware.wifi"
         android:required="false" />
 
+    <!-- Giving a WiFi printer the shop's WiFi from the tablet (`PrinterNetwork`): joining the open
+         network the printer broadcasts (`ConnectivityManager.requestNetwork`), and reading the name
+         of the WiFi the tablet is on to fill in the shop's. Install-time permissions with no dialog,
+         but without them the request throws and the name is never read. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
     <!-- Local Network Protection (Android 17 / API 37). A RUNTIME permission: declaring it is
          only what makes it possible to ask for it — `ErploraAndroidPlugin.requestPermissions`
          does the asking. Without the declaration the request is answered DENIED with no dialog,

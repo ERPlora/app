@@ -24,6 +24,11 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Giving a WiFi printer the shop's WiFi from the tablet: joining the network the printer
+         broadcasts, and reading the name of the WiFi the tablet is on. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
     <!-- 🔴 Same trap as the NFC feature below: CHANGE_WIFI_MULTICAST_STATE makes Google Play add an
          IMPLICIT android.hardware.wifi requirement. The till works the same on Ethernet or mobile
          data. -->

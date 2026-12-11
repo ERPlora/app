@@ -19,7 +19,6 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
-import app.tauri.plugin.Plugin
 import java.io.File
 import java.util.Locale
 
@@ -55,7 +54,7 @@ class WatchNoticeTapsArgs {
         Permission(strings = [PermissionPolicy.BLUETOOTH_CONNECT], alias = PermissionPolicy.BLUETOOTH_CONNECT),
     ]
 )
-class ErploraAndroidPlugin(private val activity: Activity) : Plugin(activity) {
+class ErploraAndroidPlugin(private val activity: Activity) : PrinterNetworkCommands(activity) {
 
     /**
      * The system's voice for the assistant's «Read aloud» (the Android WebView

@@ -11,6 +11,7 @@ base64 = "0.22"      # the business's logo, which the Hub sends as dots already
 thiserror = "1"
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros", "io-util"] }
 tracing = "0.1"
+form_urlencoded = "1"   # the settings form a WiFi printer takes on its own network
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 mdns-sd = "0.11"
 if-addrs = "0.13"    # the device's own addresses: which networks to sweep, without a route out (app#17)

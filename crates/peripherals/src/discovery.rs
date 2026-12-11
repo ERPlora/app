@@ -9,9 +9,11 @@
 //! `registry::DeviceRegistry`: the MAC the printer gives when asked with its maker's broadcast
 //! ([`zywell`]) or, failing that, the one ARP resolves.
 
+pub mod hiflying;
 pub mod mdns;
 pub mod setup;
 pub mod sweep;
+mod udp;
 pub mod zywell;
 
 use std::collections::HashSet;

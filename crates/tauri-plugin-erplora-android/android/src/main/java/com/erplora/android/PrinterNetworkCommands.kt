@@ -1,0 +1,69 @@
+package com.erplora.android
+
+import android.app.Activity
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+
+/** The settings form of a printer's page, as Rust composes it. Its body carries the shop's WiFi key. */
+@InvokeArg
+class SettingsFormArgs {
+    var port: Int = 0
+    lateinit var path: String
+    lateinit var authorization: String
+    lateinit var body: String
+}
+
+/** A datagram for the printer's module, and whether the module answers it. */
+@InvokeArg
+class DatagramArgs {
+    lateinit var text: String
+    var awaitsAnswer: Boolean = false
+}
+
+/** Where the printer's module listens on its network, and what is sent to it in order. */
+@InvokeArg
+class ModuleArgs {
+    lateinit var host: String
+    var port: Int = 0
+    var datagrams: Array<DatagramArgs> = emptyArray()
+}
+
+/** The open network a printer broadcasts after a factory reset, and what to do there. */
+@InvokeArg
+class JoinPrinterNetworkArgs {
+    lateinit var ssid: String
+    lateinit var form: SettingsFormArgs
+    lateinit var module: ModuleArgs
+}
+
+/**
+ * The plugin's commands for a printer's own WiFi network ([PrinterNetwork]). Tauri looks for a
+ * plugin's commands on its class and on every superclass, so [ErploraAndroidPlugin] takes these by
+ * extending this class. Only Rust calls them: they are in neither `build.rs` nor the default
+ * permissions.
+ */
+abstract class PrinterNetworkCommands(private val activity: Activity) : Plugin(activity) {
+
+    /** `joinsPrinterNetworks` — `{ joins }`: whether this device can join a printer's network. */
+    @Command
+    fun joinsPrinterNetworks(invoke: Invoke) {
+        invoke.resolve(JSObject().put("joins", PrinterNetwork.joinable(activity)))
+    }
+
+    /**
+     * `joinPrinterNetwork` — joins the printer's network, posts the settings there and sends the
+     * module its datagrams: `{ answers }`, what the module said to each, `null` for none. Rejects
+     * with [ModuleVisit.PRINTER_NETWORK_UNAVAILABLE] or [ModuleVisit.PRINTER_SETTINGS_NOT_SAVED].
+     */
+    @Command
+    fun joinPrinterNetwork(invoke: Invoke) = PrinterNetwork.join(activity, invoke)
+
+    /** `currentWifi` — `{ ssid }` of the WiFi the device is on, absent when the system does not say. */
+    @Command
+    fun currentWifi(invoke: Invoke) {
+        invoke.resolve(JSObject().put("ssid", PrinterNetwork.currentSsid(activity)))
+    }
+}

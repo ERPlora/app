@@ -14,7 +14,8 @@ use std::time::Duration;
 use tokio::net::UdpSocket;
 use tokio::time::Instant;
 
-use super::setup::PrinterToSetUp;
+use super::setup::{Patience, PrinterToSetUp};
+use super::udp::{broadcast_socket, next_answer};
 use super::{AnnouncedPrinter, ANNOUNCE_WINDOW};
 use crate::registry::mac::normalize_mac;
 use crate::{PeripheralError, Result};
@@ -41,14 +42,7 @@ const DHCP_AT: usize = 22;
 /// A `ZY0001SAVE` is as long as an answer.
 const DATAGRAM_LEN: usize = 64;
 
-/// How long a printer gets to answer a question, and to come back after restarting with new
-/// settings: an Iggual comes back with the router's address in about 8 s.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Patience {
-    pub(crate) answer: Duration,
-    pub(crate) comeback: Duration,
-}
-
+/// An Iggual comes back with the router's address in about 8 s.
 pub(crate) const PATIENCE: Patience =
     Patience { answer: ANNOUNCE_WINDOW, comeback: Duration::from_secs(30) };
 
@@ -196,12 +190,6 @@ fn is_automatic(reply: &[u8]) -> bool {
     takes_address_from_router(reply) == Some(true)
 }
 
-async fn broadcast_socket() -> std::io::Result<UdpSocket> {
-    let socket = UdpSocket::bind("0.0.0.0:0").await?;
-    socket.set_broadcast(true)?;
-    Ok(socket)
-}
-
 /// Asks `target` and waits up to `window` for the first answer `read` takes.
 async fn ask<T>(
     socket: &UdpSocket,
@@ -228,30 +216,6 @@ async fn gather<T>(
         }
     }
     found
-}
-
-/// What `read` makes of the first datagram it takes among those reaching `socket` before
-/// `deadline`, with where that datagram came from.
-async fn next_answer<T>(
-    socket: &UdpSocket,
-    deadline: Instant,
-    read: impl Fn(&[u8]) -> Option<T>,
-) -> Option<(T, SocketAddr)> {
-    let mut buf = [0u8; 512];
-    loop {
-        match tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await {
-            Err(_) => return None,
-            Ok(Err(e)) => {
-                // Windows reports an earlier datagram nobody took as an error on the next read.
-                tracing::debug!("an answer from the printers could not be read: {e}");
-            }
-            Ok(Ok((len, from))) => {
-                if let Some(answer) = read(&buf[..len]) {
-                    return Some((answer, from));
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]

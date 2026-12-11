@@ -29,6 +29,7 @@ mod lifecycle;
 mod nfc;
 mod notices;
 mod permissions;
+mod printer_network;
 mod voice;
 
 pub use bluetooth::{BluetoothPrinter, BluetoothPrinterList, BLUETOOTH_PERMISSION_DENIED};
@@ -39,6 +40,7 @@ pub use hub_question::{Wording, ASK_TO_OPEN_HUB_COMMAND};
 pub use nfc::{NfcBadgeRead, NFC_DEFAULT_TIMEOUT_MS, NFC_DISABLED, NFC_RANDOM_UID, NFC_UNAVAILABLE};
 pub use notices::{LaunchNoticeTap, REMEMBER_NOTICE_COMMAND, WATCH_NOTICE_TAPS_COMMAND};
 pub use permissions::{PermissionStatus, ACCESS_LOCAL_NETWORK, BLUETOOTH_CONNECT, POST_NOTIFICATIONS};
+pub use printer_network::{PRINTER_NETWORK_UNAVAILABLE, PRINTER_SETTINGS_NOT_SAVED};
 pub use voice::{TtsAvailability, TTS_FAILED, TTS_UNAVAILABLE};
 
 use voice::{TtsLanguageArgs, TtsSpeakArgs};
@@ -66,6 +68,12 @@ pub enum Error {
     /// The system voice broke while reading.
     #[error("tts_failed")]
     TtsFailed,
+    /// The device could not join a printer's own network: not found in time, or the person said no.
+    #[error("printer_network_unavailable: {0}")]
+    PrinterNetworkUnavailable(String),
+    /// The printer did not answer on its own network, or did not take the settings.
+    #[error("printer_settings_not_saved: {0}")]
+    PrinterSettingsNotSaved(String),
 }
 
 impl Serialize for Error {

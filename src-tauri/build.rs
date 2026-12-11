@@ -64,6 +64,10 @@ fn main() {
             "erplora_printer_setup_brands",
             "erplora_find_printers_to_set_up",
             "erplora_set_up_network_printer",
+            // Giving a printer that broadcasts a WiFi of its own the shop's WiFi: the WiFi the
+            // device is on, to fill it in, and the set-up itself.
+            "erplora_current_wifi",
+            "erplora_set_up_wifi_printer",
             "erplora_set_device_name",
             "erplora_remove_device",
             // OS notification: the notice for when NOBODY is watching the screen (kitchen orders).
