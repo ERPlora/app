@@ -15,7 +15,7 @@ use serde::Serialize;
 use tokio::time::Instant;
 
 use super::setup::Patience;
-use super::udp::{broadcast_socket, next_answer};
+use super::udp::{ask_for_macs, broadcast_socket, next_answer};
 use super::{AnnouncedPrinter, ANNOUNCE_WINDOW};
 use crate::registry::mac::normalize_mac;
 use crate::{PeripheralError, Result};
@@ -120,6 +120,13 @@ pub(crate) fn mac_in_answer(answer: &str) -> Option<String> {
 /// The MAC among what the module answered to the datagrams of an [`AccessPointPlan`].
 pub(crate) fn mac_in_answers(answers: &[Option<String>]) -> Option<String> {
     answers.iter().flatten().find_map(|answer| mac_in_answer(answer))
+}
+
+/// Asks `targets` for the WiFi modules there and gathers the answers that arrive within `window`,
+/// one per printer: its MAC and the address it answered from.
+pub(crate) async fn find(targets: &[SocketAddr], window: Duration) -> Vec<AnnouncedPrinter> {
+    let mac_of = |reply: &[u8]| mac_in_answer(std::str::from_utf8(reply).ok()?);
+    ask_for_macs(targets, GREETING.as_bytes(), window, mac_of).await
 }
 
 /// Asks for the printer with `mac` at `target` until it answers or `patience.comeback` runs out,
@@ -235,6 +242,25 @@ mod tests {
     fn a_printer_on_the_shop_network_is_asked_by_the_limited_broadcast() {
         assert_eq!(NETWORK_TARGET.to_string(), "255.255.255.255:48899");
         assert_eq!(PATIENCE.comeback, Duration::from_secs(60));
+    }
+
+    #[tokio::test]
+    async fn the_wifi_printers_that_answer_are_found_with_their_mac_and_address() {
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::ZERO).await;
+
+        let found = find(&[module.address, module.address], QUICK.answer).await;
+
+        let at_loopback = AnnouncedPrinter { mac: WIFI_PRINTER_MAC.into(), ip: "127.0.0.1".into() };
+        assert_eq!(found, [at_loopback], "asked twice, found once");
+    }
+
+    #[tokio::test]
+    async fn a_datagram_that_is_not_a_module_answer_is_no_printer() {
+        let module = hiflying_module("+ok", Duration::ZERO).await;
+
+        let found = find(&[module.address], QUICK.answer).await;
+
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[tokio::test]
