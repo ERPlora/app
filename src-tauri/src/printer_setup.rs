@@ -5,10 +5,12 @@
 //! WiFi instead, from the device, which joins the printer's network for a moment.
 
 use erplora_peripherals::discovery::hiflying::AccessPointPlan;
-use erplora_peripherals::discovery::setup::{self, Brand, BrandInfo, PrinterToSetUp, SetupStep, ShopWifi};
+use erplora_peripherals::discovery::setup::{
+    self, Brand, BrandInfo, PrinterNetwork, PrinterToSetUp, SetupStep, ShopWifi,
+};
 use erplora_peripherals::protocol::PrinterInfo;
 use erplora_peripherals::PeripheralError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri_plugin_erplora_android::ErploraAndroidExt;
 
 use crate::hardware::{HardwareError, PeripheralsState};
@@ -44,16 +46,40 @@ pub(crate) async fn erplora_current_wifi<R: tauri::Runtime>(app: tauri::AppHandl
     CurrentWifi { ssid }
 }
 
+/// What the person reads off the printer's configuration sheet when its factory values do not
+/// work: the network it broadcasts, that network's key and the printer's address. Each may be left
+/// out or empty. No `Debug`: it carries a key.
+#[derive(Default, Deserialize)]
+pub(crate) struct PrinterDetails {
+    #[serde(default)]
+    ssid: Option<String>,
+    #[serde(default)]
+    password: Option<String>,
+    #[serde(default)]
+    address: Option<String>,
+}
+
+impl From<PrinterDetails> for PrinterNetwork {
+    fn from(details: PrinterDetails) -> Self {
+        let given = |value: Option<String>| value.filter(|value| !value.is_empty());
+        Self { ssid: given(details.ssid), key: given(details.password), address: given(details.address) }
+    }
+}
+
 /// `erplora_set_up_wifi_printer` — gives the printer of `brand`, which broadcasts an open WiFi of
 /// its own after a factory reset, the shop's WiFi `ssid` with its `password`: the device joins the
 /// printer's network (the system asks the person first), sends it the settings, restarts it, goes
 /// back to its WiFi and waits for the printer there, where it is registered. Answers it as
 /// `erplora_set_up_network_printer` does. `on_step` hears `connecting` and then `searching`.
 ///
+/// Without `printer`, the printer's network is any whose name starts with the factory one, open,
+/// and the printer is the one handing out addresses there; its fields, given, replace those.
+///
 /// Refused with `printer_network_unavailable` (the printer's network was not found, or the person
-/// said no), `printer_settings_not_saved`, `printer_unreachable` (it did not appear on the shop's
-/// WiFi), `local_network_permission_denied` or `invalid_payload` (a brand not given a WiFi). The
-/// password goes to the printer and nowhere else.
+/// said no), `printer_settings_not_saved`, `printer_not_supported` (something answered there, but
+/// not as these printers do), `printer_unreachable` (it did not appear on the shop's WiFi),
+/// `local_network_permission_denied` or `invalid_payload` (a brand not given a WiFi, or an address
+/// that is not one). The passwords go to the printer and its network and nowhere else.
 #[tauri::command]
 pub(crate) async fn erplora_set_up_wifi_printer<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -61,17 +87,19 @@ pub(crate) async fn erplora_set_up_wifi_printer<R: tauri::Runtime>(
     brand: Brand,
     ssid: String,
     password: String,
+    printer: Option<PrinterDetails>,
     on_step: tauri::ipc::Channel<SetupStep>,
 ) -> Result<PrinterInfo, HardwareError> {
     let access = shell_local_network_access(&app);
     let wifi = ShopWifi { ssid, key: password };
+    let printer = PrinterNetwork::from(printer.unwrap_or_default());
     let step = |step| {
         if let Err(e) = on_step.send(step) {
             log::warn!("shell: the page did not hear a step of the printer set-up ({e})");
         }
     };
     let join = |plan| join_printer_network(app.clone(), plan);
-    Ok(setup::set_up_wifi_printer(&state.registry, brand, &wifi, access, join, step).await?)
+    Ok(setup::set_up_wifi_printer(&state.registry, brand, &wifi, &printer, access, join, step).await?)
 }
 
 /// Joins the printer's network through the Android plugin, off the async workers: it waits for the
@@ -104,6 +132,7 @@ fn join_error(error: tauri_plugin_erplora_android::Error) -> PeripheralError {
     match error {
         Error::PrinterNetworkUnavailable(why) => PeripheralError::PrinterNetworkUnavailable(why),
         Error::PrinterSettingsNotSaved(why) => PeripheralError::SettingsNotSaved(why),
+        Error::PrinterNotSupported(why) => PeripheralError::PrinterNotSupported(why),
         other => PeripheralError::Io(std::io::Error::other(other.to_string())),
     }
 }
@@ -244,6 +273,41 @@ mod tests {
         assert!(registry.get_all().is_empty());
     }
 
+    fn with_printer(details: Value) -> Value {
+        let mut args = wifi_set_up("iggual_wifi");
+        args["printer"] = details;
+        args
+    }
+
+    #[test]
+    fn a_printer_address_given_by_hand_that_is_not_an_address_is_refused() {
+        let args = with_printer(json!({ "address": "impresora.local" }));
+
+        let answer = ask(&empty_registry(), "erplora_set_up_wifi_printer", args);
+
+        assert_eq!(answer, Err(json!("invalid_payload")));
+    }
+
+    #[test]
+    fn printer_details_left_empty_are_the_factory_ones() {
+        // The screen sends its three fields even when the person leaves them empty.
+        let args = with_printer(json!({ "ssid": "", "password": "", "address": "" }));
+
+        let answer = ask(&empty_registry(), "erplora_set_up_wifi_printer", args);
+
+        assert_eq!(answer, Err(json!("printer_network_unavailable")));
+    }
+
+    #[test]
+    fn printer_details_given_by_hand_are_taken() {
+        let details = json!({ "ssid": "Impresora-2", "password": "clave-de-la-impresora", "address": "192.168.4.1" });
+
+        let answer = ask(&empty_registry(), "erplora_set_up_wifi_printer", with_printer(details));
+
+        // Off Android nothing joins the printer's network; the details themselves were accepted.
+        assert_eq!(answer, Err(json!("printer_network_unavailable")));
+    }
+
     #[test]
     fn a_printer_on_the_cable_is_not_given_a_wifi() {
         let answer = ask(&empty_registry(), "erplora_set_up_wifi_printer", wifi_set_up("iggual"));
@@ -258,6 +322,7 @@ mod tests {
 
         assert_eq!(refused(Error::PrinterNetworkUnavailable("x".into())), "printer_network_unavailable");
         assert_eq!(refused(Error::PrinterSettingsNotSaved("x".into())), "printer_settings_not_saved");
+        assert_eq!(refused(Error::PrinterNotSupported("x".into())), "printer_not_supported");
         assert_eq!(refused(Error::PluginInvoke("x".into())), "io_error");
         assert_eq!(tauri_plugin_erplora_android::PRINTER_NETWORK_UNAVAILABLE, "printer_network_unavailable");
         assert_eq!(tauri_plugin_erplora_android::PRINTER_SETTINGS_NOT_SAVED, "printer_settings_not_saved");

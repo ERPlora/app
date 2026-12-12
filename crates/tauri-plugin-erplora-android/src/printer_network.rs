@@ -16,6 +16,10 @@ pub const PRINTER_NETWORK_UNAVAILABLE: &str = "printer_network_unavailable";
 /// `ModuleVisit.PRINTER_SETTINGS_NOT_SAVED`.
 pub const PRINTER_SETTINGS_NOT_SAVED: &str = "printer_settings_not_saved";
 
+/// A device answered on the printer's network, but not as the printers the app sets up do. Mirror
+/// of `ModuleVisit.PRINTER_NOT_SUPPORTED`.
+pub const PRINTER_NOT_SUPPORTED: &str = "printer_not_supported";
+
 // The Kotlin commands (`PrinterNetworkCommands`). Only Rust calls them: they are in neither
 // `build.rs` nor the default permissions.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -53,6 +57,8 @@ fn classify_join_error(message: String) -> Error {
         Error::PrinterNetworkUnavailable(message)
     } else if message.contains(PRINTER_SETTINGS_NOT_SAVED) {
         Error::PrinterSettingsNotSaved(message)
+    } else if message.contains(PRINTER_NOT_SUPPORTED) {
+        Error::PrinterNotSupported(message)
     } else {
         Error::PluginInvoke(message)
     }
@@ -141,11 +147,13 @@ mod tests {
     #[test]
     fn a_refusal_keeps_the_code_the_shell_branches_on() {
         let unavailable = classify_join_error(format!("[{PRINTER_NETWORK_UNAVAILABLE}] not found"));
-        let not_saved = classify_join_error(format!("[{PRINTER_SETTINGS_NOT_SAVED}] HTTP 401"));
+        let not_saved = classify_join_error(format!("[{PRINTER_SETTINGS_NOT_SAVED}] timed out"));
+        let not_supported = classify_join_error(format!("[{PRINTER_NOT_SUPPORTED}] HTTP 404"));
         let other = classify_join_error("Plugin erplora-android not initialized".into());
 
         assert!(matches!(unavailable, Error::PrinterNetworkUnavailable(_)), "{unavailable}");
         assert!(matches!(not_saved, Error::PrinterSettingsNotSaved(_)), "{not_saved}");
+        assert!(matches!(not_supported, Error::PrinterNotSupported(_)), "{not_supported}");
         assert!(matches!(other, Error::PluginInvoke(_)), "{other}");
         assert!(unavailable.to_string().starts_with(PRINTER_NETWORK_UNAVAILABLE), "{unavailable}");
     }
@@ -160,7 +168,7 @@ mod tests {
                  `command not found` on a real device only"
             );
         }
-        for code in [PRINTER_NETWORK_UNAVAILABLE, PRINTER_SETTINGS_NOT_SAVED] {
+        for code in [PRINTER_NETWORK_UNAVAILABLE, PRINTER_SETTINGS_NOT_SAVED, PRINTER_NOT_SUPPORTED] {
             assert!(MODULE_VISIT_KT.contains(&format!("\"{code}\"")), "{code} is not in ModuleVisit.kt");
         }
         for key in ["\"joins\"", "\"answers\"", "\"ssid\""] {
@@ -207,9 +215,12 @@ mod tests {
         // into its argument classes by name: a key it has no property for is dropped in silence.
         let plan = serde_json::json!({
             "ssid": "Printer",
+            "ssidIsPrefix": true,
+            "passphrase": "x",
             "form": { "port": 80, "path": "/save_action.html", "authorization": "Basic x", "body": "" },
             "module": {
-                "host": "10.10.100.254",
+                "host": "192.168.4.1",
+                "defaultHost": "10.10.100.254",
                 "port": 48899,
                 "datagrams": [{ "text": "HF-A11ASSISTHREAD", "awaitsAnswer": true }],
             },

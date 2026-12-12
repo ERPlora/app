@@ -28,6 +28,9 @@ object ModuleVisit {
     /** The printer did not answer on its network or did not take the settings. */
     const val PRINTER_SETTINGS_NOT_SAVED = "printer_settings_not_saved"
 
+    /** A device answered at the printer's address, but not as the printers the app sets up do. */
+    const val PRINTER_NOT_SUPPORTED = "printer_not_supported"
+
     /** A datagram is lost now and then: one that awaits an answer is sent up to this many times. */
     const val ATTEMPTS = 3
 
@@ -37,7 +40,7 @@ object ModuleVisit {
     fun run(form: SettingsFormArgs, datagrams: List<DatagramArgs>, link: ModuleLink): List<String?> {
         val status = reach("the printer's settings page could not be reached") { link.post(form) }
         if (status != HTTP_OK) {
-            throw PrinterNetworkFailure(PRINTER_SETTINGS_NOT_SAVED, "the printer answered HTTP $status to its settings")
+            throw PrinterNetworkFailure(PRINTER_NOT_SUPPORTED, "the printer answered HTTP $status to its settings")
         }
         return reach("the printer's module could not be reached") { datagrams.map { exchange(it, link) } }
     }
