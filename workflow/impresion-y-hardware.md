@@ -384,8 +384,9 @@ Implicados: HUB_APP-F13, HUB_APP-F14, HUB_APP-F17, PRINTING-F25 (ERPlora/hub)
 QA: printing-setup (recorrido del Hub)
 
 ### HUB_APP-F36 Poner en marcha una impresora WiFi recién sacada de la caja (Android)
-Estado: no hecho — falta en la aplicación; con la impresora delante queda por probar una clave de WiFi equivocada o
-con símbolos (app#123)
+Estado: no hecho — falta en la aplicación; también los datos opcionales de la impresora del camino a mano de
+PRINTING-F27 (paso 7, hub#3590); con la impresora delante queda por probar una clave de WiFi equivocada o con símbolos
+(app#123)
 Actor: administrador, responsable
 Pantalla: printing: Impresoras (solo en la aplicación instalada en Android 10 o superior)
 Pasos:
@@ -414,7 +415,13 @@ Pasos:
    barrido. La deja en el registro por su MAC con su dirección, como HUB_APP-F34, y la devuelve como la búsqueda
    (`network:<dirección>:9100`, de nombre «Iggual WiFi (<dirección>)»), lista para darle su función (HUB_APP-F17).
    Imprime por el 9100.
-Entra: la red de la tableta y la clave que escribe la persona, que solo pasa de camino a la impresora.
+7. Para el camino a mano de PRINTING-F27, la orden que la configura (`erplora_set_up_wifi_printer`) acepta además
+   tres datos opcionales: el nombre de la red de la impresora, su clave y la dirección de la impresora. Sin nombre, se
+   une a una red cuyo nombre empieza por `Printer`; sin dirección, habla con la puerta de enlace de la red a la que se
+   ha unido, porque en su red es la impresora quien reparte las direcciones. Con esos datos se une a esa red y habla
+   con esa dirección en lugar de `Printer` y `10.10.100.254`; lo que le envía y cómo la reinicia no cambian.
+Entra: la red de la tableta y la clave que escribe la persona, que solo pasa de camino a la impresora; en el camino a
+mano, además, el nombre y la clave de la red de la impresora y su dirección, si la persona los da.
 Sale: la impresora en la WiFi del negocio, en automático, añadida en el registro por su MAC con su dirección nueva;
 la tableta, de vuelta en su WiFi.
 Si falla: la aplicación distingue, para que la página dé su aviso, que no consigue la red `Printer` (el sistema no la
@@ -422,7 +429,9 @@ encuentra, lo normal con una impresora tal como sale de la caja, o la persona re
 acaba en `onUnavailable`), que la consigue pero la página del puerto 80 o el reinicio por el 48899 no contestan, y que
 tras el reinicio no aparece en la WiFi del negocio (clave equivocada o red que no admite WPA2: la impresora no ofrece
 WPA3); en este último caso la impresora ya busca la WiFi del negocio y no emite `Printer`, así que al repetir hay que
-volver a pasarla a AP con el botón. Sin el permiso de red local de Android, contesta
+volver a pasarla a AP con el botón. Una impresora a la que llega pero que no contesta a la página de configuración
+de esta familia ni a su protocolo del 48899 se rechaza con su propia clave de error, para que la página diga que no
+es de las que la aplicación sabe configurar. Sin el permiso de red local de Android, contesta
 `local_network_permission_denied`, como la búsqueda. En un ordenador y en un Android anterior al 10 la marca no se
 ofrece.
 Cómo llega la impresora y su menú: tal como sale de la caja suele estar en modo cliente (STA), sin emitir red,
