@@ -9,6 +9,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
+import android.os.PatternMatcher
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import app.tauri.plugin.Invoke
@@ -88,21 +89,27 @@ object PrinterNetwork {
             return
         }
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val callback = JoinCallback(args, invoke) { callback -> runCatching { connectivity.unregisterNetworkCallback(callback) } }
+        val hostOn = { network: Network -> PrinterAddress.on(connectivity, network, args.module) }
+        val callback = JoinCallback(args, invoke, hostOn) { callback -> runCatching { connectivity.unregisterNetworkCallback(callback) } }
         try {
-            connectivity.requestNetwork(request(args.ssid), callback, JOIN_TIMEOUT_MS)
+            connectivity.requestNetwork(request(args), callback, JOIN_TIMEOUT_MS)
         } catch (e: RuntimeException) {
             callback.refuse("the printer's network could not be asked for (${e.javaClass.simpleName})")
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun request(ssid: String): NetworkRequest =
-        NetworkRequest.Builder()
+    private fun request(args: JoinPrinterNetworkArgs): NetworkRequest {
+        val specifier = WifiNetworkSpecifier.Builder().apply {
+            if (args.ssidIsPrefix) setSsidPattern(PatternMatcher(args.ssid, PatternMatcher.PATTERN_PREFIX)) else setSsid(args.ssid)
+            args.passphrase?.let { setWpa2Passphrase(it) }
+        }
+        return NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .setNetworkSpecifier(WifiNetworkSpecifier.Builder().setSsid(ssid).build())
+            .setNetworkSpecifier(specifier.build())
             .build()
+    }
 }
 
 /**
@@ -112,6 +119,7 @@ object PrinterNetwork {
 private class JoinCallback(
     private val args: JoinPrinterNetworkArgs,
     private val invoke: Invoke,
+    private val hostOn: (Network) -> String,
     release: (JoinCallback) -> Unit,
 ) : ConnectivityManager.NetworkCallback() {
     private val attempt = JoinAttempt { release(this) }
@@ -127,7 +135,7 @@ private class JoinCallback(
 
     private fun visit(network: Network) {
         try {
-            val answers = NetworkModuleLink(network, args.module).use { link ->
+            val answers = NetworkModuleLink(network, hostOn(network), args.module.port).use { link ->
                 ModuleVisit.run(args.form, args.module.datagrams.toList(), link)
             }
             invoke.resolve(JSObject().put("answers", JSONArray(answers.map { it ?: JSONObject.NULL })))
@@ -143,8 +151,8 @@ private class JoinCallback(
 }
 
 /** The printer's module, reached through the printer's network only. */
-private class NetworkModuleLink(private val network: Network, module: ModuleArgs) : ModuleLink, Closeable {
-    private val address = InetSocketAddress(module.host, module.port)
+private class NetworkModuleLink(private val network: Network, host: String, port: Int) : ModuleLink, Closeable {
+    private val address = InetSocketAddress(host, port)
     private val socket = DatagramSocket().also {
         network.bindSocket(it)
         it.soTimeout = ANSWER_WINDOW_MS

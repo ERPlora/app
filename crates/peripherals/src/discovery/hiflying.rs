@@ -7,6 +7,10 @@
 //! posts the shop's WiFi to the settings page and restarts the module ([`access_point_plan`]);
 //! the printer then joins the shop's WiFi and is found there by its MAC ([`await_on_network`]).
 //! Joining the printer's network is the device's job; what to send there is here.
+//!
+//! Only one unit has been seen, so the factory values are taken loosely: the network is any whose
+//! name starts with the factory one, and the module is the one handing out addresses on it. The
+//! person may give both, and the network's key, off the printer's configuration sheet.
 
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::Duration;
@@ -14,7 +18,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::time::Instant;
 
-use super::setup::Patience;
+use super::setup::{Patience, PrinterNetwork};
 use super::udp::{ask_for_macs, broadcast_socket, next_answer};
 use super::{AnnouncedPrinter, ANNOUNCE_WINDOW};
 use crate::registry::mac::normalize_mac;
@@ -44,12 +48,17 @@ pub(crate) const NETWORK_TARGET: SocketAddr =
 pub(crate) const PATIENCE: Patience =
     Patience { answer: ANNOUNCE_WINDOW, comeback: Duration::from_secs(60) };
 
-/// What the device does on the open network a printer broadcasts after a factory reset: post the
-/// settings form to the module, then send it the datagrams in order. The form carries the shop's
-/// WiFi key, so this is never logged.
+/// What the device does on the network a printer broadcasts after a factory reset: join it (any
+/// network whose name starts with `ssid` when `ssid_is_prefix`), post the settings form to the
+/// module, then send it the datagrams in order. It carries the shop's WiFi key and maybe the
+/// printer network's, so it is never logged.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AccessPointPlan {
-    ssid: &'static str,
+    ssid: String,
+    ssid_is_prefix: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    passphrase: Option<String>,
     form: SettingsForm,
     module: ModuleExchange,
 }
@@ -63,10 +72,14 @@ struct SettingsForm {
     body: String,
 }
 
-/// Where the module listens, and the datagrams sent to it in order.
+/// Where the module listens, and the datagrams sent to it in order. Without a `host` the module is
+/// the one handing out addresses on its network, and `default_host` if the network does not say.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ModuleExchange {
-    host: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host: Option<String>,
+    default_host: &'static str,
     port: u16,
     datagrams: Vec<Datagram>,
 }
@@ -92,16 +105,24 @@ fn settings_form(ssid: &str, key: &str) -> SettingsForm {
 }
 
 /// What to do on a printer's own network to give it the shop's WiFi `ssid` with `key`.
-pub(crate) fn access_point_plan(ssid: &str, key: &str) -> AccessPointPlan {
+pub(crate) fn access_point_plan(ssid: &str, key: &str, printer: &PrinterNetwork) -> AccessPointPlan {
     let datagrams = vec![
         Datagram { text: GREETING, awaits_answer: true },
         Datagram { text: ACKNOWLEDGE, awaits_answer: false },
         Datagram { text: RESTART, awaits_answer: true },
     ];
+    let module = ModuleExchange {
+        host: printer.address.clone(),
+        default_host: MODULE_HOST,
+        port: ASSIST_PORT,
+        datagrams,
+    };
     AccessPointPlan {
-        ssid: ACCESS_POINT_SSID,
+        ssid: printer.ssid.clone().unwrap_or_else(|| ACCESS_POINT_SSID.to_owned()),
+        ssid_is_prefix: printer.ssid.is_none(),
+        passphrase: printer.key.clone(),
         form: settings_form(ssid, key),
-        module: ModuleExchange { host: MODULE_HOST, port: ASSIST_PORT, datagrams },
+        module,
     }
 }
 
@@ -117,9 +138,17 @@ pub(crate) fn mac_in_answer(answer: &str) -> Option<String> {
     Some(normalize_mac(&octets.join(":")))
 }
 
-/// The MAC among what the module answered to the datagrams of an [`AccessPointPlan`].
-pub(crate) fn mac_in_answers(answers: &[Option<String>]) -> Option<String> {
-    answers.iter().flatten().find_map(|answer| mac_in_answer(answer))
+/// The MAC of the module that answered the greeting, the first datagram of an [`AccessPointPlan`].
+/// A greeting answered in another way than `<address>,<MAC>,<model>` came from another family.
+pub(crate) fn module_mac(answers: &[Option<String>]) -> Result<String> {
+    match answers.first() {
+        Some(Some(answer)) => mac_in_answer(answer).ok_or_else(|| {
+            PeripheralError::PrinterNotSupported("the module answered the greeting in another way".into())
+        }),
+        _ => Err(PeripheralError::SettingsNotSaved(
+            "the printer did not answer on its own network".into(),
+        )),
+    }
 }
 
 /// Asks `targets` for the WiFi modules there and gathers the answers that arrive within `window`,
@@ -179,12 +208,15 @@ mod tests {
 
     #[test]
     fn a_printer_after_a_factory_reset_is_joined_sent_the_settings_and_restarted() {
-        let plan = serde_json::to_value(access_point_plan("Bar", "12345678")).unwrap();
+        let plan = serde_json::to_value(access_point_plan("Bar", "12345678", &factory())).unwrap();
 
+        // Only one unit has been seen: any network whose name starts with the factory one is
+        // offered, and the module's address is the one its network hands out.
         assert_eq!(
             plan,
             json!({
                 "ssid": "Printer",
+                "ssidIsPrefix": true,
                 "form": {
                     "port": 80,
                     "path": "/save_action.html",
@@ -193,7 +225,7 @@ mod tests {
                              &setting_dhcp=DHCP",
                 },
                 "module": {
-                    "host": "10.10.100.254",
+                    "defaultHost": "10.10.100.254",
                     "port": 48899,
                     "datagrams": [
                         { "text": "HF-A11ASSISTHREAD", "awaitsAnswer": true },
@@ -203,6 +235,35 @@ mod tests {
                 },
             })
         );
+    }
+
+    fn factory() -> PrinterNetwork {
+        PrinterNetwork { ssid: None, key: None, address: None }
+    }
+
+    #[test]
+    fn the_details_given_by_hand_replace_the_factory_values() {
+        let by_hand = PrinterNetwork {
+            ssid: Some("Impresora-2".into()),
+            key: Some("clave-de-la-impresora".into()),
+            address: Some("192.168.4.1".into()),
+        };
+
+        let plan = serde_json::to_value(access_point_plan("Bar", "12345678", &by_hand)).unwrap();
+
+        assert_eq!(plan["ssid"], "Impresora-2");
+        assert_eq!(plan["ssidIsPrefix"], false);
+        assert_eq!(plan["passphrase"], "clave-de-la-impresora");
+        assert_eq!(plan["module"]["host"], "192.168.4.1");
+        assert_eq!(plan["module"]["defaultHost"], "10.10.100.254");
+    }
+
+    #[test]
+    fn a_factory_network_has_no_key_nor_a_fixed_address() {
+        let plan = serde_json::to_value(access_point_plan("Bar", "12345678", &factory())).unwrap();
+
+        assert!(plan.get("passphrase").is_none(), "{plan}");
+        assert!(plan["module"].get("host").is_none(), "{plan}");
     }
 
     #[test]
@@ -228,14 +289,31 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_mac_is_taken_from_the_module_answer_among_all_it_said() {
-        let said = [Some(WIFI_MODULE_ANSWER.to_string()), None, Some("+ok".to_string())];
-        assert_eq!(mac_in_answers(&said).as_deref(), Some(WIFI_PRINTER_MAC));
+    fn said(answers: &[Option<&str>]) -> Vec<Option<String>> {
+        answers.iter().map(|answer| answer.map(str::to_owned)).collect()
+    }
 
-        let unanswered = [None, None, Some("+ok".to_string())];
-        assert_eq!(mac_in_answers(&unanswered), None);
-        assert_eq!(mac_in_answers(&[]), None);
+    #[test]
+    fn the_mac_is_taken_from_the_module_answer_to_the_greeting() {
+        let answered = said(&[Some(WIFI_MODULE_ANSWER), None, Some("+ok")]);
+
+        assert_eq!(module_mac(&answered).unwrap(), WIFI_PRINTER_MAC);
+    }
+
+    #[test]
+    fn a_greeting_nobody_answered_did_not_save_the_settings() {
+        for unanswered in [said(&[None, None, Some("+ok")]), Vec::new()] {
+            let refused = module_mac(&unanswered).unwrap_err();
+
+            assert_eq!(refused.code(), "printer_settings_not_saved", "{unanswered:?}");
+        }
+    }
+
+    #[test]
+    fn a_greeting_answered_another_way_is_a_printer_of_another_family() {
+        let answered = said(&[Some("+ERR=-1"), None, Some("+ok")]);
+
+        assert_eq!(module_mac(&answered).unwrap_err().code(), "printer_not_supported");
     }
 
     #[test]

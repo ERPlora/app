@@ -40,7 +40,7 @@ pub use hub_question::{Wording, ASK_TO_OPEN_HUB_COMMAND};
 pub use nfc::{NfcBadgeRead, NFC_DEFAULT_TIMEOUT_MS, NFC_DISABLED, NFC_RANDOM_UID, NFC_UNAVAILABLE};
 pub use notices::{LaunchNoticeTap, REMEMBER_NOTICE_COMMAND, WATCH_NOTICE_TAPS_COMMAND};
 pub use permissions::{PermissionStatus, ACCESS_LOCAL_NETWORK, BLUETOOTH_CONNECT, POST_NOTIFICATIONS};
-pub use printer_network::{PRINTER_NETWORK_UNAVAILABLE, PRINTER_SETTINGS_NOT_SAVED};
+pub use printer_network::{PRINTER_NETWORK_UNAVAILABLE, PRINTER_NOT_SUPPORTED, PRINTER_SETTINGS_NOT_SAVED};
 pub use voice::{TtsAvailability, TTS_FAILED, TTS_UNAVAILABLE};
 
 use voice::{TtsLanguageArgs, TtsSpeakArgs};
@@ -74,6 +74,9 @@ pub enum Error {
     /// The printer did not answer on its own network, or did not take the settings.
     #[error("printer_settings_not_saved: {0}")]
     PrinterSettingsNotSaved(String),
+    /// A device answered on the printer's network, but not as the printers the app sets up do.
+    #[error("printer_not_supported: {0}")]
+    PrinterNotSupported(String),
 }
 
 impl Serialize for Error {

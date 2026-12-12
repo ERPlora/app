@@ -24,18 +24,27 @@ class DatagramArgs {
     var awaitsAnswer: Boolean = false
 }
 
-/** Where the printer's module listens on its network, and what is sent to it in order. */
+/**
+ * Where the printer's module listens on its network, and what is sent to it in order. Without a
+ * [host] it is the one handing out addresses on that network, or [defaultHost] if it does not say.
+ */
 @InvokeArg
 class ModuleArgs {
-    lateinit var host: String
+    var host: String? = null
+    lateinit var defaultHost: String
     var port: Int = 0
     var datagrams: Array<DatagramArgs> = emptyArray()
 }
 
-/** The open network a printer broadcasts after a factory reset, and what to do there. */
+/**
+ * The network a printer broadcasts after a factory reset, and what to do there: any network whose
+ * name starts with [ssid] when [ssidIsPrefix], WPA2 with [passphrase] when there is one.
+ */
 @InvokeArg
 class JoinPrinterNetworkArgs {
     lateinit var ssid: String
+    var ssidIsPrefix: Boolean = false
+    var passphrase: String? = null
     lateinit var form: SettingsFormArgs
     lateinit var module: ModuleArgs
 }
@@ -57,7 +66,8 @@ abstract class PrinterNetworkCommands(private val activity: Activity) : Plugin(a
     /**
      * `joinPrinterNetwork` — joins the printer's network, posts the settings there and sends the
      * module its datagrams: `{ answers }`, what the module said to each, `null` for none. Rejects
-     * with [ModuleVisit.PRINTER_NETWORK_UNAVAILABLE] or [ModuleVisit.PRINTER_SETTINGS_NOT_SAVED].
+     * with [ModuleVisit.PRINTER_NETWORK_UNAVAILABLE], [ModuleVisit.PRINTER_SETTINGS_NOT_SAVED] or
+     * [ModuleVisit.PRINTER_NOT_SUPPORTED].
      */
     @Command
     fun joinPrinterNetwork(invoke: Invoke) = PrinterNetwork.join(activity, invoke)

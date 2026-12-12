@@ -103,12 +103,13 @@ class ModuleVisitTest {
     }
 
     @Test
-    fun `a refused form stops the visit before the printer is restarted`() {
-        val module = FakeModule(status = 401)
+    fun `a settings page that does not take the form is a printer of another family`() {
+        // Something answered at the printer's address, but not as these printers do.
+        val module = FakeModule(status = 404)
 
         val failure = assertFailsWith<PrinterNetworkFailure> { ModuleVisit.run(form(), restart, module) }
 
-        assertEquals(ModuleVisit.PRINTER_SETTINGS_NOT_SAVED, failure.code)
+        assertEquals(ModuleVisit.PRINTER_NOT_SUPPORTED, failure.code)
         assertFalse(module.events.any { it.startsWith("send") }, "restarted with its old settings")
     }
 

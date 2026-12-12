@@ -103,6 +103,15 @@ pub struct ShopWifi {
     pub key: String,
 }
 
+/// The printer's own network as the person reads it off its configuration sheet, when its factory
+/// values do not work: each one given replaces its factory value. Its key goes to the printer's
+/// network and nowhere else.
+pub struct PrinterNetwork {
+    pub ssid: Option<String>,
+    pub key: Option<String>,
+    pub address: Option<String>,
+}
+
 /// Where the set-up of a printer on a WiFi of its own is, for the screen to say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -121,6 +130,7 @@ pub async fn set_up_wifi_printer<J, F>(
     registry: &DeviceRegistry,
     brand: Brand,
     wifi: &ShopWifi,
+    printer: &PrinterNetwork,
     access: LocalNetworkAccess,
     join: J,
     step: impl Fn(SetupStep),
@@ -129,7 +139,7 @@ where
     J: FnOnce(AccessPointPlan) -> F,
     F: Future<Output = Result<Vec<Option<String>>>>,
 {
-    Setup::of(brand).give_wifi(registry, wifi, access, join, step).await
+    Setup::of(brand).give_wifi(registry, wifi, printer, access, join, step).await
 }
 
 /// How long a printer gets to answer a question, and to come back after restarting with new
@@ -176,6 +186,7 @@ impl Setup {
         &self,
         registry: &DeviceRegistry,
         wifi: &ShopWifi,
+        printer: &PrinterNetwork,
         access: LocalNetworkAccess,
         join: J,
         step: impl Fn(SetupStep),
@@ -185,20 +196,23 @@ impl Setup {
         F: Future<Output = Result<Vec<Option<String>>>>,
     {
         let plan = match self.brand {
-            Brand::IggualWifi => hiflying::access_point_plan(&wifi.ssid, &wifi.key),
+            Brand::IggualWifi => hiflying::access_point_plan(&wifi.ssid, &wifi.key, printer),
             Brand::Iggual => {
                 let name = self.brand.name();
                 return Err(PeripheralError::InvalidPayload(format!("{name} is not given a WiFi")));
             }
         };
+        if let Some(address) = &printer.address {
+            address.parse::<std::net::Ipv4Addr>().map_err(|_| {
+                PeripheralError::InvalidPayload(format!("{address} is not the address of a printer"))
+            })?;
+        }
         if let LocalNetworkAccess::Denied { permission } = access {
             return Err(PeripheralError::LocalNetworkPermissionDenied(permission));
         }
         step(SetupStep::Connecting);
         let answers = join(plan).await?;
-        let mac = hiflying::mac_in_answers(&answers).ok_or_else(|| {
-            PeripheralError::SettingsNotSaved("the printer did not answer on its own network".into())
-        })?;
+        let mac = hiflying::module_mac(&answers)?;
         step(SetupStep::Searching);
         self.set_up(registry, &mac).await
     }
@@ -366,6 +380,61 @@ mod tests {
 
     // ── Giving a printer on a WiFi of its own the shop's ─────────────────────────────────────
 
+    fn factory() -> PrinterNetwork {
+        PrinterNetwork { ssid: None, key: None, address: None }
+    }
+
+    #[tokio::test]
+    async fn an_address_given_by_hand_that_is_not_an_address_joins_no_network() {
+        let registry = temp_registry("wifi-bad-address");
+        let joined = Cell::new(false);
+        let join = |_| {
+            joined.set(true);
+            std::future::ready(Ok(Vec::new()))
+        };
+        let by_hand = PrinterNetwork { address: Some("impresora.local".into()), ..factory() };
+
+        let outcome = iggual_wifi_at(NETWORK_NOBODY_LISTENS_ON)
+            .give_wifi(&registry, &shop_wifi(), &by_hand, LocalNetworkAccess::Granted, join, |_| ())
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("invalid_payload"));
+        assert!(!joined.get(), "the printer's network was joined anyway");
+    }
+
+    #[tokio::test]
+    async fn an_address_given_by_hand_is_where_the_printer_is_spoken_to() {
+        let registry = temp_registry("wifi-address-by-hand");
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::ZERO).await;
+        let mut visited = None;
+        let join = |plan: AccessPointPlan| {
+            visited = Some(serde_json::to_value(plan).unwrap());
+            std::future::ready(Ok(said(&[Some(WIFI_MODULE_ANSWER)])))
+        };
+        let by_hand = PrinterNetwork { address: Some("192.168.4.1".into()), ..factory() };
+
+        iggual_wifi_at(module.address)
+            .give_wifi(&registry, &shop_wifi(), &by_hand, LocalNetworkAccess::Granted, join, |_| ())
+            .await
+            .unwrap();
+
+        assert_eq!(visited.expect("not joined")["module"]["host"], "192.168.4.1");
+    }
+
+    #[tokio::test]
+    async fn a_printer_of_another_family_says_so_and_registers_nothing() {
+        let registry = temp_registry("wifi-other-family");
+        let module = hiflying_module(WIFI_MODULE_ANSWER, Duration::ZERO).await;
+        let join = |_| std::future::ready(Ok(said(&[Some("+ERR=-1"), None, None])));
+
+        let outcome = iggual_wifi_at(module.address)
+            .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |_| ())
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("printer_not_supported"));
+        assert!(registry.get_all().is_empty());
+    }
+
     fn shop_wifi() -> ShopWifi {
         ShopWifi { ssid: "Bar Pepe".into(), key: "clave-del-bar".into() }
     }
@@ -386,7 +455,7 @@ mod tests {
         let step = |step| steps.borrow_mut().push(step);
 
         let printer = iggual_wifi_at(module.address)
-            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, step)
+            .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, step)
             .await
             .unwrap();
 
@@ -413,7 +482,7 @@ mod tests {
         };
 
         let outcome = iggual_wifi_at(module.address)
-            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |step| {
+            .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |step| {
                 steps.borrow_mut().push(step)
             })
             .await;
@@ -431,7 +500,7 @@ mod tests {
         let join = |_| std::future::ready(Ok(said(&[None, None, None])));
 
         let outcome = iggual_wifi_at(module.address)
-            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |_| ())
+            .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |_| ())
             .await;
 
         assert_eq!(outcome.err().map(|e| e.code()), Some("printer_settings_not_saved"));
@@ -447,7 +516,7 @@ mod tests {
         let join = |_| std::future::ready(Ok(said(&[Some(WIFI_MODULE_ANSWER)])));
 
         let outcome = iggual_wifi_at(module.address)
-            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |_| ())
+            .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |_| ())
             .await;
 
         assert_eq!(outcome.err().map(|e| e.code()), Some("printer_unreachable"));
@@ -468,7 +537,7 @@ mod tests {
         };
 
         let outcome = iggual_wifi_at(NETWORK_NOBODY_LISTENS_ON)
-            .give_wifi(&registry, &shop_wifi(), denied, join, |_| ())
+            .give_wifi(&registry, &shop_wifi(), &factory(), denied, join, |_| ())
             .await;
 
         assert_eq!(outcome.err().map(|e| e.code()), Some("local_network_permission_denied"));
@@ -485,7 +554,7 @@ mod tests {
         };
 
         let outcome = iggual_at(NETWORK_NOBODY_LISTENS_ON)
-            .give_wifi(&registry, &shop_wifi(), LocalNetworkAccess::Granted, join, |_| ())
+            .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |_| ())
             .await;
 
         assert_eq!(outcome.err().map(|e| e.code()), Some("invalid_payload"));
