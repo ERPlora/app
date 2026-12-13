@@ -206,7 +206,8 @@ mod tests {
     fn the_screen_is_offered_the_brands_the_app_can_set_up() {
         let answer = ask(&empty_registry(), "erplora_printer_setup_brands", json!({}));
 
-        assert_eq!(answer, Ok(json!([{ "id": "iggual", "name": "Iggual" }])));
+        let cable = json!([{ "id": "iggual", "name": "Iggual" }, { "id": "xprinter", "name": "Xprinter" }]);
+        assert_eq!(answer, Ok(cable));
     }
 
     fn wifi_set_up(brand: &str) -> Value {

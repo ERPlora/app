@@ -112,7 +112,7 @@ de diagnóstico de 80 mm en un PNG.
 | Módulo Rust | Origen Python | Qué hace |
 |---|---|---|
 | `protocol` | `erplora_bridge/protocol.py`, `Protocol.kt` | Tipos `serde` de `Command`/`Event`/`PrinterInfo`/`Device`. **Elimina** `toggle_keyboard`, evento `barcode`, `keyboard_toggled`. |
-| `discovery` | `hardware/discovery.py` (solo rama `network`) | `parse_printer_id`, escaneo de subred /24 al 9100, mDNS (con fabricante, modelo y nombre en la red del anuncio), enriquecido MAC (la que dice la impresora por la difusión de su fabricante, `zywell`, o ARP). |
+| `discovery` | `hardware/discovery.py` (solo rama `network`) | `parse_printer_id`, escaneo de subred /24 al 9100, mDNS (con fabricante, modelo y nombre en la red del anuncio), enriquecido MAC (la que dice la impresora por la difusión de su fabricante, `zywell`, `xprinter` o `hiflying`, o ARP). |
 | `usb` | *(nuevo, hub#1083)* | Cola RAW del SO en macOS/Linux: `lp -d <cola> -o raw` y enumeración por `lpstat -v`. Sustituye al `_discover_usb` de `pyusb`, que sí era un driver. |
 | `escpos` | `hardware/printer.py` + `_RawNetworkPrinter` (`discovery.py`) | Renderizadores por `document_type` y el papel según el perfil de la impresora (ver [El papel](#el-papel-perfil-de-la-impresora)). |
 | `drawer` | `hardware/drawer.py` | Kick ESC/POS pin 2/5, por la cola de la impresora. |

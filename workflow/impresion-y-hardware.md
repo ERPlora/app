@@ -350,21 +350,27 @@ Actor: administrador, responsable
 Pantalla: printing: Impresoras (solo en la aplicación instalada)
 Pasos:
 1. La persona enchufa al router la impresora nueva, que sale de fábrica con una dirección fija (la Iggual,
-   `192.168.1.100`) que casi nunca es la de la red del local.
+   `192.168.1.100`; la Xprinter, `192.168.123.100`) que casi nunca es la de la red del local.
 2. En **Impresión › Impresoras** pulsa «Configurar mi impresora de red» y elige la marca entre las que
-   la aplicación sabe configurar (`erplora_printer_setup_brands`; hoy, solo Iggual). Cada marca es un
-   módulo con su búsqueda y su paso a automático.
-3. La aplicación pregunta con el protocolo del fabricante (`ZY0001FIND`, UDP 1460) por la difusión
-   general, `255.255.255.255` (`erplora_find_printers_to_set_up`): en su dirección de fábrica la impresora
-   contesta aunque esté en otra red, y a la difusión de la red del local no contesta. Enseña las que
-   contestan, cada una con su MAC, su dirección y si ya está en automático, y la persona elige la suya (la
-   nueva es la que tiene la dirección fija).
-4. `erplora_set_up_network_printer` le devuelve sus propios ajustes con el automático activado
-   (`ZY0001SAVE`); la impresora los guarda y se reinicia.
-5. Unos 8 s después vuelve con la dirección que le da el router; la aplicación la espera, la deja añadida
-   en el registro por su MAC con su dirección nueva y la contesta como la búsqueda de impresoras
-   (`network:<dirección>:9100`, de nombre «Iggual (<dirección>)»), lista para darle su función
-   (HUB_APP-F17). Si el registro ya la tenía por su MAC o por esa dirección, conserva su función.
+   la aplicación sabe configurar (`erplora_printer_setup_brands`; de cable, Iggual y Xprinter). Cada marca
+   es un módulo con su búsqueda y su paso a automático, sobre el mismo intercambio: una pregunta por
+   difusión, una respuesta con los ajustes de red de la impresora (MAC, dirección, máscara, puerta, puerto
+   y la marca de automático, en el mismo orden en las dos) y una orden que guarda ajustes nuevos.
+3. La aplicación pregunta con el protocolo del fabricante por la difusión general, `255.255.255.255`
+   (`erplora_find_printers_to_set_up`): la Iggual con `ZY0001FIND` al UDP 1460 y la Xprinter con
+   `XP0001FIND` al UDP 9000. En su dirección de fábrica la impresora contesta aunque esté en otra red, y a
+   la difusión de la red del local no contesta. Enseña las que contestan, cada una con su MAC, su
+   dirección y si ya está en automático, y la persona elige la suya (la nueva es la que tiene la dirección
+   fija).
+4. `erplora_set_up_network_printer` le pide que tome la dirección del router: a la Iggual le devuelve sus
+   propios ajustes con el automático activado (`ZY0001SAVE`); a la Xprinter, la orden de su fabricante
+   (`XP0001SAVE`) con su MAC, su dirección, su máscara y su puerta de siempre, el puerto 9100 y el
+   automático activado. La impresora los guarda y se reinicia.
+5. Unos 8 s después (la Iggual medida) vuelve con la dirección que le da el router; la aplicación la
+   espera, la deja añadida en el registro por su MAC con su dirección nueva y la contesta como la
+   búsqueda de impresoras (`network:<dirección>:9100`, de nombre «Iggual (<dirección>)» o «Xprinter
+   (<dirección>)»), lista para darle su función (HUB_APP-F17). Si el registro ya la tenía por su MAC o
+   por esa dirección, conserva su función.
 Entra: la marca y la MAC de la impresora que contestó.
 Sale: la impresora en automático, añadida con su MAC y su dirección nueva. Una que ya estaba en
 automático no se toca: guardar la reiniciaría; se añade tal cual.
@@ -380,6 +386,12 @@ colgada con una conexión que no manda petición hasta que se reinicia, y la apl
 Probado en la tableta Android (Lenovo, Android 16), llamado desde una página enlazada como la pantalla del Hub: con la
 impresora en `192.168.1.100` fija, la búsqueda la encontró en 1,5 s y la configuración la devolvió en automático en
 `192.168.100.174` en 7,7 s, añadida en el registro por su MAC.
+La Xprinter está programada con lo que publica su fabricante, sin probarla con una impresora: la pregunta, la
+respuesta y la orden de guardar, como las escribe y las lee su SDK de Android (`PosUdpNet` y `UdpDevice` de
+`printer-lib` 3.5.8; su manual documenta esas dos operaciones, sin los bytes), y su dirección de fábrica, de su guía
+de configuración de red. Lo que su fabricante no dice se toma de la Iggual: que se reinicia al guardar (callando un momento antes de
+volver) y los 30 s de espera. Con una unidad delante queda por comprobar que vuelve así, en automático, y que
+imprime por el 9100.
 Implicados: HUB_APP-F13, HUB_APP-F14, HUB_APP-F17, PRINTING-F25 (ERPlora/hub)
 QA: printing-setup (recorrido del Hub)
 

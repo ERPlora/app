@@ -190,10 +190,34 @@ pub(crate) struct AfterSave {
     pub(crate) loses_first_question: bool,
 }
 
+/// The headers a fake Ethernet module speaks: its question, its answer and its save.
+pub(crate) struct ModuleHeaders {
+    pub(crate) find: &'static [u8],
+    pub(crate) found: &'static [u8],
+    pub(crate) save: &'static [u8],
+}
+
+pub(crate) const ZYWELL_HEADERS: ModuleHeaders =
+    ModuleHeaders { find: b"ZY0001FIND", found: b"ZY0001FOUND", save: b"ZY0001SAVE" };
+
+pub(crate) const XPRINTER_HEADERS: ModuleHeaders =
+    ModuleHeaders { find: b"XP0001FIND", found: b"XP0001FOUND", save: b"XP0001SAVE" };
+
 /// A Zywell network module on loopback that takes a `ZY0001SAVE` as the real one does: it records
 /// it, answers with the saved settings for [`MODULE_ANSWERS_BEFORE_RESTART`], goes quiet while it
 /// restarts and then answers as `after_save` says.
 pub(crate) async fn zywell_module_with_settings(
+    reply: Vec<u8>,
+    after_save: AfterSave,
+) -> FakeModule {
+    module_with_settings(ZYWELL_HEADERS, reply, after_save).await
+}
+
+/// A network module on loopback speaking `headers`, that takes a save as a Zywell module does: it
+/// records it, answers with the saved settings for [`MODULE_ANSWERS_BEFORE_RESTART`], goes quiet
+/// while it restarts and then answers as `after_save` says.
+pub(crate) async fn module_with_settings(
+    headers: ModuleHeaders,
     reply: Vec<u8>,
     after_save: AfterSave,
 ) -> FakeModule {
@@ -210,13 +234,14 @@ pub(crate) async fn zywell_module_with_settings(
         let mut buf = [0u8; 128];
         while let Ok((len, from)) = socket.recv_from(&mut buf).await {
             let datagram = &buf[..len];
-            if let Some(settings) = datagram.strip_prefix(b"ZY0001SAVE") {
+            if let Some(settings) = datagram.strip_prefix(headers.save) {
                 recorded.lock().unwrap().push(datagram.to_vec());
-                let answer = [b"ZY0001FOUND".as_slice(), settings].concat();
-                saved = Some((tokio::time::Instant::now(), answer[..64].to_vec()));
+                let mut answer = [headers.found, settings].concat();
+                answer.truncate(64);
+                saved = Some((tokio::time::Instant::now(), answer));
                 continue;
             }
-            if datagram != b"ZY0001FIND" {
+            if datagram != headers.find {
                 continue;
             }
             asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -244,12 +269,18 @@ pub(crate) async fn zywell_module_with_settings(
 /// A Zywell network module on loopback: it answers every `ZY0001FIND` with `reply`, from its own
 /// address, as the real one does.
 pub(crate) async fn zywell_module_answering(reply: Vec<u8>) -> std::net::SocketAddr {
+    module_answering(ZYWELL_HEADERS, reply).await
+}
+
+/// A network module on loopback speaking `headers`: it answers every question with `reply`, from
+/// its own address.
+pub(crate) async fn module_answering(headers: ModuleHeaders, reply: Vec<u8>) -> std::net::SocketAddr {
     let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let address = socket.local_addr().unwrap();
     tokio::spawn(async move {
         let mut buf = [0u8; 64];
         while let Ok((len, from)) = socket.recv_from(&mut buf).await {
-            if &buf[..len] == b"ZY0001FIND" {
+            if &buf[..len] == headers.find {
                 let _ = socket.send_to(&reply, from).await;
             }
         }
@@ -276,6 +307,15 @@ pub(crate) const FACTORY_REPLY: &str = "5a5930303031464f554e4400522caa32c53c00c0
 
 /// The MAC of that printer.
 pub(crate) const IGGUAL_MAC: &str = "00:52:2C:AA:32:C5";
+
+/// An Xprinter's answer at its factory address 192.168.123.100, laid out as the maker's SDK reads
+/// one (`UdpDevice`): MAC, two bytes, address, mask, gateway, port 9100 and DHCP off. Not captured
+/// from a printer.
+pub(crate) const XPRINTER_FACTORY_REPLY: &str = "585030303031464f554e44dc0d301122332200c0a87b64\
+                                                 ffffff00c0a87b018c2300";
+
+/// The MAC in that answer.
+pub(crate) const XPRINTER_MAC: &str = "DC:0D:30:11:22:33";
 
 /// A Hi-Flying WiFi module on loopback, and how many times it was greeted.
 pub(crate) struct FakeWifiModule {

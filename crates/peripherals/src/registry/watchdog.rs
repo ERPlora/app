@@ -336,7 +336,8 @@ mod tests {
         reply.extend([0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01, 0x3C, 0x00]);
         let module = crate::test_support::zywell_module_answering(reply).await;
         let mut watchdog = Watchdog::new(WatchdogConfig::default());
-        watchdog.announce_to = Some(AnnounceTargets { zywell: vec![module], hiflying: Vec::new() });
+        watchdog.announce_to =
+            Some(AnnounceTargets { zywell: vec![module], hiflying: Vec::new(), xprinter: Vec::new() });
 
         watchdog.recovery_scan(&registry).await;
 
@@ -346,7 +347,7 @@ mod tests {
 
     async fn wifi_module_answering(answer: &str) -> AnnounceTargets {
         let module = hiflying_module(answer, Duration::ZERO).await;
-        AnnounceTargets { zywell: Vec::new(), hiflying: vec![module.address] }
+        AnnounceTargets { zywell: Vec::new(), hiflying: vec![module.address], xprinter: Vec::new() }
     }
 
     #[tokio::test]
@@ -394,7 +395,11 @@ mod tests {
             WatchdogConfig { arp_recovery: false, connect_timeout_ms: 30, ..Default::default() };
         let mut watchdog = Watchdog::new(config);
         let silent = vec![silent.local_addr().unwrap()];
-        watchdog.announce_to = Some(AnnounceTargets { zywell: silent.clone(), hiflying: silent });
+        watchdog.announce_to = Some(AnnounceTargets {
+            zywell: silent.clone(),
+            hiflying: silent.clone(),
+            xprinter: silent,
+        });
         let started = Instant::now();
 
         watchdog.recovery_scan(&registry).await;
