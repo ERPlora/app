@@ -82,8 +82,9 @@ Pasos:
    contesta en el puerto 9100 en las 254 direcciones de la red de este dispositivo (los tres
    primeros números de su dirección, de .1 a .254) y qué impresoras dicen su MAC cuando se les
    pregunta por difusión con el protocolo de su fabricante.
-3. Aparece cada impresora una sola vez, con un nombre («Network Printer (192.168.1.50)» si solo
-   contestó al puerto) y su estado «Lista». Las USB y las Bluetooth ya emparejadas salen en la misma
+3. Aparece cada impresora una sola vez, con su nombre y su estado «Lista». La que solo contestó al
+   puerto o se añadió por su dirección no trae nombre: la aplicación la manda sin él y la pantalla del Hub
+   la llama en el idioma de quien mira («Impresora de red (192.168.1.50)»). Las USB y las Bluetooth ya emparejadas salen en la misma
    lista (HUB_PERIPHERALS-F03; el Bluetooth es del complemento de Android).
 Entra: la red del dispositivo (anuncios mDNS `_pdl-datastream._tcp` e `_ipp._tcp`, barrido TCP al
 9100) y el permiso de red local que concede el sistema.
@@ -163,7 +164,7 @@ Pasos:
 1. En la tarjeta de la impresora abre el desplegable «Rol» y elige una función (Recibo, Cocina,
    Barra, Etiqueta).
 2. La aplicación recuerda la función aunque se cierre y se vuelva a abrir.
-3. Con el tiempo se puede cambiarle el nombre o quitarla de la lista; pero el nombre que se le ponga dura hasta la siguiente búsqueda, que vuelve a poner el del anuncio, «Network Printer (IP)» o el de la cola.
+3. Con el tiempo se puede cambiarle el nombre o quitarla de la lista; pero el nombre que se le ponga dura hasta la siguiente búsqueda, que vuelve a poner el del anuncio, el de la cola o ninguno si solo se sabe su dirección.
 Entra: la impresora elegida y la función.
 Sale: una entrada por impresora en el fichero de dispositivos de la aplicación (`devices.json`, en
 su carpeta de datos), con su identificador (la MAC si se conoce y, si no, `network:<ip>:<puerto>` o

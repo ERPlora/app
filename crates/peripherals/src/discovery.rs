@@ -217,11 +217,11 @@ pub async fn add_network_printer(
     }
 
     let ip = ip.to_string();
-    let name = format!("Network Printer ({ip})");
-    registry.register_manual(&ip, port, &name)?;
+    // Only its address is known: the Hub's screen names it in the language of whoever looks.
+    registry.register_manual(&ip, port, "")?;
     Ok(PrinterInfo {
         id: format!("network:{ip}:{port}"),
-        name,
+        name: String::new(),
         kind: "network".into(),
         // Answering on a raw port says nothing about the language it speaks (see the sweep).
         category: crate::protocol::default_printer_category(),
@@ -483,6 +483,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_typed_address_is_added_without_a_name_for_the_screen_to_give_it_one() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let registry = temp_registry("manual-nameless");
+
+        let printer = add_network_printer(&registry, "127.0.0.1", port, Duration::from_secs(2))
+            .await
+            .expect("a printer that answers must be added");
+
+        assert_eq!(printer.name, "", "the screen names it in the person's language, not the app");
+        let device = registry.get(&printer.id).expect("the typed printer must be in the registry");
+        assert_eq!(device.name, "", "the next scan lists it with the name it was saved with");
+    }
+
+    #[tokio::test]
     async fn a_typed_address_nobody_answers_is_refused_and_not_registered() {
         let port = {
             let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -535,7 +550,7 @@ mod tests {
     fn found_at(ip: &str) -> PrinterInfo {
         PrinterInfo {
             id: format!("network:{ip}:9100"),
-            name: format!("Network Printer ({ip})"),
+            name: String::new(),
             kind: "network".into(),
             category: crate::protocol::default_printer_category(),
             status: "ready".into(),
