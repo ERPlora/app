@@ -264,7 +264,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F33 | Leer en voz alta las respuestas del asistente con la voz del sistema (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F35 | Preparar una tablet Android para entregarla y que arranque en ERPlora | parcial | [workflow/instalar-y-enlazar.md](workflow/instalar-y-enlazar.md) |
-| HUB_APP-F36 | Poner en marcha una impresora WiFi recién sacada de la caja (Android) | no hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
+| HUB_APP-F36 | Poner en marcha una impresora WiFi recién sacada de la caja (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 
 ## Cobertura contra la referencia
 
@@ -284,7 +284,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Buscar impresoras (red, Bluetooth, USB) | parcial: Bluetooth negado sin aviso | F13 |
 | Añadir por IP | hecho | F14 |
 | Poner en automático una impresora nueva (Iggual) | hecho | F34 |
-| Poner en marcha una impresora WiFi nueva (iggual TP EASY 80 WiFi) | no hecho | F36 |
+| Poner en marcha una impresora WiFi nueva (iggual TP EASY 80 WiFi) | parcial: falta el camino a mano | F36 |
 | Impresora Bluetooth | parcial: no se empareja desde ERPlora | F15 |
 | Impresora USB | parcial / no hecho en Windows | F16 |
 | Nombre, función y quitar impresora | parcial | F17 |
