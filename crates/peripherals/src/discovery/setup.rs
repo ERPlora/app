@@ -17,7 +17,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::hiflying::{self, AccessPointPlan};
-use super::zywell;
+use super::settings_protocol::{self, SettingsProtocol};
+use super::{xprinter, zywell};
 use super::{AnnouncedPrinter, LocalNetworkAccess};
 use crate::protocol::PrinterInfo;
 use crate::registry::DeviceRegistry;
@@ -29,17 +30,20 @@ use crate::{PeripheralError, Result, ESCPOS_NETWORK_PORT};
 pub enum Brand {
     /// Iggual thermal printers, whose Ethernet board is a Zywell module.
     Iggual,
+    /// Xprinter thermal printers with an Ethernet port.
+    Xprinter,
     /// The Iggual TP EASY 80 WiFi, whose WiFi board is a Hi-Flying module.
     IggualWifi,
 }
 
 impl Brand {
-    const ALL: [Self; 2] = [Self::Iggual, Self::IggualWifi];
+    const ALL: [Self; 3] = [Self::Iggual, Self::Xprinter, Self::IggualWifi];
 
     /// How the brand is written on screen and in the name of a printer set up.
     fn name(self) -> &'static str {
         match self {
             Self::Iggual => "Iggual",
+            Self::Xprinter => "Xprinter",
             Self::IggualWifi => "Iggual WiFi",
         }
     }
@@ -48,6 +52,15 @@ impl Brand {
     /// the device has to join to give them the shop's.
     fn on_its_own_wifi(self) -> bool {
         matches!(self, Self::IggualWifi)
+    }
+
+    /// The protocol that finds its printers on the cable and switches them to automatic.
+    fn wired_protocol(self) -> Option<&'static SettingsProtocol> {
+        match self {
+            Self::Iggual => Some(&zywell::PROTOCOL),
+            Self::Xprinter => Some(&xprinter::PROTOCOL),
+            Self::IggualWifi => None,
+        }
     }
 }
 
@@ -161,7 +174,10 @@ impl Setup {
     fn of(brand: Brand) -> Self {
         match brand {
             Brand::Iggual => {
-                Self { brand, target: zywell::SETUP_TARGET, patience: zywell::PATIENCE }
+                Self { brand, target: zywell::SETUP_TARGET, patience: settings_protocol::PATIENCE }
+            }
+            Brand::Xprinter => {
+                Self { brand, target: xprinter::NETWORK_TARGET, patience: settings_protocol::PATIENCE }
             }
             Brand::IggualWifi => {
                 Self { brand, target: hiflying::NETWORK_TARGET, patience: hiflying::PATIENCE }
@@ -175,10 +191,10 @@ impl Setup {
         if let LocalNetworkAccess::Denied { permission } = access {
             return Err(PeripheralError::LocalNetworkPermissionDenied(permission));
         }
-        match self.brand {
-            Brand::Iggual => zywell::find_to_set_up(self.target, self.patience.answer).await,
+        match self.brand.wired_protocol() {
+            Some(protocol) => protocol.find_to_set_up(self.target, self.patience.answer).await,
             // Out of the box it is on a WiFi of its own: nothing of it answers here.
-            Brand::IggualWifi => Ok(Vec::new()),
+            None => Ok(Vec::new()),
         }
     }
 
@@ -197,7 +213,7 @@ impl Setup {
     {
         let plan = match self.brand {
             Brand::IggualWifi => hiflying::access_point_plan(&wifi.ssid, &wifi.key, printer),
-            Brand::Iggual => {
+            Brand::Iggual | Brand::Xprinter => {
                 let name = self.brand.name();
                 return Err(PeripheralError::InvalidPayload(format!("{name} is not given a WiFi")));
             }
@@ -218,13 +234,9 @@ impl Setup {
     }
 
     async fn set_up(&self, registry: &DeviceRegistry, mac: &str) -> Result<PrinterInfo> {
-        let printer = match self.brand {
-            Brand::Iggual => {
-                zywell::switch_to_automatic_at(self.target, mac, self.patience).await?
-            }
-            Brand::IggualWifi => {
-                hiflying::await_on_network(self.target, mac, self.patience).await?
-            }
+        let printer = match self.brand.wired_protocol() {
+            Some(protocol) => protocol.switch_to_automatic_at(self.target, mac, self.patience).await?,
+            None => hiflying::await_on_network(self.target, mac, self.patience).await?,
         };
         register(registry, self.brand, &printer)
     }
@@ -260,8 +272,10 @@ mod tests {
 
     use super::*;
     use crate::test_support::{
-        bytes, hiflying_module, temp_registry, zywell_module_answering, zywell_module_with_settings,
-        AfterSave, FACTORY_REPLY, IGGUAL_MAC, IGGUAL_REPLY, WIFI_MODULE_ANSWER, WIFI_PRINTER_MAC,
+        bytes, hiflying_module, module_answering, module_with_settings, temp_registry,
+        zywell_module_answering, zywell_module_with_settings, AfterSave, FACTORY_REPLY, IGGUAL_MAC,
+        IGGUAL_REPLY, WIFI_MODULE_ANSWER, WIFI_PRINTER_MAC, XPRINTER_FACTORY_REPLY,
+        XPRINTER_HEADERS, XPRINTER_MAC,
     };
 
     const QUICK: Patience =
@@ -295,7 +309,10 @@ mod tests {
     fn the_screen_is_offered_only_the_brands_the_app_can_set_up() {
         let offered = serde_json::to_value(brands(false)).unwrap();
 
-        assert_eq!(offered, json!([{ "id": "iggual", "name": "Iggual" }]));
+        assert_eq!(
+            offered,
+            json!([{ "id": "iggual", "name": "Iggual" }, { "id": "xprinter", "name": "Xprinter" }])
+        );
     }
 
     #[test]
@@ -306,6 +323,7 @@ mod tests {
             offered,
             json!([
                 { "id": "iggual", "name": "Iggual" },
+                { "id": "xprinter", "name": "Xprinter" },
                 { "id": "iggual_wifi", "name": "Iggual WiFi" },
             ])
         );
@@ -316,6 +334,8 @@ mod tests {
         assert_eq!(serde_json::from_value::<Brand>(json!("iggual")).unwrap(), Brand::Iggual);
         let wifi = serde_json::from_value::<Brand>(json!("iggual_wifi")).unwrap();
         assert_eq!(wifi, Brand::IggualWifi);
+        let xprinter = serde_json::from_value::<Brand>(json!("xprinter")).unwrap();
+        assert_eq!(xprinter, Brand::Xprinter);
         let unknown = serde_json::from_value::<Brand>(json!("epson"));
         assert!(unknown.is_err(), "a brand the app cannot set up: {unknown:?}");
     }
@@ -341,6 +361,47 @@ mod tests {
         assert_eq!(setup.target.to_string(), "255.255.255.255:1460");
         assert_eq!(setup.patience.answer, super::super::ANNOUNCE_WINDOW);
         assert_eq!(setup.patience.comeback, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn an_xprinter_is_asked_on_its_port_by_the_limited_broadcast_and_given_time_to_come_back() {
+        let setup = Setup::of(Brand::Xprinter);
+
+        assert_eq!(setup.target.to_string(), "255.255.255.255:9000");
+        assert_eq!(setup.patience.answer, super::super::ANNOUNCE_WINDOW);
+        assert_eq!(setup.patience.comeback, Duration::from_secs(30));
+    }
+
+    fn xprinter_at(target: SocketAddr) -> Setup {
+        Setup { brand: Brand::Xprinter, target, patience: QUICK }
+    }
+
+    #[tokio::test]
+    async fn the_xprinters_are_found_through_their_own_protocol() {
+        let module = module_answering(XPRINTER_HEADERS, bytes(XPRINTER_FACTORY_REPLY)).await;
+
+        let found = xprinter_at(module).find(LocalNetworkAccess::Granted).await.unwrap();
+
+        let at_factory =
+            PrinterToSetUp { mac: XPRINTER_MAC.into(), ip: "127.0.0.1".into(), automatic: false };
+        assert_eq!(found, [at_factory]);
+    }
+
+    #[tokio::test]
+    async fn an_xprinter_set_up_is_registered_by_its_mac_under_its_brand() {
+        let registry = temp_registry("setup-xprinter");
+        let mut back = bytes(XPRINTER_FACTORY_REPLY);
+        back[33] = 1;
+        let after_save = AfterSave { answer: Some(back), ..coming_back_in_automatic() };
+        let module =
+            module_with_settings(XPRINTER_HEADERS, bytes(XPRINTER_FACTORY_REPLY), after_save).await;
+
+        let printer = xprinter_at(module.address).set_up(&registry, XPRINTER_MAC).await.unwrap();
+
+        assert_eq!(module.saves().len(), 1, "it was switched to automatic once");
+        assert_eq!(printer.name, "Xprinter (127.0.0.1)");
+        assert_eq!(printer.mac.as_deref(), Some(XPRINTER_MAC));
+        assert!(registry.get(XPRINTER_MAC).is_some(), "not registered by its MAC");
     }
 
     #[test]

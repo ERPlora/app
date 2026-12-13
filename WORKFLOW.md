@@ -283,7 +283,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Pantalla sin conexión y vuelta sola | hecho | F11 |
 | Buscar impresoras (red, Bluetooth, USB) | parcial: Bluetooth negado sin aviso | F13 |
 | Añadir por IP | hecho | F14 |
-| Poner en automático una impresora nueva (Iggual) | hecho | F34 |
+| Poner en automático una impresora nueva (Iggual; Xprinter, según su fabricante, sin probar) | hecho | F34 |
 | Poner en marcha una impresora WiFi nueva (iggual TP EASY 80 WiFi) | parcial: falta el camino a mano | F36 |
 | Impresora Bluetooth | parcial: no se empareja desde ERPlora | F15 |
 | Impresora USB | parcial / no hecho en Windows | F16 |

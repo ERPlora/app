@@ -7,13 +7,15 @@
 //! Methods: a /24 subnet sweep on port 9100 ([`sweep`]) plus mDNS (`_pdl-datastream._tcp`,
 //! `_ipp._tcp`; [`mdns`]), deduplicated and enriched with the MAC so they can be registered in
 //! `registry::DeviceRegistry`: the MAC the printer gives when asked with its maker's broadcast
-//! ([`zywell`]) or, failing that, the one ARP resolves.
+//! ([`zywell`], [`xprinter`], [`hiflying`]) or, failing that, the one ARP resolves.
 
 pub mod hiflying;
 pub mod mdns;
 pub mod setup;
+mod settings_protocol;
 pub mod sweep;
 mod udp;
+pub mod xprinter;
 pub mod zywell;
 
 use std::collections::HashSet;
@@ -70,6 +72,7 @@ pub(crate) const ANNOUNCE_WINDOW: Duration = Duration::from_millis(1500);
 pub(crate) struct AnnounceTargets {
     pub(crate) zywell: Vec<SocketAddr>,
     pub(crate) hiflying: Vec<SocketAddr>,
+    pub(crate) xprinter: Vec<SocketAddr>,
 }
 
 /// Each protocol's broadcast on the device's /24 networks (`prefixes`).
@@ -77,6 +80,7 @@ pub(crate) fn announce_targets(prefixes: &[String]) -> AnnounceTargets {
     AnnounceTargets {
         zywell: zywell::broadcast_targets(prefixes),
         hiflying: vec![hiflying::NETWORK_TARGET],
+        xprinter: vec![xprinter::NETWORK_TARGET],
     }
 }
 
@@ -88,11 +92,12 @@ pub async fn announced_printers() -> Vec<AnnouncedPrinter> {
 
 /// Asks the printers at `targets` for their MAC, in every maker's protocol at once.
 pub(crate) async fn ask_printers(targets: &AnnounceTargets) -> Vec<AnnouncedPrinter> {
-    let (wired, wifi) = tokio::join!(
-        zywell::find(&targets.zywell, ANNOUNCE_WINDOW),
+    let (zywell, xprinter, wifi) = tokio::join!(
+        zywell::PROTOCOL.find(&targets.zywell, ANNOUNCE_WINDOW),
+        xprinter::PROTOCOL.find(&targets.xprinter, ANNOUNCE_WINDOW),
         hiflying::find(&targets.hiflying, ANNOUNCE_WINDOW),
     );
-    wired.into_iter().chain(wifi).collect()
+    zywell.into_iter().chain(xprinter).chain(wifi).collect()
 }
 
 /// Outcome of a discovery run.
@@ -314,6 +319,20 @@ mod tests {
         assert_eq!(asked(&targets.zywell), ["192.168.100.255:1460"]);
         // The WiFi module answers the limited broadcast.
         assert_eq!(asked(&targets.hiflying), ["255.255.255.255:48899"]);
+        // As the Xprinter SDK asks.
+        assert_eq!(asked(&targets.xprinter), ["255.255.255.255:9000"]);
+    }
+
+    #[tokio::test]
+    async fn an_xprinter_is_asked_for_its_mac_in_its_own_protocol() {
+        use crate::test_support::{bytes, module_answering, XPRINTER_FACTORY_REPLY, XPRINTER_HEADERS};
+        let module = module_answering(XPRINTER_HEADERS, bytes(XPRINTER_FACTORY_REPLY)).await;
+        let targets = AnnounceTargets { zywell: Vec::new(), hiflying: Vec::new(), xprinter: vec![module] };
+
+        let announced = ask_printers(&targets).await;
+
+        let mac = crate::test_support::XPRINTER_MAC.to_string();
+        assert_eq!(announced, [AnnouncedPrinter { mac, ip: "127.0.0.1".into() }]);
     }
 
     // ── "No permission" is not "no printers" ──────────────────────────────────────────────────

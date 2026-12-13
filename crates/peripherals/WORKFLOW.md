@@ -89,8 +89,9 @@ Entra: la red del dispositivo (anuncios mDNS `_pdl-datastream._tcp` e `_ipp._tcp
 9100) y el permiso de red local que concede el sistema.
 Sale: la lista de impresoras; cada una de red queda en el registro de la aplicación con su MAC: la que
 dice la propia impresora al preguntarle por difusión (hoy, las de módulo de red Zywell, el de las
-Iggual: `ZY0001FIND` al UDP 1460, como hace la utilidad del fabricante) o, si no la dice, la que
-resuelve el sistema por ARP (en Android nunca; en un ordenador con VPN o cortafuegos, a veces no).
+Iggual: `ZY0001FIND` al UDP 1460, como hace la utilidad del fabricante; las Xprinter de cable:
+`XP0001FIND` al UDP 9000, como hace su SDK; y la iggual WiFi: `HF-A11ASSISTHREAD` al UDP 48899) o,
+si no la dice, la que resuelve el sistema por ARP (en Android nunca; en un ordenador con VPN o cortafuegos, a veces no).
 Sin MAC igualmente se registra, identificada por su dirección. Una que anuncia IPP (las de
 oficina y las AirPrint) sale con la categoría «a4»; las que solo contestan al 9100 salen «sin
 clasificar»: no se adivina que sea térmica. Una impresora que se anuncia por mDNS sale además con su
