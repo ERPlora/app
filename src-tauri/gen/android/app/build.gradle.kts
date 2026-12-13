@@ -38,6 +38,9 @@ fun versionCodeFrom(name: String): Int {
 android {
     compileSdk = 36
     namespace = "com.erplora.app"
+    // The NDK the release installs and Tauri builds Rust with. The Gradle plugin does not read
+    // NDK_HOME: without its own NDK it neither strips the libraries nor extracts their symbols.
+    ndkVersion = "27.1.12297006"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.erplora.app"
@@ -62,11 +65,6 @@ android {
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            packaging {                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
         }
         getByName("release") {
             // Without `keystore.properties` (a local build) it stays unsigned instead of breaking.
@@ -79,6 +77,12 @@ android {
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
                     .toList().toTypedArray()
             )
+            // Puts the native symbol tables in the App Bundle, so Google Play can name the
+            // functions of native crashes and ANRs. The Rust release profile carries no DWARF,
+            // so FULL would add nothing.
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
         }
     }
     kotlinOptions {
@@ -86,6 +90,16 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+}
+
+// Debug builds keep the native symbols for the debugger. A build type has no `packaging` block:
+// written inside `getByName("debug")` it is the module's and reaches the release too, which then
+// ships unstripped and gets no symbols extracted.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        listOf("*/arm64-v8a/*.so", "*/armeabi-v7a/*.so", "*/x86/*.so", "*/x86_64/*.so")
+            .forEach { variant.packaging.jniLibs.keepDebugSymbols.add(it) }
     }
 }
 
