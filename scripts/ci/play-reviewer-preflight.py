@@ -2,10 +2,10 @@
 """Does the Google review account really get inside a living business?
 
 The step a person runs BEFORE sending the app to Google (`GOOGLE-PLAY.md`, step 0), and the
-`publish-play` job before every upload. The instructions handed to the reviewer promise that
-signing in with the test account shows the app working. If the account lands on the empty «Crea tu
-negocio gratis» screen, or on a hub with zero modules, the reviewer cannot see the app and rejects
-it, and a rejection costs another whole round.
+`publish-play` job before an upload no person has checked by hand (`play-reviewer-check.py`). The
+instructions handed to the reviewer promise that signing in with the test account shows the app
+working. If the account lands on the empty «Crea tu negocio gratis» screen, or on a hub with zero
+modules, the reviewer cannot see the app and rejects it, and a rejection costs another whole round.
 
 It walks the reviewer's own path — the SaaS at `erplora.com`, the hub at
 `https://<slug>.erplora.com`:
