@@ -395,13 +395,15 @@ Pantalla: ninguna
 Pasos:
 1. Desde la ficha de un producto, Inventario manda imprimir su etiqueta.
 2. El papel sale con el nombre del producto, el código de barras con sus cifras debajo y el precio
-   en grande. Se corta.
-Entra: nombre del producto, código y precio (Inventario, INVENTORY-F25).
+   en grande, con la cantidad a la que se refiere si no es por una unidad («32,00 € / kg»). Se corta.
+Entra: nombre del producto, código, precio y, en `price_per`, la cantidad a la que se refiere el precio
+(`kg`, `100 g`; vacía en un precio por unidad) (Inventario, INVENTORY-F25).
 Sale: el papel. El código sale como **EAN-13** si son 12 o 13 cifras (con 12, la impresora calcula la
 última) y como **CODE128** si no (solo los caracteres imprimibles; el resto sale como `?`); vacío o de
 más de 250 caracteres, se imprime el texto entre corchetes. Se configura la altura (80 puntos) y el
 ancho del módulo.
-Si falla: sin código, sale el nombre y el precio sin código; sin precio, sin precio. El cajón de la
+Si falla: sin código, sale el nombre y el precio sin código; sin precio, sin precio; sin `price_per` (un Hub
+anterior) o con algo que no es texto, el precio solo. El cajón de la
 etiqueta es el de un tique: una impresora de etiquetas de rollo no entiende estos bytes.
 Implicados: INVENTORY-F25, PRINTING-F12
 QA: qa-hub §8

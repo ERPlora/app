@@ -48,7 +48,11 @@ pub(super) fn render_barcode_label(b: &mut EscposBuilder, data: &serde_json::Val
     if let Some(price) = data.get("price").and_then(|v| v.as_f64()) {
         b.set(Align::Center, true, true, false);
         let price = b.money(price);
-        b.text(&format!("{price}\n"));
+        // What the price is for when that is not one unit («kg», «100 g»): «32,00 € / kg».
+        match str_field(data, "price_per", "") {
+            "" => b.text(&format!("{price}\n")),
+            per => b.text(&format!("{price} / {per}\n")),
+        };
     }
 
     b.cut();
