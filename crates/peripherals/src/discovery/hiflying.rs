@@ -15,9 +15,9 @@
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::Duration;
 
-use serde::Serialize;
 use tokio::time::Instant;
 
+use super::access_point::{AccessPointPlan, Datagram, ModuleExchange, SettingsForm};
 use super::setup::{Patience, PrinterNetwork};
 use super::udp::{ask_for_macs, broadcast_socket, next_answer};
 use super::{AnnouncedPrinter, ANNOUNCE_WINDOW};
@@ -31,6 +31,7 @@ pub const ASSIST_PORT: u16 = 48899;
 const ACCESS_POINT_SSID: &str = "Printer";
 const MODULE_HOST: &str = "10.10.100.254";
 const HTTP_PORT: u16 = 80;
+const FORM: &str = "application/x-www-form-urlencoded";
 const SETTINGS_PATH: &str = "/save_action.html";
 /// `admin:admin`, the settings page's factory login.
 const AUTHORIZATION: &str = "Basic YWRtaW46YWRtaW4=";
@@ -48,49 +49,6 @@ pub(crate) const NETWORK_TARGET: SocketAddr =
 pub(crate) const PATIENCE: Patience =
     Patience { answer: ANNOUNCE_WINDOW, comeback: Duration::from_secs(60) };
 
-/// What the device does on the network a printer broadcasts after a factory reset: join it (any
-/// network whose name starts with `ssid` when `ssid_is_prefix`), post the settings form to the
-/// module, then send it the datagrams in order. It carries the shop's WiFi key and maybe the
-/// printer network's, so it is never logged.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccessPointPlan {
-    ssid: String,
-    ssid_is_prefix: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    passphrase: Option<String>,
-    form: SettingsForm,
-    module: ModuleExchange,
-}
-
-/// The settings form, as the module's page posts it.
-#[derive(Serialize)]
-struct SettingsForm {
-    port: u16,
-    path: &'static str,
-    authorization: &'static str,
-    body: String,
-}
-
-/// Where the module listens, and the datagrams sent to it in order. Without a `host` the module is
-/// the one handing out addresses on its network, and `default_host` if the network does not say.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ModuleExchange {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    host: Option<String>,
-    default_host: &'static str,
-    port: u16,
-    datagrams: Vec<Datagram>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Datagram {
-    text: &'static str,
-    awaits_answer: bool,
-}
-
 /// The settings that take the printer to the shop's WiFi `ssid` with `key` (WPA2, AES) and to the
 /// router's address.
 fn settings_form(ssid: &str, key: &str) -> SettingsForm {
@@ -101,7 +59,15 @@ fn settings_form(ssid: &str, key: &str) -> SettingsForm {
         .append_pair("EncAlgorithm", "AES")
         .append_pair("setting_dhcp", "DHCP")
         .finish();
-    SettingsForm { port: HTTP_PORT, path: SETTINGS_PATH, authorization: AUTHORIZATION, body }
+    SettingsForm {
+        scheme: "http",
+        port: HTTP_PORT,
+        path: SETTINGS_PATH.to_owned(),
+        authorization: Some(AUTHORIZATION),
+        content_type: FORM,
+        body,
+        returns_page: false,
+    }
 }
 
 /// What to do on a printer's own network to give it the shop's WiFi `ssid` with `key`.
@@ -114,7 +80,7 @@ pub(crate) fn access_point_plan(ssid: &str, key: &str, printer: &PrinterNetwork)
     let module = ModuleExchange {
         host: printer.address.clone(),
         default_host: MODULE_HOST,
-        port: ASSIST_PORT,
+        port: Some(ASSIST_PORT),
         datagrams,
     };
     AccessPointPlan {
@@ -218,9 +184,11 @@ mod tests {
                 "ssid": "Printer",
                 "ssidIsPrefix": true,
                 "form": {
+                    "scheme": "http",
                     "port": 80,
                     "path": "/save_action.html",
                     "authorization": "Basic YWRtaW46YWRtaW4=",
+                    "contentType": "application/x-www-form-urlencoded",
                     "body": "wifi_ssid=Bar&wifi_key=12345678&EncType=WPA2PSK&EncAlgorithm=AES\
                              &setting_dhcp=DHCP",
                 },

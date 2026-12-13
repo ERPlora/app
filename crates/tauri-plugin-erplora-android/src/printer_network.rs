@@ -35,11 +35,14 @@ struct JoinsAnswer {
     joins: bool,
 }
 
-/// What the printer's module said to each datagram, `null` for none.
+/// What the device brought back from the printer's network: what the module said to each
+/// datagram (`null` for none) and the page that answered the settings form, when the plan asked
+/// for it.
 #[derive(Debug, Deserialize)]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-struct JoinAnswer {
-    answers: Vec<Option<String>>,
+pub struct PrinterNetworkVisit {
+    pub answers: Vec<Option<String>>,
+    #[serde(default)]
+    pub page: Option<String>,
 }
 
 /// `ssid` absent when the system does not name the WiFi.
@@ -79,19 +82,19 @@ impl<R: Runtime> ErploraAndroid<R> {
         Ok(false)
     }
 
-    /// Joins the open network `plan` names, does there what it says (post the settings form, send
-    /// the module its datagrams) and lets the network go, answering what the module said to each
-    /// datagram. `plan` carries the shop's WiFi key: it goes to the printer and nowhere else.
+    /// Joins the network `plan` names, does there what it says (post the settings form, send the
+    /// module its datagrams) and lets the network go, answering what the module said to each
+    /// datagram and, when the plan asks, the page that answered the form. `plan` carries the shop's
+    /// WiFi key: it goes to the printer and nowhere else.
     ///
     /// ⚠️ **Blocks** while the person answers the system's question and the printer is spoken to:
     /// call it from a blocking thread.
-    pub fn join_printer_network(&self, plan: &impl Serialize) -> Result<Vec<Option<String>>, Error> {
+    pub fn join_printer_network(&self, plan: &impl Serialize) -> Result<PrinterNetworkVisit, Error> {
         #[cfg(target_os = "android")]
         {
             return self
                 .0
-                .run_mobile_plugin::<JoinAnswer>(JOIN_PRINTER_NETWORK_COMMAND, plan)
-                .map(|answer| answer.answers)
+                .run_mobile_plugin::<PrinterNetworkVisit>(JOIN_PRINTER_NETWORK_COMMAND, plan)
                 .map_err(|e| classify_join_error(e.to_string()));
         }
         #[cfg(not(target_os = "android"))]
@@ -126,13 +129,26 @@ mod tests {
 
     #[test]
     fn what_the_module_said_reads_as_kotlin_sends_it() {
-        let answer: JoinAnswer = serde_json::from_value(serde_json::json!({
+        let answer: PrinterNetworkVisit = serde_json::from_value(serde_json::json!({
             "answers": ["10.10.100.254,A4B039F38318,WF-B30D", null, "+ok"]
         }))
         .unwrap();
 
         let said = [Some("10.10.100.254,A4B039F38318,WF-B30D".to_string()), None, Some("+ok".to_string())];
         assert_eq!(answer.answers, said);
+        assert_eq!(answer.page, None, "no page was asked for");
+    }
+
+    #[test]
+    fn the_page_that_answered_the_settings_reads_as_kotlin_sends_it() {
+        let answer: PrinterNetworkVisit = serde_json::from_value(serde_json::json!({
+            "answers": [],
+            "page": "{\"result\":\"success\"}",
+        }))
+        .unwrap();
+
+        assert_eq!(answer.page.as_deref(), Some("{\"result\":\"success\"}"));
+        assert!(answer.answers.is_empty());
     }
 
     #[test]
@@ -171,7 +187,7 @@ mod tests {
         for code in [PRINTER_NETWORK_UNAVAILABLE, PRINTER_SETTINGS_NOT_SAVED, PRINTER_NOT_SUPPORTED] {
             assert!(MODULE_VISIT_KT.contains(&format!("\"{code}\"")), "{code} is not in ModuleVisit.kt");
         }
-        for key in ["\"joins\"", "\"answers\"", "\"ssid\""] {
+        for key in ["\"joins\"", "\"answers\"", "\"page\"", "\"ssid\""] {
             let kotlin = format!("{PRINTER_NETWORK_COMMANDS_KT}{PRINTER_NETWORK_KT}");
             assert!(kotlin.contains(&format!("put({key}")), "Kotlin does not answer under {key}");
         }
@@ -211,13 +227,21 @@ mod tests {
 
     #[test]
     fn every_key_of_a_plan_is_a_property_kotlin_reads() {
-        // The shape `erplora-peripherals` sends (`hiflying::AccessPointPlan`). Kotlin reads it
+        // The shape `erplora-peripherals` sends (`access_point::AccessPointPlan`). Kotlin reads it
         // into its argument classes by name: a key it has no property for is dropped in silence.
         let plan = serde_json::json!({
             "ssid": "Printer",
             "ssidIsPrefix": true,
             "passphrase": "x",
-            "form": { "port": 80, "path": "/save_action.html", "authorization": "Basic x", "body": "" },
+            "form": {
+                "scheme": "https",
+                "port": 443,
+                "path": "/PRESENTATION/ADVANCED/SETTING/SET?admin_password=x",
+                "authorization": "Basic x",
+                "contentType": "application/json; charset=UTF-8",
+                "body": "",
+                "returnsPage": true,
+            },
             "module": {
                 "host": "192.168.4.1",
                 "defaultHost": "10.10.100.254",

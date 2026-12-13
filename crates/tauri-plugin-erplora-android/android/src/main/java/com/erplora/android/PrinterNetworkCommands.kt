@@ -8,13 +8,20 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
-/** The settings form of a printer's page, as Rust composes it. Its body carries the shop's WiFi key. */
+/**
+ * The settings form of a printer's page, as Rust composes it. Its body carries the shop's WiFi key
+ * and its [path] may carry the printer's password. With [returnsPage] the page's answer is brought
+ * back for Rust to read.
+ */
 @InvokeArg
 class SettingsFormArgs {
+    lateinit var scheme: String
     var port: Int = 0
     lateinit var path: String
-    lateinit var authorization: String
+    var authorization: String? = null
+    lateinit var contentType: String
     lateinit var body: String
+    var returnsPage: Boolean = false
 }
 
 /** A datagram for the printer's module, and whether the module answers it. */

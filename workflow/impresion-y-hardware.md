@@ -455,3 +455,49 @@ opción 5 devuelve la configuración de fábrica. Elegir AP la deja emitiendo `P
 hoja que imprime sola dice `Run mode: AP` y `SSID: Printer`), y su red tarda hasta un minuto en aparecer.
 Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F34, PRINTING-F27 (ERPlora/hub)
 QA: ninguno todavía
+
+### HUB_APP-F37 Poner en marcha una Epson TM-m30III WiFi recién sacada de la caja (Android)
+Estado: parcial — programado con la documentación de Epson, sin probarlo con una impresora; la ventana del Hub aún no
+pide la clave de la impresora
+Actor: administrador, responsable
+Pantalla: printing: Impresoras (solo en la aplicación instalada en Android 10 o superior)
+Pasos:
+1. `erplora_printer_setup_brands` ofrece, solo en Android 10 o superior, la marca «Epson WiFi» (`epson_wifi`), con
+   `wifi: true` y `needs_printer_password: true`: la pantalla pide la red y la clave de la WiFi del negocio y además la
+   clave de la impresora, la de su etiqueta (sin etiqueta, su número de serie, de 10 caracteres, con mayúsculas y
+   minúsculas), que la orden recibe en `printer.password`. Sin ella contesta `invalid_payload` sin unirse a nada.
+2. Encendida sin cable USB ni de red, sin WiFi configurada y sin haberse emparejado nunca por Bluetooth, la impresora
+   arranca en SimpleAP: emite su propia red, `DIRECT-TM-m30III-<número de serie>`, e imprime la hoja «SimpleAP Start».
+   Si no arranca sola, se pone en SimpleAP desde su menú (los pasos del botón Feed están en su guía técnica).
+3. Antes de salir de la WiFi del negocio, la aplicación barre el 9100 de sus redes (como la búsqueda de impresoras) y
+   apunta lo que ya contesta.
+4. Se une a la red de la impresora con `WifiNetworkSpecifier`, cualquier red cuyo nombre empiece por
+   `DIRECT-TM-m30III-` (o la que se dé en `printer.ssid`), como WPA2 con la clave de la impresora, y habla con ella en
+   la dirección de quien reparte las direcciones en esa red (`172.16.10.1` si la red no lo dice, o `printer.address`).
+5. Por esa red le manda por HTTPS la orden `/SET` de la WebAPI de Epson,
+   `POST /PRESENTATION/ADVANCED/SETTING/SET?admin_password=<clave de la impresora>` con
+   `Content-Type: application/json; charset=UTF-8` y la WiFi del negocio con la dirección en automático:
+   `{"NetworkSettings":{"Basic":{"ObtainIPAddr":0},"WiFi":{"WiFiEnable":1,"ConnectionMode":0,"SSID":…,"SecuritySetting":4,"SecurityKey":…}}}`.
+   La impresora presenta un certificado firmado por ella misma: la aplicación lo acepta solo en esa conexión, atada a
+   la red de la impresora, y solo si es un certificado único firmado con su propia clave. La impresora contesta
+   `{"result":"success"}` y se reinicia para aplicarlo.
+6. La aplicación suelta la red y Android devuelve la tableta a la WiFi del negocio. Durante un minuto barre otra vez el
+   9100 de las mismas redes; la dirección que contesta y antes no contestaba es la impresora. La deja en el registro
+   por su dirección, sin MAC, y la devuelve como la búsqueda (`network:<dirección>:9100`, de nombre «Epson WiFi
+   (<dirección>)»), lista para darle su función (HUB_APP-F17).
+Entra: la WiFi del negocio, su clave y la clave de la impresora, que solo pasan de camino a la impresora.
+Sale: la impresora en la WiFi del negocio, en automático, añadida en el registro por su dirección; la tableta, de
+vuelta en su WiFi.
+Si falla: `printer_network_unavailable` si no se consigue su red (no la emite, la clave no es la suya o la persona
+rechaza el diálogo); `printer_settings_not_saved` si no contesta en su red; `printer_not_supported` si contesta, pero
+no `200` con `{"result":"success"}`; `printer_unreachable` si en un minuto no aparece ninguna dirección nueva en el
+9100; `local_network_permission_denied` sin el permiso de red local.
+Lo que dice Epson y lo que no: la red SimpleAP, su clave, su dirección y la orden `/SET` con sus campos salen de la
+guía técnica de la TM-m30III (revisión F) y de la especificación de su WebAPI (revisión A); el minuto de espera, de su
+nota de que la impresora tarda alrededor de un minuto en reiniciarse con ajustes nuevos. Epson no documenta cómo leer su
+MAC en la red del negocio: por eso se encuentra por el barrido y el vigilante no la sigue si el router le cambia la
+dirección (HUB_APP-F13 la vuelve a encontrar). Tampoco dice el cifrado de la red SimpleAP: la aplicación la pide como
+WPA2, como las demás. Con una unidad delante queda por comprobar todo el recorrido, la clave de su etiqueta, el
+certificado que presenta y que el tique de 576 puntos sale bien.
+Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F36, PRINTING-F27 (ERPlora/hub)
+QA: ninguno todavía

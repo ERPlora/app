@@ -9,6 +9,8 @@
 //! `registry::DeviceRegistry`: the MAC the printer gives when asked with its maker's broadcast
 //! ([`zywell`], [`xprinter`], [`hiflying`]) or, failing that, the one ARP resolves.
 
+pub mod access_point;
+pub mod epson;
 pub mod hiflying;
 pub mod mdns;
 pub mod setup;

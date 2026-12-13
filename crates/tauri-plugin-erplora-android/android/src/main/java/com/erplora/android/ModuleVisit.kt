@@ -2,10 +2,16 @@ package com.erplora.android
 
 import java.io.IOException
 
+/** What a printer's page answered: its HTTP status, and its body when the form asks for it. */
+data class PageReply(val status: Int, val body: String?)
+
+/** What the device brings back from a printer's network: the page and what the module said. */
+data class PrinterVisit(val page: String?, val answers: List<String?>)
+
 /** How the device reaches a printer's WiFi module once it is on the printer's network. */
 interface ModuleLink {
-    /** Posts [form] to the module's settings page and answers the HTTP status. */
-    fun post(form: SettingsFormArgs): Int
+    /** Posts [form] to the module's settings page. */
+    fun post(form: SettingsFormArgs): PageReply
 
     fun send(text: String)
 
@@ -36,13 +42,14 @@ object ModuleVisit {
 
     private const val HTTP_OK = 200
 
-    /** What the module said to each datagram, `null` for none. */
-    fun run(form: SettingsFormArgs, datagrams: List<DatagramArgs>, link: ModuleLink): List<String?> {
-        val status = reach("the printer's settings page could not be reached") { link.post(form) }
-        if (status != HTTP_OK) {
-            throw PrinterNetworkFailure(PRINTER_NOT_SUPPORTED, "the printer answered HTTP $status to its settings")
+    /** What the module said to each datagram (`null` for none), and the page when the form asks for it. */
+    fun run(form: SettingsFormArgs, datagrams: List<DatagramArgs>, link: ModuleLink): PrinterVisit {
+        val reply = reach("the printer's settings page could not be reached") { link.post(form) }
+        if (reply.status != HTTP_OK) {
+            throw PrinterNetworkFailure(PRINTER_NOT_SUPPORTED, "the printer answered HTTP ${reply.status} to its settings")
         }
-        return reach("the printer's module could not be reached") { datagrams.map { exchange(it, link) } }
+        val answers = reach("the printer's module could not be reached") { datagrams.map { exchange(it, link) } }
+        return PrinterVisit(reply.body.takeIf { form.returnsPage }, answers)
     }
 
     private fun exchange(datagram: DatagramArgs, link: ModuleLink): String? {

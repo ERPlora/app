@@ -274,7 +274,19 @@ escalonado (`status: inProgress` + `userFraction`), que hoy no está cableado.
     `printing`. Sale **en frío**, sin frase previa, y Android lo redacta como «buscar …
     dispositivos cercanos», que suena a rastreo — pendiente en hub#1773 (fuera de hub#1732:
     el disparo vive en el `module-sdk` y mover su contrato arrastra el espejo del toolkit).
-  - **Ubicación**: cuando una página de un módulo la pide (hoy `attendance`, para fichar cerca del
-    local). No la pide la app sino el WebView (wry), y solo se concede a páginas de ERPlora
+  - **Ubicación**, en dos sitios. Cuando una página de un módulo la pide (hoy `attendance`, para fichar
+    cerca del local), la pide el WebView (wry), y solo se concede a páginas de ERPlora
     (`WebPermissionGate.kt`): una página ajena cargada en la ventana recibe un «no» aunque el permiso
-    de Android esté concedido.
+    de Android esté concedido. Y la pide la propia app al elegir una marca WiFi en «Configurar mi
+    impresora de red» (`currentWifi` de `PrinterNetworkCommands.kt`): Android solo da el nombre de la
+    WiFi en la que está el dispositivo a una app con la ubicación precisa, y la app lo usa para rellenar
+    la red del negocio. Si se niega, el campo queda vacío para escribirlo. La app no lee la ubicación:
+    solo el nombre de la WiFi.
+- **Un certificado autofirmado, en una sola conexión.** Para darle la WiFi del negocio a una Epson
+  TM-m30III, la app habla por HTTPS con la página de la impresora, que presenta un certificado firmado
+  por ella misma. Solo en esa conexión, abierta por la red propia de la impresora, la app acepta un
+  certificado único firmado con su propia clave y solo de la dirección a la que se conectó
+  (`PrinterTls.kt`); el resto de la app sigue con la validación del sistema. El análisis de seguridad de
+  Play avisa de las implementaciones de `X509TrustManager` y `HostnameVerifier` que lo aceptan todo:
+  esta rechaza cualquier otro certificado, pero si Play la marcara, el aviso saldría en Play Console al
+  subir la versión que la lleva.

@@ -4,7 +4,7 @@
 //! registered ready for its role. A printer that broadcasts a WiFi of its own is given the shop's
 //! WiFi instead, from the device, which joins the printer's network for a moment.
 
-use erplora_peripherals::discovery::hiflying::AccessPointPlan;
+use erplora_peripherals::discovery::access_point::{AccessPointPlan, PrinterVisit};
 use erplora_peripherals::discovery::setup::{
     self, Brand, BrandInfo, PrinterNetwork, PrinterToSetUp, SetupStep, ShopWifi,
 };
@@ -66,20 +66,23 @@ impl From<PrinterDetails> for PrinterNetwork {
     }
 }
 
-/// `erplora_set_up_wifi_printer` — gives the printer of `brand`, which broadcasts an open WiFi of
-/// its own after a factory reset, the shop's WiFi `ssid` with its `password`: the device joins the
-/// printer's network (the system asks the person first), sends it the settings, restarts it, goes
-/// back to its WiFi and waits for the printer there, where it is registered. Answers it as
-/// `erplora_set_up_network_printer` does. `on_step` hears `connecting` and then `searching`.
+/// `erplora_set_up_wifi_printer` — gives the printer of `brand`, which broadcasts a WiFi of its own,
+/// the shop's WiFi `ssid` with its `password`: the device joins the printer's network (the system
+/// asks the person first), sends it the settings, lets it restart, goes back to its WiFi and waits
+/// for the printer there, where it is registered. Answers it as `erplora_set_up_network_printer`
+/// does. `on_step` hears `connecting` and then `searching`.
 ///
-/// Without `printer`, the printer's network is any whose name starts with the factory one, open,
-/// and the printer is the one handing out addresses there; its fields, given, replace those.
+/// Without `printer`, the printer's network is any whose name starts with the factory one and the
+/// printer is the one handing out addresses there; its fields, given, replace those. A brand whose
+/// printer network has no factory password (`needs_printer_password` among the brands) needs
+/// `printer.password`: the Epson WiFi's, on its label.
 ///
 /// Refused with `printer_network_unavailable` (the printer's network was not found, or the person
 /// said no), `printer_settings_not_saved`, `printer_not_supported` (something answered there, but
 /// not as these printers do), `printer_unreachable` (it did not appear on the shop's WiFi),
-/// `local_network_permission_denied` or `invalid_payload` (a brand not given a WiFi, or an address
-/// that is not one). The passwords go to the printer and its network and nowhere else.
+/// `local_network_permission_denied` or `invalid_payload` (a brand not given a WiFi, an address
+/// that is not one, or a password missing). The passwords go to the printer and its network and
+/// nowhere else.
 #[tauri::command]
 pub(crate) async fn erplora_set_up_wifi_printer<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -107,11 +110,12 @@ pub(crate) async fn erplora_set_up_wifi_printer<R: tauri::Runtime>(
 async fn join_printer_network<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     plan: AccessPointPlan,
-) -> erplora_peripherals::Result<Vec<Option<String>>> {
-    tauri::async_runtime::spawn_blocking(move || app.erplora_android().join_printer_network(&plan))
+) -> erplora_peripherals::Result<PrinterVisit> {
+    let visit = tauri::async_runtime::spawn_blocking(move || app.erplora_android().join_printer_network(&plan))
         .await
         .map_err(|e| PeripheralError::Io(std::io::Error::other(e.to_string())))?
-        .map_err(join_error)
+        .map_err(join_error)?;
+    Ok(PrinterVisit { page: visit.page, answers: visit.answers })
 }
 
 /// `erplora_find_printers_to_set_up` — the printers of `brand` that answer, each with its MAC, the
@@ -307,6 +311,13 @@ mod tests {
 
         // Off Android nothing joins the printer's network; the details themselves were accepted.
         assert_eq!(answer, Err(json!("printer_network_unavailable")));
+    }
+
+    #[test]
+    fn an_epson_without_the_printer_password_is_refused_before_anything_is_joined() {
+        let answer = ask(&empty_registry(), "erplora_set_up_wifi_printer", wifi_set_up("epson_wifi"));
+
+        assert_eq!(answer, Err(json!("invalid_payload")));
     }
 
     #[test]
