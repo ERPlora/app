@@ -59,6 +59,9 @@ pub enum PeripheralError {
     /// The printer did not answer on its own network, or did not take the settings it was sent.
     #[error("printer settings not saved: {0}")]
     SettingsNotSaved(String),
+    /// A device answered on the printer's network, but not as the printers the app sets up do.
+    #[error("printer not supported: {0}")]
+    PrinterNotSupported(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -80,6 +83,7 @@ impl PeripheralError {
             Self::LocalNetworkPermissionDenied(_) => discovery::LOCAL_NETWORK_PERMISSION_DENIED,
             Self::PrinterNetworkUnavailable(_) => "printer_network_unavailable",
             Self::SettingsNotSaved(_) => "printer_settings_not_saved",
+            Self::PrinterNotSupported(_) => "printer_not_supported",
             Self::Io(_) => "io_error",
             Self::Json(_) => "invalid_payload",
         }
