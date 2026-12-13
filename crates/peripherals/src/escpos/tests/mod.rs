@@ -13,6 +13,7 @@ mod graphic;
 mod invoice;
 mod item_lines;
 mod kitchen;
+mod label;
 mod legacy_bytes;
 mod logo;
 mod paper_moment;
