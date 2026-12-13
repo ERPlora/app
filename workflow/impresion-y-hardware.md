@@ -457,8 +457,8 @@ Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F34, PRINTING-F27 (ERPlora/hub)
 QA: ninguno todavía
 
 ### HUB_APP-F37 Poner en marcha una Epson TM-m30III WiFi recién sacada de la caja (Android)
-Estado: parcial — programado con la documentación de Epson, sin probarlo con una impresora; la ventana del Hub aún no
-pide la clave de la impresora
+Estado: parcial — programado con la documentación de Epson, sin probarlo con una impresora; la ventana del Hub ya pide
+la clave de la impresora (PRINTING-F28)
 Actor: administrador, responsable
 Pantalla: printing: Impresoras (solo en la aplicación instalada en Android 10 o superior)
 Pasos:
@@ -499,5 +499,5 @@ MAC en la red del negocio: por eso se encuentra por el barrido y el vigilante no
 dirección (HUB_APP-F13 la vuelve a encontrar). Tampoco dice el cifrado de la red SimpleAP: la aplicación la pide como
 WPA2, como las demás. Con una unidad delante queda por comprobar todo el recorrido, la clave de su etiqueta, el
 certificado que presenta y que el tique de 576 puntos sale bien.
-Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F36, PRINTING-F27 (ERPlora/hub)
+Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F36, PRINTING-F28 (ERPlora/hub)
 QA: ninguno todavía
