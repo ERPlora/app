@@ -5,21 +5,23 @@
 //!
 //! One brand, one protocol module with those two steps. Only the brands listed here are offered.
 //!
-//! A printer with WiFi and no cable leaves the factory off the shop's network altogether; after a
-//! factory reset it broadcasts an open WiFi of its own. The device joins it for a moment, gives the
-//! printer the shop's WiFi and restarts it ([`set_up_wifi_printer`]); it is then found and
-//! registered on the shop's network by its MAC, like the others.
+//! A printer with WiFi and no cable leaves the factory off the shop's network altogether: it
+//! broadcasts a WiFi of its own. The device joins it for a moment, gives the printer the shop's WiFi
+//! and lets it restart ([`set_up_wifi_printer`]); it is then found and registered on the shop's
+//! network, by its MAC where its maker's protocol gives it, else by its address.
 
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::hiflying::{self, AccessPointPlan};
+use super::access_point::{AccessPointPlan, PrinterVisit};
+use super::sweep::{self, accepting_connections};
+use super::{epson, hiflying};
 use super::settings_protocol::{self, SettingsProtocol};
 use super::{xprinter, zywell};
-use super::{AnnouncedPrinter, LocalNetworkAccess};
+use super::LocalNetworkAccess;
 use crate::protocol::PrinterInfo;
 use crate::registry::DeviceRegistry;
 use crate::{PeripheralError, Result, ESCPOS_NETWORK_PORT};
@@ -34,10 +36,12 @@ pub enum Brand {
     Xprinter,
     /// The Iggual TP EASY 80 WiFi, whose WiFi board is a Hi-Flying module.
     IggualWifi,
+    /// The Epson TM-m30III with WiFi, set up through Epson's WebAPI.
+    EpsonWifi,
 }
 
 impl Brand {
-    const ALL: [Self; 3] = [Self::Iggual, Self::Xprinter, Self::IggualWifi];
+    const ALL: [Self; 4] = [Self::Iggual, Self::Xprinter, Self::IggualWifi, Self::EpsonWifi];
 
     /// How the brand is written on screen and in the name of a printer set up.
     fn name(self) -> &'static str {
@@ -45,13 +49,20 @@ impl Brand {
             Self::Iggual => "Iggual",
             Self::Xprinter => "Xprinter",
             Self::IggualWifi => "Iggual WiFi",
+            Self::EpsonWifi => "Epson WiFi",
         }
     }
 
     /// Whether its printers leave the factory off the shop's network, on a WiFi of their own that
     /// the device has to join to give them the shop's.
     fn on_its_own_wifi(self) -> bool {
-        matches!(self, Self::IggualWifi)
+        matches!(self, Self::IggualWifi | Self::EpsonWifi)
+    }
+
+    /// Whether its printer's own network has no factory password: the person reads it off the
+    /// printer.
+    fn needs_printer_password(self) -> bool {
+        matches!(self, Self::EpsonWifi)
     }
 
     /// The protocol that finds its printers on the cable and switches them to automatic.
@@ -59,16 +70,21 @@ impl Brand {
         match self {
             Self::Iggual => Some(&zywell::PROTOCOL),
             Self::Xprinter => Some(&xprinter::PROTOCOL),
-            Self::IggualWifi => None,
+            Self::IggualWifi | Self::EpsonWifi => None,
         }
     }
 }
 
-/// A brand as the screen lists it.
+/// A brand as the screen lists it: `wifi`, its printers are given the shop's WiFi instead of being
+/// searched for; `needs_printer_password`, the set-up needs `printer.password`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BrandInfo {
     pub id: Brand,
     pub name: &'static str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub wifi: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub needs_printer_password: bool,
 }
 
 /// The brands the app can set up: the only ones the screen offers. A printer on a WiFi of its own
@@ -77,7 +93,12 @@ pub fn brands(joins_printer_wifi: bool) -> Vec<BrandInfo> {
     Brand::ALL
         .iter()
         .filter(|brand| joins_printer_wifi || !brand.on_its_own_wifi())
-        .map(|&brand| BrandInfo { id: brand, name: brand.name() })
+        .map(|&brand| BrandInfo {
+            id: brand,
+            name: brand.name(),
+            wifi: brand.on_its_own_wifi(),
+            needs_printer_password: brand.needs_printer_password(),
+        })
         .collect()
 }
 
@@ -150,7 +171,7 @@ pub async fn set_up_wifi_printer<J, F>(
 ) -> Result<PrinterInfo>
 where
     J: FnOnce(AccessPointPlan) -> F,
-    F: Future<Output = Result<Vec<Option<String>>>>,
+    F: Future<Output = Result<PrinterVisit>>,
 {
     Setup::of(brand).give_wifi(registry, wifi, printer, access, join, step).await
 }
@@ -163,26 +184,35 @@ pub(crate) struct Patience {
     pub(crate) comeback: Duration,
 }
 
-/// Where a brand's printers are asked and how long they get to answer and to come back.
+/// Where a brand's printers are asked and how long they get to answer and to come back. A printer
+/// found by the sweep answers on the target's port; `sweep_to` names the addresses swept, every
+/// host of the device's networks when `None`.
 struct Setup {
     brand: Brand,
     target: SocketAddr,
     patience: Patience,
+    sweep_to: Option<Vec<SocketAddr>>,
 }
 
 impl Setup {
     fn of(brand: Brand) -> Self {
-        match brand {
-            Brand::Iggual => {
-                Self { brand, target: zywell::SETUP_TARGET, patience: settings_protocol::PATIENCE }
+        let (target, patience) = match brand {
+            Brand::Iggual => (zywell::SETUP_TARGET, settings_protocol::PATIENCE),
+            Brand::Xprinter => (xprinter::NETWORK_TARGET, settings_protocol::PATIENCE),
+            Brand::IggualWifi => (hiflying::NETWORK_TARGET, hiflying::PATIENCE),
+            Brand::EpsonWifi => {
+                (SocketAddr::from((Ipv4Addr::UNSPECIFIED, ESCPOS_NETWORK_PORT)), epson::PATIENCE)
             }
-            Brand::Xprinter => {
-                Self { brand, target: xprinter::NETWORK_TARGET, patience: settings_protocol::PATIENCE }
-            }
-            Brand::IggualWifi => {
-                Self { brand, target: hiflying::NETWORK_TARGET, patience: hiflying::PATIENCE }
-            }
-        }
+        };
+        Self { brand, target, patience, sweep_to: None }
+    }
+
+    fn swept(&self) -> Vec<SocketAddr> {
+        self.sweep_to.clone().unwrap_or_else(|| {
+            let port = self.target.port();
+            let hosts = sweep::sweep_targets(&sweep::local_subnet_prefixes());
+            hosts.iter().filter_map(|ip| format!("{ip}:{port}").parse().ok()).collect()
+        })
     }
 
     /// Without the local network nothing there can answer, and an empty list would read as «no
@@ -209,10 +239,11 @@ impl Setup {
     ) -> Result<PrinterInfo>
     where
         J: FnOnce(AccessPointPlan) -> F,
-        F: Future<Output = Result<Vec<Option<String>>>>,
+        F: Future<Output = Result<PrinterVisit>>,
     {
         let plan = match self.brand {
             Brand::IggualWifi => hiflying::access_point_plan(&wifi.ssid, &wifi.key, printer),
+            Brand::EpsonWifi => epson::access_point_plan(wifi, printer)?,
             Brand::Iggual | Brand::Xprinter => {
                 let name = self.brand.name();
                 return Err(PeripheralError::InvalidPayload(format!("{name} is not given a WiFi")));
@@ -227,37 +258,57 @@ impl Setup {
             return Err(PeripheralError::LocalNetworkPermissionDenied(permission));
         }
         step(SetupStep::Connecting);
-        let answers = join(plan).await?;
-        let mac = hiflying::module_mac(&answers)?;
+        // Swept while the device is still on the shop's network: what answers there now is not the
+        // printer.
+        let shop = match self.brand {
+            Brand::EpsonWifi => {
+                let swept = self.swept();
+                Some((swept.clone(), accepting_connections(swept).await))
+            }
+            _ => None,
+        };
+        let visit = join(plan).await?;
+        let Some((swept, before)) = shop else {
+            let mac = hiflying::module_mac(&visit.answers)?;
+            step(SetupStep::Searching);
+            return self.set_up(registry, &mac).await;
+        };
+        epson::settings_taken(&visit)?;
         step(SetupStep::Searching);
-        self.set_up(registry, &mac).await
+        let at = epson::await_new_printer(&swept, &before, self.patience).await?;
+        register(registry, self.brand, &at.ip().to_string(), None)
     }
 
     async fn set_up(&self, registry: &DeviceRegistry, mac: &str) -> Result<PrinterInfo> {
-        let printer = match self.brand.wired_protocol() {
-            Some(protocol) => protocol.switch_to_automatic_at(self.target, mac, self.patience).await?,
-            None => hiflying::await_on_network(self.target, mac, self.patience).await?,
+        let printer = match (self.brand.wired_protocol(), self.brand) {
+            (Some(protocol), _) => protocol.switch_to_automatic_at(self.target, mac, self.patience).await?,
+            (None, Brand::IggualWifi) => hiflying::await_on_network(self.target, mac, self.patience).await?,
+            _ => {
+                let name = self.brand.name();
+                return Err(PeripheralError::InvalidPayload(format!("{name} is not set up by a MAC")));
+            }
         };
-        register(registry, self.brand, &printer)
+        register(registry, self.brand, &printer.ip, Some(&printer.mac))
     }
 }
 
-/// Registers the printer of `brand` set up at its new address, by its MAC.
+/// Registers the printer of `brand` set up at its new address `ip`, by its MAC when it is known.
 fn register(
     registry: &DeviceRegistry,
     brand: Brand,
-    printer: &AnnouncedPrinter,
+    ip: &str,
+    mac: Option<&str>,
 ) -> Result<PrinterInfo> {
-    let name = format!("{} ({})", brand.name(), printer.ip);
-    registry.register(Some(&printer.mac), &printer.ip, ESCPOS_NETWORK_PORT, &name, "network")?;
+    let name = format!("{} ({ip})", brand.name());
+    registry.register(mac, ip, ESCPOS_NETWORK_PORT, &name, "network")?;
     Ok(PrinterInfo {
-        id: format!("network:{}:{ESCPOS_NETWORK_PORT}", printer.ip),
+        id: format!("network:{ip}:{ESCPOS_NETWORK_PORT}"),
         name,
         kind: "network".into(),
         category: crate::protocol::default_printer_category(),
         status: "ready".into(),
         paper_width: 80,
-        mac: Some(printer.mac.clone()),
+        mac: mac.map(str::to_owned),
         vendor: None,
         model: None,
         hostname: None,
@@ -282,11 +333,11 @@ mod tests {
         Patience { answer: Duration::from_millis(100), comeback: Duration::from_secs(3) };
 
     fn iggual_at(target: SocketAddr) -> Setup {
-        Setup { brand: Brand::Iggual, target, patience: QUICK }
+        Setup { brand: Brand::Iggual, target, patience: QUICK, sweep_to: None }
     }
 
     fn iggual_wifi_at(target: SocketAddr) -> Setup {
-        Setup { brand: Brand::IggualWifi, target, patience: QUICK }
+        Setup { brand: Brand::IggualWifi, target, patience: QUICK, sweep_to: None }
     }
 
     /// A port on loopback nothing answers at.
@@ -299,10 +350,6 @@ mod tests {
             answer: Some(IGGUAL_REPLY.to_vec()),
             loses_first_question: false,
         }
-    }
-
-    fn back_at(ip: &str) -> AnnouncedPrinter {
-        AnnouncedPrinter { mac: IGGUAL_MAC.into(), ip: ip.into() }
     }
 
     #[test]
@@ -324,7 +371,8 @@ mod tests {
             json!([
                 { "id": "iggual", "name": "Iggual" },
                 { "id": "xprinter", "name": "Xprinter" },
-                { "id": "iggual_wifi", "name": "Iggual WiFi" },
+                { "id": "iggual_wifi", "name": "Iggual WiFi", "wifi": true },
+                { "id": "epson_wifi", "name": "Epson WiFi", "wifi": true, "needs_printer_password": true },
             ])
         );
     }
@@ -336,6 +384,8 @@ mod tests {
         assert_eq!(wifi, Brand::IggualWifi);
         let xprinter = serde_json::from_value::<Brand>(json!("xprinter")).unwrap();
         assert_eq!(xprinter, Brand::Xprinter);
+        let epson = serde_json::from_value::<Brand>(json!("epson_wifi")).unwrap();
+        assert_eq!(epson, Brand::EpsonWifi);
         let unknown = serde_json::from_value::<Brand>(json!("epson"));
         assert!(unknown.is_err(), "a brand the app cannot set up: {unknown:?}");
     }
@@ -373,7 +423,7 @@ mod tests {
     }
 
     fn xprinter_at(target: SocketAddr) -> Setup {
-        Setup { brand: Brand::Xprinter, target, patience: QUICK }
+        Setup { brand: Brand::Xprinter, target, patience: QUICK, sweep_to: None }
     }
 
     #[tokio::test]
@@ -451,7 +501,7 @@ mod tests {
         let joined = Cell::new(false);
         let join = |_| {
             joined.set(true);
-            std::future::ready(Ok(Vec::new()))
+            std::future::ready(Ok(PrinterVisit::default()))
         };
         let by_hand = PrinterNetwork { address: Some("impresora.local".into()), ..factory() };
 
@@ -500,8 +550,8 @@ mod tests {
         ShopWifi { ssid: "Bar Pepe".into(), key: "clave-del-bar".into() }
     }
 
-    fn said(answers: &[Option<&str>]) -> Vec<Option<String>> {
-        answers.iter().map(|answer| answer.map(str::to_owned)).collect()
+    fn said(answers: &[Option<&str>]) -> PrinterVisit {
+        PrinterVisit { page: None, answers: answers.iter().map(|answer| answer.map(str::to_owned)).collect() }
     }
 
     #[tokio::test]
@@ -594,7 +644,7 @@ mod tests {
         let joined = Cell::new(false);
         let join = |_| {
             joined.set(true);
-            std::future::ready(Ok(Vec::new()))
+            std::future::ready(Ok(PrinterVisit::default()))
         };
 
         let outcome = iggual_wifi_at(NETWORK_NOBODY_LISTENS_ON)
@@ -611,7 +661,7 @@ mod tests {
         let joined = Cell::new(false);
         let join = |_| {
             joined.set(true);
-            std::future::ready(Ok(Vec::new()))
+            std::future::ready(Ok(PrinterVisit::default()))
         };
 
         let outcome = iggual_at(NETWORK_NOBODY_LISTENS_ON)
@@ -620,6 +670,118 @@ mod tests {
 
         assert_eq!(outcome.err().map(|e| e.code()), Some("invalid_payload"));
         assert!(!joined.get(), "a printer on the cable was sent a WiFi");
+    }
+
+    // ── The Epson TM-m30III WiFi ─────────────────────────────────────────────────────────────
+
+    #[test]
+    fn an_epson_is_looked_for_on_the_printing_port_and_given_about_a_minute() {
+        let setup = Setup::of(Brand::EpsonWifi);
+
+        assert_eq!(setup.target.port(), 9100);
+        assert_eq!(setup.patience.comeback, Duration::from_secs(60));
+    }
+
+    /// An Epson whose sweep sees `already_there` and, once its network is left, the printer at
+    /// `printer_at`.
+    fn epson_sweeping(already_there: SocketAddr, printer_at: SocketAddr) -> Setup {
+        let sweep_to = Some(vec![already_there, printer_at]);
+        Setup { brand: Brand::EpsonWifi, target: printer_at, patience: QUICK, sweep_to }
+    }
+
+    fn with_password() -> PrinterNetwork {
+        PrinterNetwork { key: Some("X6ZG012345".into()), ..factory() }
+    }
+
+    fn answered(page: &str) -> PrinterVisit {
+        PrinterVisit { page: Some(page.into()), answers: Vec::new() }
+    }
+
+    async fn free_port() -> SocketAddr {
+        tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap()
+    }
+
+    /// Starts listening at `at` a moment after it is called, as the printer does once reset.
+    fn starts_listening(at: SocketAddr) {
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let listening = tokio::net::TcpListener::bind(at).await.unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            drop(listening);
+        });
+    }
+
+    #[tokio::test]
+    async fn an_epson_given_the_shop_wifi_is_registered_where_it_starts_listening() {
+        let registry = temp_registry("epson-given");
+        let other_printer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let printer_at = free_port().await;
+        let (steps, mut visited) = (RefCell::new(Vec::new()), None);
+        let join = |plan: AccessPointPlan| {
+            visited = Some(serde_json::to_value(plan).unwrap());
+            starts_listening(printer_at);
+            std::future::ready(Ok(answered(r#"{"result":"success"}"#)))
+        };
+        let step = |step| steps.borrow_mut().push(step);
+        let started = std::time::Instant::now();
+
+        let printer = epson_sweeping(other_printer.local_addr().unwrap(), printer_at)
+            .give_wifi(&registry, &shop_wifi(), &with_password(), LocalNetworkAccess::Granted, join, step)
+            .await
+            .unwrap();
+
+        assert_eq!(visited.expect("not joined")["ssid"], "DIRECT-TM-m30III-");
+        assert_eq!(*steps.borrow(), [SetupStep::Connecting, SetupStep::Searching]);
+        assert_eq!(printer.id, "network:127.0.0.1:9100");
+        assert_eq!(printer.name, "Epson WiFi (127.0.0.1)");
+        assert_eq!(printer.mac, None, "Epson documents no way to read it");
+        assert!(registry.get("network:127.0.0.1:9100").is_some(), "not registered by its address");
+        // Both answer on loopback: only the one that started listening after the join is it.
+        assert!(started.elapsed() >= Duration::from_millis(200), "took the printer already there");
+    }
+
+    #[tokio::test]
+    async fn an_epson_that_does_not_answer_success_is_not_supported_and_not_waited_for() {
+        let registry = temp_registry("epson-other-answer");
+        let (other_printer, printer_at) = (free_port().await, free_port().await);
+        let steps = RefCell::new(Vec::new());
+        let join = |_| std::future::ready(Ok(answered(r#"{"result":"ERROR"}"#)));
+
+        let outcome = epson_sweeping(other_printer, printer_at)
+            .give_wifi(&registry, &shop_wifi(), &with_password(), LocalNetworkAccess::Granted, join, |step| {
+                steps.borrow_mut().push(step)
+            })
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("printer_not_supported"));
+        assert_eq!(*steps.borrow(), [SetupStep::Connecting]);
+        assert!(registry.get_all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_epson_without_its_password_joins_no_network() {
+        let registry = temp_registry("epson-no-password");
+        let joined = Cell::new(false);
+        let join = |_| {
+            joined.set(true);
+            std::future::ready(Ok(PrinterVisit::default()))
+        };
+
+        let outcome = epson_sweeping(NETWORK_NOBODY_LISTENS_ON, NETWORK_NOBODY_LISTENS_ON)
+            .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |_| ())
+            .await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("invalid_payload"));
+        assert!(!joined.get(), "the printer's network was joined anyway");
+    }
+
+    #[tokio::test]
+    async fn an_epson_is_not_set_up_by_a_mac() {
+        let registry = temp_registry("epson-by-mac");
+
+        let outcome = set_up_network_printer(&registry, Brand::EpsonWifi, WIFI_PRINTER_MAC).await;
+
+        assert_eq!(outcome.err().map(|e| e.code()), Some("invalid_payload"));
     }
 
     #[test]
@@ -691,7 +853,7 @@ mod tests {
     fn a_printer_set_up_is_listed_as_the_scan_lists_a_network_printer() {
         let registry = temp_registry("setup-listed");
 
-        let printer = register(&registry, Brand::Iggual, &back_at("192.168.100.174")).unwrap();
+        let printer = register(&registry, Brand::Iggual, "192.168.100.174", Some(IGGUAL_MAC)).unwrap();
 
         assert_eq!(printer.id, "network:192.168.100.174:9100");
         assert_eq!(printer.name, "Iggual (192.168.100.174)");
@@ -710,7 +872,7 @@ mod tests {
         registry.register(None, "192.168.100.174", 9100, "Kitchen", "network").unwrap();
         registry.set_role("network:192.168.100.174:9100", "kitchen").unwrap();
 
-        register(&registry, Brand::Iggual, &back_at("192.168.100.174")).unwrap();
+        register(&registry, Brand::Iggual, "192.168.100.174", Some(IGGUAL_MAC)).unwrap();
 
         let devices = registry.get_all();
         assert_eq!(devices.len(), 1, "{devices:?}");
@@ -724,7 +886,7 @@ mod tests {
         registry.register(Some(IGGUAL_MAC), "192.168.1.100", 9100, "Bar", "network").unwrap();
         registry.set_role(IGGUAL_MAC, "bar").unwrap();
 
-        register(&registry, Brand::Iggual, &back_at("192.168.100.174")).unwrap();
+        register(&registry, Brand::Iggual, "192.168.100.174", Some(IGGUAL_MAC)).unwrap();
 
         let device = registry.get(IGGUAL_MAC).unwrap();
         assert_eq!(device.ip, "192.168.100.174");

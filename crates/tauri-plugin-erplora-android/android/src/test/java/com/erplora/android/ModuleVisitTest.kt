@@ -19,14 +19,15 @@ class ModuleVisitTest {
         private val status: Int = 200,
         private val answers: ArrayDeque<String?> = ArrayDeque(),
         private val unreachable: Boolean = false,
+        private val page: String = "<html>saved</html>",
     ) : ModuleLink {
         val events = mutableListOf<String>()
         var receives = 0
 
-        override fun post(form: SettingsFormArgs): Int {
+        override fun post(form: SettingsFormArgs): PageReply {
             if (unreachable) throw IOException("connect timed out")
             events += "post ${form.path}"
-            return status
+            return PageReply(status, page.takeIf { form.returnsPage })
         }
 
         override fun send(text: String) {
@@ -61,13 +62,25 @@ class ModuleVisitTest {
     fun `the settings are posted first and then every datagram is sent in order`() {
         val module = FakeModule(answers = ArrayDeque(listOf("10.10.100.254,A4B039F38318,WF-B30D", "+ok")))
 
-        val answers = ModuleVisit.run(form(), restart, module)
+        val visit = ModuleVisit.run(form(), restart, module)
 
         assertEquals(
             listOf("post /save_action.html", "send HF-A11ASSISTHREAD", "send +ok", "send AT+Z\r"),
             module.events,
         )
-        assertEquals(listOf("10.10.100.254,A4B039F38318,WF-B30D", null, "+ok"), answers)
+        assertEquals(listOf("10.10.100.254,A4B039F38318,WF-B30D", null, "+ok"), visit.answers)
+        assertNull(visit.page, "a page the plan did not ask for")
+    }
+
+    @Test
+    fun `the page that answered the settings is brought back when the plan asks for it`() {
+        val module = FakeModule(page = """{"result":"success"}""")
+        val asking = form().apply { returnsPage = true }
+
+        val visit = ModuleVisit.run(asking, emptyList(), module)
+
+        assertEquals("""{"result":"success"}""", visit.page)
+        assertEquals(listOf("post /save_action.html"), module.events)
     }
 
     @Test
@@ -75,31 +88,31 @@ class ModuleVisitTest {
         // A datagram is lost now and then.
         val module = FakeModule(answers = ArrayDeque(listOf(null, null, "10.10.100.254,A4B039F38318,WF-B30D")))
 
-        val answers = ModuleVisit.run(form(), restart.take(1), module)
+        val visit = ModuleVisit.run(form(), restart.take(1), module)
 
         assertEquals(3, module.events.count { it == "send HF-A11ASSISTHREAD" })
-        assertEquals(listOf<String?>("10.10.100.254,A4B039F38318,WF-B30D"), answers)
+        assertEquals(listOf<String?>("10.10.100.254,A4B039F38318,WF-B30D"), visit.answers)
     }
 
     @Test
     fun `a datagram the module never answers is given up after its attempts`() {
         val module = FakeModule()
 
-        val answers = ModuleVisit.run(form(), restart.take(1), module)
+        val visit = ModuleVisit.run(form(), restart.take(1), module)
 
         assertEquals(ModuleVisit.ATTEMPTS, module.events.count { it == "send HF-A11ASSISTHREAD" })
-        assertNull(answers.single())
+        assertNull(visit.answers.single())
     }
 
     @Test
     fun `a datagram that awaits no answer is sent once and not waited for`() {
         val module = FakeModule()
 
-        val answers = ModuleVisit.run(form(), listOf(datagram("+ok", awaitsAnswer = false)), module)
+        val visit = ModuleVisit.run(form(), listOf(datagram("+ok", awaitsAnswer = false)), module)
 
         assertEquals(listOf("post /save_action.html", "send +ok"), module.events)
         assertEquals(0, module.receives)
-        assertNull(answers.single())
+        assertNull(visit.answers.single())
     }
 
     @Test

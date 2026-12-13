@@ -24,11 +24,12 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * A printer's own WiFi network, on Android. After a factory reset the printer broadcasts an open
- * network that has no internet, so the system never uses it on its own: the app asks for it with a
+ * A printer's own WiFi network, on Android. Out of the box the printer broadcasts a network of its
+ * own that has no internet, so the system never uses it on its own: the app asks for it with a
  * [WifiNetworkSpecifier] (the system asks the person first) and talks to the printer through that
  * [Network] only. Once the work is done the network is let go and the device goes back to its WiFi.
  */
@@ -135,10 +136,11 @@ private class JoinCallback(
 
     private fun visit(network: Network) {
         try {
-            val answers = NetworkModuleLink(network, hostOn(network), args.module.port).use { link ->
+            val visit = NetworkModuleLink(network, hostOn(network), args.module.port).use { link ->
                 ModuleVisit.run(args.form, args.module.datagrams.toList(), link)
             }
-            invoke.resolve(JSObject().put("answers", JSONArray(answers.map { it ?: JSONObject.NULL })))
+            val answers = JSONArray(visit.answers.map { it ?: JSONObject.NULL })
+            invoke.resolve(JSObject().put("answers", answers).put("page", visit.page ?: JSONObject.NULL))
         } catch (e: PrinterNetworkFailure) {
             invoke.reject(e.message, e.code)
         } catch (e: IOException) {
@@ -158,17 +160,25 @@ private class NetworkModuleLink(private val network: Network, host: String, port
         it.soTimeout = ANSWER_WINDOW_MS
     }
 
-    override fun post(form: SettingsFormArgs): Int {
-        val connection = network.openConnection(URL("http", address.hostString, form.port, form.path)) as HttpURLConnection
+    override fun post(form: SettingsFormArgs): PageReply {
+        val url = URL(form.scheme, address.hostString, form.port, form.path)
+        val connection = network.openConnection(url) as HttpURLConnection
         try {
+            (connection as? HttpsURLConnection)?.let { PrinterTls.trustThePrinter(it, address.hostString) }
             connection.requestMethod = "POST"
             connection.connectTimeout = HTTP_TIMEOUT_MS
             connection.readTimeout = HTTP_TIMEOUT_MS
             connection.doOutput = true
-            connection.setRequestProperty("Authorization", form.authorization)
-            connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            form.authorization?.let { connection.setRequestProperty("Authorization", it) }
+            connection.setRequestProperty("Content-Type", form.contentType)
             connection.outputStream.use { it.write(form.body.toByteArray(Charsets.UTF_8)) }
-            return connection.responseCode
+            val status = connection.responseCode
+            val page = if (status == HttpURLConnection.HTTP_OK && form.returnsPage) {
+                connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } else {
+                null
+            }
+            return PageReply(status, page)
         } finally {
             connection.disconnect()
         }

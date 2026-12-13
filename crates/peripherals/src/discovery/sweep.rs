@@ -39,14 +39,7 @@ pub async fn discover_subnet_scan(port: u16) -> Result<Vec<PrinterInfo>> {
     tracing::info!("sweeping {prefixes:?} (/24) for printers on :{port}");
 
     let ips = sweep_targets(&prefixes);
-    let found = sweep_addresses(ips, move |ip| async move {
-        let addr = format!("{ip}:{port}");
-        matches!(
-            tokio::time::timeout(SCAN_CONNECT_TIMEOUT, TcpStream::connect(&addr)).await,
-            Ok(Ok(_))
-        )
-    })
-    .await;
+    let found = sweep_addresses(ips, move |ip| async move { connects(&format!("{ip}:{port}")).await }).await;
 
     let mut printers = Vec::new();
     {
@@ -86,6 +79,18 @@ pub async fn discover_subnet_scan(port: u16) -> Result<Vec<PrinterInfo>> {
 /// 64 keeps the sweep fast (4 batches) while giving every `connect` a window contention does not
 /// eat.
 pub const SCAN_MAX_IN_FLIGHT: usize = 64;
+
+/// The addresses among `targets` where something accepts a TCP connection, probed as the sweep
+/// probes.
+pub(crate) async fn accepting_connections(targets: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    let addresses = targets.iter().map(ToString::to_string).collect();
+    let found = sweep_addresses(addresses, |addr| async move { connects(&addr).await }).await;
+    found.iter().filter_map(|addr| addr.parse().ok()).collect()
+}
+
+async fn connects(addr: &str) -> bool {
+    matches!(tokio::time::timeout(SCAN_CONNECT_TIMEOUT, TcpStream::connect(addr)).await, Ok(Ok(_)))
+}
 
 /// The sweep, kept apart from HOW it connects.
 ///
@@ -193,6 +198,18 @@ fn subnet_prefix_of(ip: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::protocol::PRINTER_CATEGORY_UNKNOWN;
+
+    #[tokio::test]
+    async fn the_addresses_where_something_accepts_a_connection_are_told_apart() {
+        let open = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (open_at, closed_at) = (open.local_addr().unwrap(), closed.local_addr().unwrap());
+        drop(closed);
+
+        let accepting = accepting_connections(vec![open_at, closed_at]).await;
+
+        assert_eq!(accepting, [open_at]);
+    }
 
     /// The sweep cannot launch all 254 probes at once.
     ///
