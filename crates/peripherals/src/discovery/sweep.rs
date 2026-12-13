@@ -41,28 +41,34 @@ pub async fn discover_subnet_scan(port: u16) -> Result<Vec<PrinterInfo>> {
     let ips = sweep_targets(&prefixes);
     let found = sweep_addresses(ips, move |ip| async move { connects(&format!("{ip}:{port}")).await }).await;
 
-    let mut printers = Vec::new();
-    {
-        for ip in found {
+    let printers = found
+        .into_iter()
+        .map(|ip| {
             tracing::debug!("network printer found at {ip}:{port}");
-            printers.push(PrinterInfo {
-                id: format!("network:{ip}:{port}"),
-                name: format!("Network Printer ({ip})"),
-                kind: "network".into(),
-                // Answering on 9100 says nothing about the language it speaks: an office A4 laser
-                // listens there too. Without more evidence it stays unclassified.
-                category: crate::protocol::default_printer_category(),
-                status: "ready".into(),
-                paper_width: 80,
-                mac: None,
-                vendor: None,
-                model: None,
-                hostname: None,
-            });
-        }
-    }
+            printer_found_at(&ip, port)
+        })
+        .collect();
 
     Ok(printers)
+}
+
+/// The printer behind an address that accepted a connection on `port`.
+fn printer_found_at(ip: &str, port: u16) -> PrinterInfo {
+    PrinterInfo {
+        id: format!("network:{ip}:{port}"),
+        // Only its address is known: the Hub's screen names it in the language of whoever looks.
+        name: String::new(),
+        kind: "network".into(),
+        // Answering on 9100 says nothing about the language it speaks: an office A4 laser
+        // listens there too. Without more evidence it stays unclassified.
+        category: crate::protocol::default_printer_category(),
+        status: "ready".into(),
+        paper_width: 80,
+        mac: None,
+        vendor: None,
+        model: None,
+        hostname: None,
+    }
 }
 
 /// How many probes may be IN FLIGHT at once during the sweep.
@@ -274,6 +280,16 @@ mod tests {
 
         assert_eq!(sondeadas.load(Ordering::SeqCst), 254, "some addresses were never probed");
         assert_eq!(encontradas, vec!["10.0.0.42".to_string()], "it must return only the hits");
+    }
+
+    /// The app writes no names in a language: a printer known only by its address goes out without
+    /// one, and the Hub's screen names it in the language of whoever is looking.
+    #[test]
+    fn a_printer_found_only_by_the_port_sweep_goes_out_without_a_name() {
+        let printer = printer_found_at("192.168.1.50", 9100);
+
+        assert_eq!(printer.id, "network:192.168.1.50:9100");
+        assert_eq!(printer.name, "", "the screen names it in the person's language, not the app");
     }
 
     #[test]
