@@ -5,6 +5,8 @@ use super::receipt::print_duplicate_mark;
 
 pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Value) {
     let t = Locale::from_document(data);
+    // The rail grips the chit by its top edge: blank paper there keeps the table in sight.
+    b.text("\n\n\n");
     b.set(Align::Center, true, true, true);
     b.text(&format!("{}\n", t.label(Label::KitchenTitle)));
 
@@ -144,7 +146,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
     }
 
     b.rule('=');
-    b.text("\n");
+    b.text("\n\n");
     b.cut();
 }
 

@@ -347,13 +347,17 @@ Actor: sistema
 Pantalla: ninguna
 Pasos:
 1. Una ronda disparada, un aviso de urgencia o el pase marcado como lista manda la comanda.
-2. El papel sale con la palabra «COCINA» grande, el número de la comanda, la etiqueta de la mesa en
-   doble tamaño (en doble ancho si cabe en una línea), el camarero, la ronda (solo a partir de la
-   segunda) y la hora del envío de la ronda, también en una copia reimpresa.
+2. El papel deja arriba tres líneas en blanco, por donde el cocinero lo engancha en el riel sin tapar
+   la mesa, y sale con la palabra «COCINA» grande, el número de la comanda y, debajo, «URGENTE»,
+   la alergia o «DUPLICADO» cuando los hay, la etiqueta de la mesa en doble tamaño (en doble ancho si
+   cabe en una línea), el camarero, la ronda (solo a partir de la segunda) y la hora del envío de la
+   ronda, también en una copia reimpresa.
 3. Cada línea sale en negrita y doble altura, «2x Bacalao»; los suplementos, en negrita y sangrados
    debajo; la nota del camarero con «>>» y sin realce; las líneas de un menú, agrupadas bajo su nombre
    y sangradas.
-4. Una comanda marcada urgente cierra con «URGENTE» en grande. Se corta el papel.
+4. Tras la última regla quedan dos líneas en blanco y se corta el papel. Los márgenes son los mismos
+   en papel de 58 y de 80 mm, en modo texto y en modo gráfico; el tique de venta y los demás papeles
+   no los llevan.
 5. El vale de anulación de una ronda cancelada o de un plato anulado en el TPV (HUB_SHELL-F78) es esta misma comanda: «ANULADA · Mesa 4» (o «PLATO ANULADO · Mesa 4» para un solo plato) donde va la mesa y cada plato con la cantidad en negativo («-2x Croquetas», «-0,5x Flan»); el signo sale tal cual, nunca se redondea a positivo.
 Entra: el documento que compone `kitchen` (o el shell): número, etiqueta de sala, camarero, ronda,
 hora (`time`, «17:06», tal cual; sin ella, o vacía, la del dispositivo), prioridad y líneas con cantidad, nombre, suplementos, nota y menú.

@@ -2,7 +2,8 @@
 //!
 //! A hub or a web client older than the print profile sends no profile, and the venue's printer
 //! must keep receiving exactly what it printed before. The fixtures in `legacy_bytes/` were
-//! captured from the renderer as it was before the profile existed; nothing regenerates them.
+//! captured from the renderer and nothing regenerates them: one changes only when its paper
+//! changes on purpose.
 use super::*;
 
 /// A ticket with every field the receipt reads: both QRs, a duplicate mark, menu components,
