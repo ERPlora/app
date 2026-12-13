@@ -375,10 +375,10 @@ fn a_long_label_gives_up_double_width_before_it_wraps() {
     assert!(text.contains("Recogida Ana Martinez"), "and it is not lost:\n{text}");
 }
 
-/// **An à la carte chit prints EXACTLY as it always has.** It is 99 % of the chits: breaking
+/// **An à la carte chit prints the usual paper, byte for byte.** It is 99 % of the chits: breaking
 /// this is breaking the whole kitchen to fix a rare case.
 #[test]
-fn an_ordinary_order_prints_exactly_as_it_did_before() {
+fn an_ordinary_order_prints_the_usual_paper() {
     let text = paper(&json!({
         "receipt_id": "K-9",
         "time": CHIT_TIME,
@@ -389,9 +389,9 @@ fn an_ordinary_order_prints_exactly_as_it_did_before() {
     }));
     assert_eq!(
         text,
-        "COCINA\n#K-9\n================================\nHora: HH:MM\n\
+        "\n\n\nCOCINA\n#K-9\n================================\nHora: HH:MM\n\
          --------------------------------\n2x Croquetas\n   >> sin gluten\n1x Flan\n\
-         ================================\n\n\n\n\n"
+         ================================\n\n\n\n\n\n"
             .replace("HH:MM", CHIT_TIME),
         "the usual paper, byte for byte"
     );
@@ -641,4 +641,77 @@ fn a_sheet_with_empty_marks_prints_exactly_as_without_them() {
     let without = paper(&chit(json!({})));
     let empty = paper(&chit(json!({ "priority": "", "allergy": "", "duplicate": false })));
     assert_eq!(empty, without);
+}
+
+// ── Room to hang the chit on the rail ───────────────────────────────────────────────────────
+//
+// The cook hangs the chit by its top edge, so three blank lines go above the title and two under
+// the last rule, the same on both rolls and in both modes. The feed and the cut belong to every
+// paper and do not change.
+
+/// One dish: the shortest chit a kitchen gets with something to cook.
+fn one_dish() -> serde_json::Value {
+    json!({ "receipt_id": "42", "label": "Mesa 4", "time": CHIT_TIME,
+        "items": [{ "name": "Tortilla de patatas", "quantity": 1 }] })
+}
+
+/// The blank lines above the first printed line and below the last one.
+fn blank_margins(lines: &[String]) -> (usize, usize) {
+    let top = lines.iter().take_while(|l| l.is_empty()).count();
+    let bottom = lines.iter().rev().take_while(|l| l.is_empty()).count();
+    (top, bottom)
+}
+
+#[test]
+fn a_chit_leaves_three_blank_lines_above_its_title_and_two_under_its_last_rule() {
+    use super::text_mode::{profile, utf8_lines};
+    let feed = crate::escpos::native::FEED.len();
+    let mut papers = vec![("no profile", paper(&one_dish()).lines().map(str::to_string).collect())];
+    for width in [PaperWidth::Mm58, PaperWidth::Mm80] {
+        let text = profile(PrintMode::Text, Encoding::Utf8, None, width);
+        let printed = render_document_with(DocumentType::KitchenOrder, &one_dish(), Some(&text));
+        let name = if width == PaperWidth::Mm58 { "58 mm" } else { "80 mm" };
+        papers.push((name, utf8_lines(&printed.expect("a valid chit").bytes)));
+    }
+    for (name, lines) in papers {
+        let (top, bottom) = blank_margins(&lines);
+        assert_eq!((top, bottom), (3, 2 + feed), "{name}: {lines:#?}");
+        assert_eq!(lines[top], "COCINA", "{name}: the title comes right after the margin");
+        assert!(lines[lines.len() - 1 - bottom].starts_with("===="), "{name}: under the last rule");
+    }
+}
+
+#[test]
+fn the_image_of_a_chit_leaves_the_same_room_on_both_rolls() {
+    use super::graphic::{bitmap, graphic, image_of};
+    use crate::escpos::builder::Op;
+    for width in [PaperWidth::Mm58, PaperWidth::Mm80] {
+        let profile = graphic(width, GraphicCommand::Raster);
+        let line = image_of(&[Op::Text("\n".into())], &profile).height;
+        let image = bitmap(DocumentType::KitchenOrder, &one_dish(), &profile);
+        let inked = |y: &usize| (0..image.width).any(|x| image.get(x, *y));
+        let top = (0..image.height).take_while(|y| !inked(y)).count();
+        let bottom = (0..image.height).rev().take_while(|y| !inked(y)).count();
+        assert!((3 * line..4 * line).contains(&top), "{width:?}: {top} dots above the title");
+        assert!((2 * line..3 * line).contains(&bottom), "{width:?}: {bottom} dots under the rule");
+    }
+}
+
+/// The margin is the chit's own: the sale ticket keeps the length it had, as text and as an image.
+#[test]
+fn the_sale_ticket_keeps_its_length() {
+    use super::graphic::{bitmap, graphic};
+    use super::text_mode::{profile, utf8_lines};
+    let ticket = json!({
+        "business_name": "Bar Manolo", "receipt_id": "T-42", "date": PAPER_DATE,
+        "items": [{ "name": "Tortilla de patatas", "quantity": 1, "total": 8.5 }],
+        "subtotal": 7.73, "tax_amount": 0.77, "total": 8.5,
+        "payment_method": "Efectivo", "paid": 10.0, "change": 1.5,
+    });
+    let text = profile(PrintMode::Text, Encoding::Utf8, None, PaperWidth::Mm80);
+    let printed = render_document_with(DocumentType::Receipt, &ticket, Some(&text));
+    let lines = utf8_lines(&printed.expect("a valid ticket").bytes).len();
+    let image_profile = graphic(PaperWidth::Mm80, GraphicCommand::Raster);
+    let image = bitmap(DocumentType::Receipt, &ticket, &image_profile);
+    assert_eq!((lines, image.height), (21, 564), "lines as text, dots as an image");
 }
