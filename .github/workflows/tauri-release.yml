@@ -531,6 +531,13 @@ jobs:
           cp "$apk" dist/erplora-app.apk || exit 1
           ls -la dist/
 
+      # Google Play warns on every bundle with native code and no debug symbols, and shows native
+      # crashes and ANRs without function names. The Gradle plugin extracts them silently or not at
+      # all (`ndk.debugSymbolLevel` in build.gradle.kts), so the staged bundle Play will receive is
+      # read here, before it becomes the artifact.
+      - name: Check native debug symbols in the AAB
+        run: bash scripts/ci/aab-debug-symbols.sh dist/erplora-app.aab
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

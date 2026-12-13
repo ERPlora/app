@@ -183,6 +183,15 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
 - **versionCode monotónico**: `major*1e6 + minor*1e3 + patch` → **1.0.0 = 1000000** (la serie
   arranca en 1.0.0, ADR-0160). Lo fija el Gradle, no el que calcula Tauri (ADR-0180 §4): en
   Play es una puerta de un solo sentido.
+- **Símbolos nativos dentro del AAB.** Sin ellos Play avisa en cada subida («This App Bundle contains
+  native code, and you've not uploaded debug symbols») y enseña los cierres y los ANR del Rust sin
+  nombres de función (app#163). El tipo de compilación `release` de
+  `src-tauri/gen/android/app/build.gradle.kts` lleva `ndk { debugSymbolLevel = "SYMBOL_TABLE" }`,
+  `ndkVersion` es el NDK que instala la release (el plugin de Gradle no lee `NDK_HOME`) y
+  `keepDebugSymbols` va solo en la variante `debug`, por `androidComponents`: escrito dentro de
+  `getByName("debug")`, como lo genera Tauri, llega también a la release, que sale sin recortar y sin
+  símbolos. La release rechaza el AAB que no los lleve (paso «Check native debug symbols in the AAB»,
+  `scripts/ci/aab-debug-symbols.sh`).
 - **Los permisos los dicen los dos `AndroidManifest.xml`** (el del plugin, en
   `crates/tauri-plugin-erplora-android/android/src/main/`, y el de `src-tauri/gen/android`): son la
   fuente, consúltalos en vez de fiarte de una lista aquí. Los que exigen algo en Play Console, en
