@@ -218,6 +218,23 @@ gh variable set -R ERPlora/app PLAY_TRACK --body internal                      #
 Un job de tienda que corre sin uno de sus secrets sale en **rojo nombrándolo**
 (`scripts/ci/require-config.sh`), nunca se salta en silencio.
 
+**La cuenta del revisor de Google se comprueba a mano en cada versión.** Antes de subir la versión,
+una persona entra en `https://erplora.com` con la cuenta del revisor en un navegador normal,
+comprueba que llega a su negocio y que el hub abre con sus módulos, cierra la sesión del hub y apunta
+esa versión, exactamente `X.Y.Z`:
+
+```bash
+gh variable set PLAY_REVIEWER_CHECKED_VERSION --repo ERPlora/app --body <versión>
+```
+
+Si la Variable es igual a la versión que se publica, `publish-play` no inicia sesión: lo dice en el
+log («reviewer account checked by a person for <versión>») y solo comprueba que el hub responde
+`/readyz`. Vacía o con otra versión, corre la guardia automática
+(`scripts/ci/play-reviewer-preflight.py`) y sale en rojo si falla. Se hace a mano porque la entrada
+de erplora.com está protegida contra bots (cortafuegos y reCAPTCHA) y no admite inicios de sesión
+automáticos: la guardia sigue en el repo para cuando haya una forma automática válida. Lo decide
+`scripts/ci/play-reviewer-check.py`, y el paso completo está en `GOOGLE-PLAY.md`, paso 0.
+
 **Runner.** Todos los jobs corren en las máquinas de GitHub (`ubuntu-latest`, `windows-latest`,
 `macos-latest`), escritas en cada `runs-on`, nunca leídas de una Variable: la `CI_RUNNER_LABEL` de la
 organización apuntaba al runner compartido del stack viejo, que ya no existe, y si llegara al repo
@@ -232,7 +249,7 @@ SHA y comentario a la vez.
 
 Contratos: `scripts/tests/tauri-release-workflow.test.sh`, `scripts/tests/test-shell-workflow.test.sh`,
 `scripts/release-version.test.sh`, `scripts/release-gate.test.sh`, `scripts/tests/require-config.test.sh`,
-`scripts/tests/s3-version-guard.test.sh` y los tests Rust `release_gate.rs`,
+`scripts/tests/s3-version-guard.test.sh`, `scripts/tests/play-reviewer-check.test.sh` y los tests Rust `release_gate.rs`,
 `release_runner_assumptions.rs`, `app_update_channel.rs`, `android_local_network.rs`.
 
 ## Secrets y variables de la CI (solo nombres)
@@ -244,8 +261,9 @@ Contratos: `scripts/tests/tauri-release-workflow.test.sh`, `scripts/tests/test-s
 - **Variables**: `AWS_REGION` (`eu-west-1`), `AWS_DOWNLOADS_ROLE_ARN`, `DOWNLOADS_BUCKET`,
   `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER`, `MSIX_PUBLISHER_DISPLAY`, `MICROSOFT_STORE_PRODUCT_ID`,
   `PLAY_PACKAGE_NAME`, `PLAY_TRACK`, `PLAY_REVIEWER_EMAIL`, `PLAY_REVIEWER_HUB`,
-  `RELEASE_CHANNELS_PENDING`. Son los nombres que lee la CI: a 2026-11-11 están puestas todas menos `PLAY_TRACK`
-  (opcional: sin ella, `internal`) y `RELEASE_CHANNELS_PENDING` (borrada el 2026-10-28).
+  `PLAY_REVIEWER_CHECKED_VERSION`, `RELEASE_CHANNELS_PENDING`. Son los nombres que lee la CI: a 2026-11-11 están
+  puestas todas menos `PLAY_TRACK` (opcional: sin ella, `internal`) y `RELEASE_CHANNELS_PENDING` (borrada el
+  2026-10-28). `PLAY_REVIEWER_CHECKED_VERSION` se pone en cada versión, tras comprobar a mano la cuenta del revisor.
 
 Ningún secreto vive en el repo: la keystore y `keystore.properties` los escribe el job de Android
 desde los secrets, y `.gitignore` excluye `*.jks`, `*.keystore`, `keystore.properties` y

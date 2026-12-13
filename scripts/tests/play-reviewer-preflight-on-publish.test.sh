@@ -4,10 +4,12 @@
 # `.github/workflows/tauri-release.yml`.
 #
 # WHY. `scripts/ci/play-reviewer-preflight.py` proves the account Google reviews the app with
-# really signs in and lands on a living hub with modules. Outside the job it only runs when the
-# person publishing remembers step 0 of `GOOGLE-PLAY.md`. The `publish-play` job uploads with `changesNotSentForReview: false`, so EVERY `v*` tag sends the app
-# to review — with a broken reviewer account, the only one who reports it is Google's rejection,
-# a whole round later.
+# really signs in and lands on a living hub with modules. The `publish-play` job uploads with
+# `changesNotSentForReview: false`, so EVERY `v*` tag sends the app to review — with a broken
+# reviewer account, the only one who reports it is Google's rejection, a whole round later.
+# The step runs `scripts/ci/play-reviewer-check.py`, which runs that preflight unless a person
+# checked the account by hand for the very version being published (`PLAY_REVIEWER_CHECKED_VERSION`;
+# its own test is `play-reviewer-check.test.sh`).
 #
 # WHAT THE STEP MUST NOT BECOME, and why each one is worse than no step at all:
 #
@@ -17,6 +19,8 @@
 #                                    already answers `missing_credentials` naming the variables,
 #                                    and that red is the point (same rule as `FLEET_API_KEY`).
 #   · password written in the YAML → a secret in the file is a public secret.
+#   · the version from the Variable → it would always equal the confirmation, and no release
+#                                    would ever be checked again.
 #   · `run: … || true`, `set +e`   → the script says NO and the step stays green: same silent
 #                                    failure as `continue-on-error`, one line lower.
 #   · without `actions/checkout`   → the script does not exist on the runner.
@@ -29,7 +33,7 @@ repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 workflow="${WORKFLOW:-$repo_root/.github/workflows/tauri-release.yml}"
 
 JOB="publish-play"
-SCRIPT="scripts/ci/play-reviewer-preflight.py"
+SCRIPT="scripts/ci/play-reviewer-check.py"
 UPLOAD_ACTION="r0adkll/upload-google-play"
 
 pass=0
@@ -119,6 +123,20 @@ if grep -qE 'PLAY_REVIEWER_PASSWORD:[[:space:]]*\$\{\{[[:space:]]*secrets\.PLAY_
     ok "the password comes from \`secrets.PLAY_REVIEWER_PASSWORD\`"
 else
     bad "the password comes from \`secrets.PLAY_REVIEWER_PASSWORD\`" "a secret written in the workflow is a public secret"
+fi
+
+if grep -qE 'PLAY_REVIEWER_CHECKED_VERSION:[[:space:]]*\$\{\{[[:space:]]*vars\.PLAY_REVIEWER_CHECKED_VERSION[[:space:]]*\}\}' <<<"$step"; then
+    ok "the person's confirmation comes from \`vars.PLAY_REVIEWER_CHECKED_VERSION\`"
+else
+    bad "the person's confirmation comes from \`vars.PLAY_REVIEWER_CHECKED_VERSION\`" \
+        "written in the workflow, it would be a confirmation nobody gave for the version being published"
+fi
+
+if grep -qE '^[[:space:]]+VERSION:[[:space:]]*\$\{\{[[:space:]]*needs\.version\.outputs\.version[[:space:]]*\}\}[[:space:]]*$' <<<"$step"; then
+    ok "the version published comes from \`needs.version.outputs.version\`"
+else
+    bad "the version published comes from \`needs.version.outputs.version\`" \
+        "read from anywhere else, it can equal the confirmation for ever and turn the check off"
 fi
 
 for var in PLAY_REVIEWER_EMAIL PLAY_REVIEWER_HUB; do

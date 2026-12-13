@@ -31,7 +31,7 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
 | Cuenta para el revisor | Declarada («ERPlora reviewer account», usuario + contraseña + instrucciones). Desde el 2026-10-28 lleva en el SaaS la marca «Cuenta de revisión de tienda» (`User.is_store_review_account`, ACCOUNTS-F49, ERPlora/saas#137) y su dirección está verificada por el admin de erplora.com |
 | Envío a revisión | El 2026-08-19 **nunca se había hecho**: `Submission activity` estaba vacío, los 14 cambios llevaban desde el 14/08 guardados sin enviar y la app seguía en `Draft` como `com.erplora.app (unreviewed)`. **Después se hizo:** la ficha pública `play.google.com/store/apps/details?id=com.erplora.app` existe (200 el 2026-11-11) y enseña la **1.1.28**, «Updated on Sep 19, 2026» |
 | Versiones en Play (2026-11-11) | La ficha pública sigue en la **1.1.28**, que no conoce el acceso por `/launch` del SaaS nuevo (app#11). La 1.1.34 (run `42366729655`) y la 1.1.35 (run `42509814446`) se subieron por la CI al track `internal` (no hay Variable `PLAY_TRACK`); la 1.1.32 y la 1.1.33 no llegaron (su `publish-play` falló). La ficha pública no enseña ninguna de ellas: la promoción a Producción es manual (ver «Lo que YA está hecho») |
-| Guardia del revisor (paso 0) | ✅ `OK` contra producción el 2026-10-28: la cuenta entra, su negocio `restaurante-demo-play` está `active` y abre en `https://restaurante-demo-play.erplora.com` con 26 módulos |
+| Guardia del revisor (paso 0) | ✅ `OK` contra producción el 2026-10-28: la cuenta entra, su negocio `restaurante-demo-play` está `active` y abre en `https://restaurante-demo-play.erplora.com` con 26 módulos. Desde que la entrada de producción pide reCAPTCHA (2026-12-11) sale en rojo `login_rejected … (recaptcha_failed)`: la cuenta la comprueba una persona en un navegador y lo apunta en `PLAY_REVIEWER_CHECKED_VERSION` para la versión que se publica |
 | `PLAY_PACKAGE_NAME` / `PLAY_SERVICE_ACCOUNT_JSON` | ✅ Existen en `ERPlora/app` (2026-10-28): `PLAY_PACKAGE_NAME=com.erplora.app` volvió ese día y el secret ya estaba, igual que `PLAY_REVIEWER_EMAIL`, `PLAY_REVIEWER_HUB` y `PLAY_REVIEWER_PASSWORD` → `publish-play` corre en cada release |
 | `RELEASE_CHANNELS_PENDING` | ✅ Borrada el 2026-10-28: ningún canal pendiente. La Store, Play y S3 publican en cada release y un fallo de cualquiera la pone en rojo |
 
@@ -70,7 +70,32 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
 
 **Orden que queda**, y no se salta ninguno:
 
-0. **Antes de enviar nada a revisión, correr la guardia de la cuenta del revisor** (hub#1718):
+0. **Antes de subir la versión, una persona comprueba a mano la cuenta del revisor y lo apunta para
+   esa versión.** En un navegador normal, entra en `https://erplora.com` con `PLAY_REVIEWER_EMAIL` y
+   su contraseña (las credenciales que usa Google), comprueba que llega a su negocio
+   (`PLAY_REVIEWER_HUB`), que «Abrir» la lleva al hub y que el hub carga con sus módulos, y al
+   terminar cierra la sesión del hub (el plan Gratis cubre un dispositivo a la vez: una sesión
+   olvidada deja al revisor parado en el Acceso del hub). Si todo va bien, apunta la versión que se
+   va a publicar, exactamente como `X.Y.Z`, sin `v` ni espacios, y después sube `version` en
+   `src-tauri/tauri.conf.json` a esa misma versión:
+
+   ```bash
+   gh variable set PLAY_REVIEWER_CHECKED_VERSION --repo ERPlora/app --body 1.1.42
+   ```
+
+   Cuando `publish-play` publica esa versión no inicia sesión él mismo: lo dice en el log
+   («reviewer account checked by a person for 1.1.42») y solo comprueba que el hub responde
+   `/readyz`, que no pasa por la entrada (`scripts/ci/play-reviewer-check.py`). Con la Variable
+   vacía, o con otra versión, corre la guardia de abajo como siempre, y hoy sale en rojo. Así la
+   confirmación caduca sola con cada versión y no se puede quedar puesta por descuido.
+
+   **Por qué a mano:** la entrada de erplora.com está protegida contra bots (el cortafuegos y
+   reCAPTCHA) y no admite inicios de sesión automáticos. La guardia sale en rojo `login_rejected …
+   (recaptcha_failed)` aunque la cuenta esté bien, y un navegador automático ni siquiera llega a la
+   página de entrada. Esa protección no se debilita para la publicación.
+
+   **La guardia automática de la cuenta del revisor** (hub#1718) sigue en el repo para cuando haya
+   una forma automática válida de entrar:
 
    ```bash
    python3 scripts/ci/play-reviewer-preflight.py
@@ -107,7 +132,7 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
    el negocio queda libre para el revisor. Solo si el hub no le deja entrar igualmente sale en rojo
    `hub_session_refused`. Si falla, se arregla el hub o la variable y se vuelve a correr: **no se
    envía con esto en rojo.** Con el canal de CI encendido (pasos 3 y 4) la corre además el job `publish-play`
-   antes de subir cada release (hub#1888).
+   antes de subir cada release que nadie ha comprobado a mano para su versión (hub#1888).
 
 1. **Hecho** (antes del 2026-09-19; la fecha exacta no se ve desde fuera de la consola): enviar a revisión el lote
    de la Alpha cerrada (botón «Submit N changes for review»).
@@ -125,9 +150,10 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
    `PLAY_REVIEWER_EMAIL` y `PLAY_REVIEWER_HUB` + secret `PLAY_REVIEWER_PASSWORD` (los valores del
    `.env`). Mientras `play` siga en `RELEASE_CHANNELS_PENDING`, `publish-play` **no corre** aunque
    todo esto esté puesto (app#7): el orden entre ellas da igual y ninguna release se pone roja por
-   Play. Con el canal encendido, el job corre la guardia del paso 0 antes de subir: sin las tres
-   sale en rojo `missing_credentials` (hub#1888); sin `PLAY_SERVICE_ACCOUNT_JSON`, en rojo
-   nombrándolo.
+   Play. Con el canal encendido, el job comprueba la cuenta del revisor antes de subir (paso 0): con
+   la versión apuntada en `PLAY_REVIEWER_CHECKED_VERSION` solo necesita `PLAY_REVIEWER_HUB`; sin
+   ella corre la guardia, que sin las tres sale en rojo `missing_credentials` (hub#1888); sin
+   `PLAY_SERVICE_ACCOUNT_JSON`, en rojo nombrándolo.
 4. **Hecho el 2026-10-28**: `play` era el último canal pendiente, así que se borró la Variable entera.
    Quitar **`play`** de `RELEASE_CHANNELS_PENDING` cuando el paso 0 salga en verde con la cuenta del
    revisor (marcada como cuenta de revisión en el SaaS, ERPlora/saas#132, y con su negocio activo).
@@ -224,6 +250,7 @@ Lo que toca en la consola, y lo hace Ioan:
 | Build del AAB | este repo, [`tauri-release.yml`](.github/workflows/tauri-release.yml) job `build-android` |
 | Subida a S3 (AWS, OIDC) | ídem, job `upload-s3` |
 | Publicación en Play | ídem, job **`publish-play`** — gateado por la Variable `PLAY_PACKAGE_NAME` (vacía = saltado) y saltado también mientras `play` esté en `RELEASE_CHANNELS_PENDING` (app#7); corre en cada release desde el 2026-10-28 |
+| Cuenta del revisor antes de subir | ídem, paso de `publish-play` con `scripts/ci/play-reviewer-check.py`: la confirmación a mano de `PLAY_REVIEWER_CHECKED_VERSION` si es la versión que se publica (y el `/readyz` del hub), o la guardia `scripts/ci/play-reviewer-preflight.py` |
 | Redirect 302 a Play | SaaS `public/downloads.py::store_url_for` + settings `GOOGLE_PLAY_LISTING_LIVE` (si la ficha existe) y `GOOGLE_PLAY_APP_ID` (otro `applicationId`; vacío = `com.erplora.app`) |
 
 ## Lo que YA está hecho

@@ -709,17 +709,22 @@ jobs:
         run: bash scripts/ci/require-config.sh secret:PLAY_SERVICE_ACCOUNT_JSON
 
       # Each release SENDS the app to review (`changesNotSentForReview: false` below), so the
-      # account Google reviews with has to work BEFORE anything is uploaded. The control signs in
-      # as the reviewer and demands a living hub with modules. No `if:` and no
+      # account Google reviews with has to work BEFORE anything is uploaded. erplora.com's sign-in
+      # refuses scripted sign-ins (bot protection), so a person checks the account in a browser
+      # and sets the Variable `PLAY_REVIEWER_CHECKED_VERSION` to the version being published: then
+      # only the hub's /readyz is checked here. Any other value, or none, runs the preflight, which
+      # signs in as the reviewer and demands a living hub with modules. No `if:` and no
       # `continue-on-error` on purpose: missing configuration is red `missing_credentials` naming
       # the variables, never a silent skip. Contract:
       # `scripts/tests/play-reviewer-preflight-on-publish.test.sh`.
-      - name: Google's reviewer account signs in and lands on a living hub
+      - name: Google's reviewer account gets in (checked by a person for this version, or signed in here)
         env:
+          PLAY_REVIEWER_CHECKED_VERSION: ${{ vars.PLAY_REVIEWER_CHECKED_VERSION }}
+          VERSION: ${{ needs.version.outputs.version }}
           PLAY_REVIEWER_EMAIL: ${{ vars.PLAY_REVIEWER_EMAIL }}
           PLAY_REVIEWER_HUB: ${{ vars.PLAY_REVIEWER_HUB }}
           PLAY_REVIEWER_PASSWORD: ${{ secrets.PLAY_REVIEWER_PASSWORD }}
-        run: python3 scripts/ci/play-reviewer-preflight.py
+        run: python3 scripts/ci/play-reviewer-check.py
 
       - name: Download AAB
         uses: actions/download-artifact@v4
