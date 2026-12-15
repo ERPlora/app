@@ -135,7 +135,7 @@ class WebPermissionGateTest {
         // trusted one: this request names none (`getOrigin()` is null), so it is refused.
         val wry = RecordingClient()
         val request = FakeRequest()
-        OriginGuardedChromeClient(wry).onPermissionRequest(request)
+        OriginGuardedChromeClient(wry, LocationPrompt(granted = { false }, now = { 0L })).onPermissionRequest(request)
 
         assertEquals(1, request.originReads, "the guard must ask the request where it comes from")
         assertTrue(request.denied)
@@ -161,8 +161,10 @@ class WebPermissionGateTest {
         guarded(wry).onGeolocationPermissionsShowPrompt("https://panaderia.a.erplora.com/", callback)
 
         assertEquals("https://panaderia.a.erplora.com/", wry.geolocationOrigin)
-        assertSame(callback, wry.geolocationCallback)
         assertNull(callback.answer, "wry answers it, after asking Android")
+
+        wry.geolocationCallback?.invoke("https://panaderia.a.erplora.com/", true, false)
+        assertEquals(Triple("https://panaderia.a.erplora.com/", true, false), callback.answer, "Android's answer reaches the page")
     }
 
     // ── Everything else is wry's, untouched ─────────────────────────────────────────────────────
@@ -214,11 +216,11 @@ class WebPermissionGateTest {
     @Test
     fun `wraps the client wry set, once`() {
         val wry = RecordingClient()
-        val installed = WebPermissionGate.guard(wry)
+        val installed = WebPermissionGate.guard(wry, LocationPrompt(granted = { false }, now = { 0L }))
         assertTrue(installed is OriginGuardedChromeClient, "wry's client must be wrapped")
 
-        assertNull(WebPermissionGate.guard(installed), "wrapping the guard again would only stack it")
-        assertNull(WebPermissionGate.guard(null), "nothing set yet: nothing to wrap, and nothing grants")
+        assertNull(WebPermissionGate.guard(installed, LocationPrompt(granted = { false }, now = { 0L })), "wrapping the guard again would only stack it")
+        assertNull(WebPermissionGate.guard(null, LocationPrompt(granted = { false }, now = { 0L })), "nothing set yet: nothing to wrap, and nothing grants")
     }
 
     @Test
@@ -227,16 +229,16 @@ class WebPermissionGateTest {
         // 24-25 with the factory WebView: the platform getter is API 26); inside `post` that would kill
         // the app at start. Such a device keeps wry's client, so the till keeps selling.
         assertNull(
-            WebPermissionGate.clientFor(canRead = false) { fail("the client must not be read: reading it throws") },
+            WebPermissionGate.clientFor(canRead = false, LocationPrompt(granted = { false }, now = { 0L })) { fail("the client must not be read: reading it throws") },
             "nothing to install where the client cannot be read",
         )
-        assertTrue(WebPermissionGate.clientFor(canRead = true) { RecordingClient() } is OriginGuardedChromeClient)
+        assertTrue(WebPermissionGate.clientFor(canRead = true, LocationPrompt(granted = { false }, now = { 0L })) { RecordingClient() } is OriginGuardedChromeClient)
     }
 
     // ── Fakes ───────────────────────────────────────────────────────────────────────────────────
 
     private fun guarded(wry: WebChromeClient, origin: String? = null) =
-        OriginGuardedChromeClient(wry) { origin }
+        OriginGuardedChromeClient(wry, LocationPrompt(granted = { false }, now = { 0L })) { origin }
 
     private class FakeRequest : PermissionRequest() {
         var denied = false

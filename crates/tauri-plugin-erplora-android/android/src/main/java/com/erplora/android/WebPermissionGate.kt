@@ -62,9 +62,9 @@ object WebPermissionGate {
      * (the WebView's default refuses every request), or the guard is already the one in place.
      */
     @JvmStatic
-    fun guard(current: WebChromeClient?): WebChromeClient? = when (current) {
+    fun guard(current: WebChromeClient?, location: LocationPrompt): WebChromeClient? = when (current) {
         null, is OriginGuardedChromeClient -> null
-        else -> OriginGuardedChromeClient(current)
+        else -> OriginGuardedChromeClient(current, location)
     }
 
     /**
@@ -74,8 +74,8 @@ object WebPermissionGate {
      * and from `post` that would kill the app at start. Such a device keeps wry's client.
      */
     @JvmStatic
-    fun clientFor(canRead: Boolean, current: () -> WebChromeClient?): WebChromeClient? =
-        if (canRead) guard(current()) else null
+    fun clientFor(canRead: Boolean, location: LocationPrompt, current: () -> WebChromeClient?): WebChromeClient? =
+        if (canRead) guard(current(), location) else null
 
     /**
      * Puts the guard in front of the client wry set on [webView].
@@ -90,7 +90,7 @@ object WebPermissionGate {
     @JvmStatic
     fun install(webView: WebView) {
         val canRead = WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_CHROME_CLIENT)
-        val guarded = clientFor(canRead) { WebViewCompat.getWebChromeClient(webView) }
+        val guarded = clientFor(canRead, LocationPrompt.of(webView.context)) { WebViewCompat.getWebChromeClient(webView) }
         if (guarded == null) {
             Log.w(
                 TAG,
@@ -126,6 +126,7 @@ object WebPermissionGate {
  */
 class OriginGuardedChromeClient(
     private val inner: WebChromeClient,
+    private val location: LocationPrompt,
     private val originOf: (PermissionRequest) -> String? = { it.origin?.toString() },
 ) : WebChromeClient() {
 
@@ -141,10 +142,11 @@ class OriginGuardedChromeClient(
     }
 
     override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
+        if (callback == null) return
         if (WebPermissionGate.isTrusted(origin)) {
-            inner.onGeolocationPermissionsShowPrompt(origin, callback)
+            location.answer(origin, callback) { inner.onGeolocationPermissionsShowPrompt(origin, it) }
         } else {
-            callback?.invoke(origin, false, false)
+            callback.invoke(origin, false, false)
         }
     }
 
