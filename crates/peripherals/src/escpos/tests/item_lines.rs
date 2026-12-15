@@ -321,7 +321,7 @@ fn a_line_sold_by_a_measure_says_how_much_and_at_what_price() {
               "unit_price": 32.0, "price_per": "kg", "total": 16.0 },
             { "name": "Azafran", "quantity": 5, "unit": "g",
               "unit_price": 9.0, "price_per": "kg", "total": 0.05 },
-            { "name": "Cafe", "quantity": 2, "total": 3.0 },
+            { "name": "Cafe", "quantity": 2, "unit_price": 1.5, "total": 3.0 },
         ],
         "total": 19.05,
     });
