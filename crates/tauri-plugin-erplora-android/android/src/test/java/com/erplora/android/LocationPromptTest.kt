@@ -78,6 +78,21 @@ class LocationPromptTest {
     }
 
     @Test
+    fun `a position given in the settings right after a no reaches the page`() {
+        val granted = Granted(false)
+        val wry = AndroidThroughWry()
+        val client = gate(wry, granted = granted)
+
+        client.onGeolocationPermissionsShowPrompt(hub, PageRequest())
+        wry.androidAnswers(allow = false)
+        granted.now = true
+        val again = PageRequest()
+        client.onGeolocationPermissionsShowPrompt(hub, again)
+
+        assertEquals(Triple(hub, true, false), again.answer, "what Android says now wins over the last no")
+    }
+
+    @Test
     fun `either location permission gives the position`() {
         fun only(vararg given: String): (String) -> Int =
             { if (it in given) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED }
