@@ -98,6 +98,17 @@ pub(super) fn modifier_lines(item: &serde_json::Value) -> Vec<String> {
     }
 }
 
+/// The quantity before an article: a count with its times sign («2x»), one sold by a measure with
+/// the unit the Hub sends for it («0,35 kg» on Spanish paper).
+pub(super) fn item_quantity(item: &serde_json::Value, t: Locale) -> String {
+    let qty = item.get("quantity").and_then(|v| v.as_f64()).unwrap_or(1.0);
+    let quantity = fmt_qty(item.get("quantity"), qty, t);
+    match str_field(item, "unit", "") {
+        "" => format!("{quantity}x"),
+        unit => format!("{quantity} {unit}"),
+    }
+}
+
 /// Formats the quantity the way Python's `f"{qty}x …"` does — a JSON integer (`2`) prints as `2`,
 /// not `2.0`, and a decimal (`1.5`) prints as `1.5` — with the decimal mark of the paper's
 /// language (`1,5` in Spanish). A quantity the producer already wrote as text prints as it came.

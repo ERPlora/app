@@ -1,5 +1,5 @@
 use super::builder::{Align, EscposBuilder};
-use super::fields::{fmt_qty, is_truthy, modifier_lines, paper_time, str_field};
+use super::fields::{fmt_qty, is_truthy, item_quantity, modifier_lines, paper_time, str_field};
 use super::locale::{Label, Locale};
 use super::receipt::print_duplicate_mark;
 
@@ -113,7 +113,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
             let name = str_field(item, "name", "");
 
             b.set(Align::Left, true, true, false);
-            b.text(&format!("{indent}{} {name}\n", dish_quantity(item, t)));
+            b.text(&format!("{indent}{} {name}\n", item_quantity(item, t)));
 
             // **The supplements.** They go BEFORE the free note and with the same indent: the
             // customer chose the supplement from the menu and it changes the dish; the note is the
@@ -148,17 +148,6 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
     b.rule('=');
     b.text("\n\n");
     b.cut();
-}
-
-/// The quantity before a dish: a count with its times sign («2x»), a dish sold by measure with the
-/// unit the Hub sends for it («0,35 kg» on Spanish paper).
-fn dish_quantity(item: &serde_json::Value, t: Locale) -> String {
-    let qty = item.get("quantity").and_then(|v| v.as_f64()).unwrap_or(1.0);
-    let quantity = fmt_qty(item.get("quantity"), qty, t);
-    match str_field(item, "unit", "") {
-        "" => format!("{quantity}x"),
-        unit => format!("{quantity} {unit}"),
-    }
 }
 
 /// The Hub sends the mark already written in the business's language; `HIGH` is the word of the

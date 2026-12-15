@@ -1,8 +1,8 @@
 use super::builder::{print_wrapped, Align, EscposBuilder};
-use super::fields::{fmt_qty, is_truthy, paper_date, str_field};
+use super::fields::{is_truthy, paper_date, str_field};
 use super::locale::{Label, Locale};
 use super::logo::print_logo;
-use super::receipt::print_item_detail;
+use super::receipt::{print_item_detail, print_item_line};
 use super::PRODUCT_NAME;
 
 /// **The bill taken to the table before charging.**
@@ -51,11 +51,7 @@ pub(super) fn render_prebill(b: &mut EscposBuilder, data: &serde_json::Value) {
 
     if let Some(items) = data.get("items").and_then(|v| v.as_array()) {
         for item in items {
-            let name = str_field(item, "name", "");
-            let qty = item.get("quantity").and_then(|v| v.as_f64()).unwrap_or(1.0);
-            let total = item.get("total").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            b.set(Align::Left, false, false, false);
-            b.total_line(&format!("{}x {name}", fmt_qty(item.get("quantity"), qty, t)), total);
+            print_item_line(b, item, t);
             print_item_detail(b, item);
         }
     }

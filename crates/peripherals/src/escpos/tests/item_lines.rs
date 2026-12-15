@@ -303,3 +303,37 @@ fn article_lines(paper: &[u8]) -> &[u8] {
     let end = frames.next().expect("the rule that closes the articles");
     &paper[start..end]
 }
+
+// ── A line sold by a MEASURE on the customer's ticket and on the bill ──────────────────────
+
+/// **A line sold by a measure says how much and at what price.** «0,5x Gambas» reads as half a
+/// portion. The Hub sends the `unit` of a line sold by a measure with the price of what that price
+/// is for (`unit_price`, `price_per`), and the paper prints its name with its amount and, under it,
+/// «0,5 kg x 32,00 € / kg», as the screen's ticket writes it (a paper that cannot print `€` writes
+/// `EUR`, as in every amount). A counted line keeps its «2x».
+#[test]
+fn a_line_sold_by_a_measure_says_how_much_and_at_what_price() {
+    let data = json!({
+        "locale": "es",
+        "currency_symbol": "€",
+        "items": [
+            { "name": "Gambas", "quantity": 0.5, "unit": "kg",
+              "unit_price": 32.0, "price_per": "kg", "total": 16.0 },
+            { "name": "Azafran", "quantity": 5, "unit": "g",
+              "unit_price": 9.0, "price_per": "kg", "total": 0.05 },
+            { "name": "Cafe", "quantity": 2, "total": 3.0 },
+        ],
+        "total": 19.05,
+    });
+    for doc in [DocumentType::Receipt, DocumentType::Prebill] {
+        let lines = money_paper(doc, &data);
+        let at = |label: &str| lines.iter().position(|l| l.trim_start().starts_with(label));
+        let prawns = at("Gambas").expect("the weighed line, by its name");
+        assert!(lines[prawns].trim_end().ends_with("16,00 EUR"), "with its amount: {lines:#?}");
+        assert_eq!(lines[prawns + 1], "  0,5 kg x 32,00 EUR / kg", "how much, at what price: {lines:#?}");
+        let saffron = at("Azafran").expect("the line typed in grams");
+        assert_eq!(lines[saffron + 1], "  5 g x 9,00 EUR / kg", "grams at a kilo's price: {lines:#?}");
+        assert!(at("2x Cafe").is_some(), "a counted line keeps its times sign: {lines:#?}");
+        assert!(!lines.iter().any(|l| l.contains("0,5x")), "never half a unit: {lines:#?}");
+    }
+}

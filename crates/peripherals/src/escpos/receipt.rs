@@ -1,5 +1,5 @@
 use super::builder::{print_wrapped, Align, EscposBuilder};
-use super::fields::{fmt_qty, is_truthy, modifier_lines, paper_date, str_field};
+use super::fields::{is_truthy, item_quantity, modifier_lines, paper_date, str_field};
 use super::locale::{Label, Locale};
 use super::logo::print_logo;
 use super::{PRODUCT_NAME, PROMO_QR_MODULE_DOTS};
@@ -136,6 +136,38 @@ pub(super) fn print_duplicate_mark(b: &mut EscposBuilder, data: &serde_json::Val
         b.set(Align::Center, true, false, false);
         b.text(&format!("{}\n", t.label(Label::Duplicate)));
     }
+}
+
+/// An article's header line, on the ticket and on the bill alike: «2x Cafe» with its amount, and
+/// «0,35 kg Jamon» for one sold by a measure (`unit`). When the Hub also sends its price
+/// (`unit_price` for `price_per`), the line says the name with its amount and, under it, how much
+/// at what price, as the screen's ticket writes it: «0,5 kg x 32,00 € / kg».
+pub(super) fn print_item_line(b: &mut EscposBuilder, item: &serde_json::Value, t: Locale) {
+    let name = str_field(item, "name", "");
+    let total = item.get("total").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    b.set(Align::Left, false, false, false);
+    let Some(price) = measured_price(b, item) else {
+        b.total_line(&format!("{} {name}", item_quantity(item, t)), total);
+        return;
+    };
+    b.total_line(name, total);
+    let measure = format!("{} x {price}", item_quantity(item, t));
+    for line in b.wrap(&measure, b.columns() - 2) {
+        b.text(&format!("  {line}\n"));
+    }
+}
+
+/// The price of a line sold by a measure as the paper writes it, with what it is for («32,00 € /
+/// kg»); nothing for a counted line or one the Hub sends no price for.
+fn measured_price(b: &EscposBuilder, item: &serde_json::Value) -> Option<String> {
+    if str_field(item, "unit", "").is_empty() {
+        return None;
+    }
+    let price = b.money(item.get("unit_price")?.as_f64()?);
+    Some(match str_field(item, "price_per", "") {
+        "" => price,
+        per => format!("{price} / {per}"),
+    })
 }
 
 /// What prints under an article's header line, on the ticket and on the bill alike: its menu
@@ -328,14 +360,7 @@ fn print_issuer(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
 fn print_lines(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale) {
     if let Some(items) = data.get("items").and_then(|v| v.as_array()) {
         for item in items {
-            let name = str_field(item, "name", "");
-            let qty = item.get("quantity").and_then(|v| v.as_f64()).unwrap_or(1.0);
-            let total = item.get("total").and_then(|v| v.as_f64()).unwrap_or(0.0);
-
-            b.set(Align::Left, false, false, false);
-            let line = format!("{}x {name}", fmt_qty(item.get("quantity"), qty, t));
-            b.total_line(&line, total);
-
+            print_item_line(b, item, t);
             print_item_detail(b, item);
         }
     }

@@ -184,6 +184,10 @@ Entra: el identificador de la impresora, el tipo de documento, el documento (nun
    Cada plato sale con su cantidad y su nombre: «2x Croquetas» si es por unidades y, si el Hub manda la
    unidad de un plato al peso (`unit`), con ella en lugar de la «x»: «0,35 kg Gambas al peso» (en el vale
    de anulación, con su signo: «-0,35 kg»). Sin `unit`, el plato sale como siempre.
+   En el tique, la factura y la cuenta, cada línea sale igual: «2x Café» por unidades y, con `unit`, «0,35 kg
+   Gambas». Si el Hub manda además el precio de una línea al peso (`unit_price`, por la cantidad que dice
+   `price_per`: «kg», «100 g»), la línea dice su nombre con su importe y, debajo, cuánto y a qué precio, como
+   el tique de la pantalla: «0,5 kg x 32,00 € / kg».
    En el tique, bajo el subtotal sale una línea por tipo de IVA con su cuota («IVA 10% 5,48»), como en la
    pantalla, si el Hub manda el desglose por tipo (`tax_breakdown`); sin él, una sola línea con la cuota total
    («IVA 5,48»). La factura completa lleva además su tabla de tipo, base y cuota.
