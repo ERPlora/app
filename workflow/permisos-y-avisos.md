@@ -34,7 +34,10 @@ no es el negocio enlazado (otro negocio, la web pública, el entorno de pruebas)
 ningún permiso: recibe `not_the_linked_hub` y Android no enseña nada (HUB_APP-F10, erplora-old/hub#2642). La
 ubicación la pide el navegador integrado y solo para las páginas de ERPlora (cualquier hub, erplora.com y, en
 desarrollo, este mismo equipo): una página de otro sitio cargada en la ventana recibe un «no» sin que Android
-pregunte, aunque la persona ya la haya concedido para el hub.
+pregunte, aunque la persona ya la haya concedido para el hub. Android enseña su diálogo de ubicación una sola vez
+por petición: un «No permitir» llega a la página como ubicación denegada (`PERMISSION_DENIED`) y la aplicación
+sigue en la misma pantalla; con la ubicación ya concedida, precisa o aproximada, la página la recibe sin diálogo.
+Un toque posterior vuelve a preguntar a Android, que decide si enseña su diálogo (tras dos «no», ya no).
 Implicados: HUB_PERIPHERALS-F01, HUB_SHELL-F68, HUB_SHELL-F139, PRINTING-F02, REC_ALTA-F17, BASE-F94
 QA: qa-hub-android Fase 2, qa-hub-android Fase 3
 

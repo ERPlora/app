@@ -185,9 +185,15 @@ mod tests {
             .expect("no Kotlin install(webView)");
         assert!(
             install.contains("val canRead = WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_CHROME_CLIENT)")
-                && install.contains("clientFor(canRead)"),
+                && install.contains("clientFor(canRead, "),
             "install reads the WebChromeClient without asking whether this WebView can hand it back: \
              on Android 7 with its factory WebView that throws inside `post` and kills the app at start"
+        );
+        // The position is answered from what Android really granted this app (`LocationPrompt` and
+        // its JUnit test decide how; this is the wiring).
+        assert!(
+            install.contains("LocationPrompt.of(webView.context)"),
+            "install answers the page's position without reading the app's location permissions"
         );
     }
 
