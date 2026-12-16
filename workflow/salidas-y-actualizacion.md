@@ -93,20 +93,20 @@ QA: ninguno
 ### HUB_APP-F31 Saber que hay una versión nueva y actualizar
 Estado: parcial — solo avisa la copia de Google Play, y su actualización desde la aplicación aún no se ha comprobado en una tableta con la copia instalada desde Google Play; las copias del ordenador y la de Microsoft Store no avisan
 Actor: propietario, administrador
-Pantalla: Hub: el menú lateral (BASE-F139)
+Pantalla: Hub: la campana (BASE-F139)
 Pasos:
 1. En la copia de Google Play, al arrancar, al volver a primer plano y cada 6 horas, la página pregunta a la
    aplicación si hay una versión nueva (`erplora_play_update`), y la aplicación se lo pregunta a Google Play con su
    función de actualizaciones desde la aplicación, en modo flexible. No compara con nada nuestro: contesta Google.
-2. Si la hay y quien está conectado administra el negocio, el menú lateral enseña «Actualizar ERPlora ({versión})»
-   y un aviso emergente lo dice una vez por versión en ese dispositivo.
+2. Si la hay y quien está conectado administra el negocio, la campana del Hub enseña «Nueva versión de ERPlora:
+   {versión}» con el botón «Actualizar». Llega como un aviso nuevo, salvo mientras se cobra, y se queda en la campana.
 3. Al pulsarlo (`erplora_play_update_start`), Google Play enseña su propia ventana. Si la persona acepta, la versión
-   nueva se descarga en segundo plano y se puede seguir cobrando; la entrada dice «Descargando ERPlora
-   ({versión})…» y la página vuelve a preguntar cada 30 segundos hasta que termina.
-4. Con la descarga terminada, la entrada pasa a «Reiniciar para actualizar». La aplicación solo se reinicia cuando
-   la persona lo pulsa (`erplora_play_update_restart`), nunca sola ni en mitad de una venta: Google Play instala la
-   versión y abre la aplicación otra vez en ella. Si nadie lo pulsa, la entrada se queda, y cada vez que la
-   aplicación vuelve a primer plano se pregunta otra vez, como recomienda Google.
+   nueva se descarga en segundo plano y se puede seguir cobrando; el aviso pasa a «Descargando ERPlora {versión}»,
+   sin botón, y la página vuelve a preguntar cada 30 segundos hasta que termina.
+4. Con la descarga terminada llega un aviso nuevo, «ERPlora {versión} está lista para instalarse», con el botón
+   «Reiniciar». La aplicación solo se reinicia cuando la persona lo pulsa (`erplora_play_update_restart`), nunca sola
+   ni en mitad de una venta: Google Play instala la versión y abre la aplicación otra vez en ella. Si nadie lo pulsa,
+   el aviso se queda, y cada vez que la aplicación vuelve a primer plano se pregunta otra vez, como recomienda Google.
 5. Las copias del ordenador (instalador de erplora.com) y la de Microsoft Store no avisan: la página no compara la
    versión instalada con la publicada. La del ordenador se actualiza descargando el instalador nuevo de erplora.com
    (SAAS_PUBLIC-F33, SAAS_PUBLIC-F34); la de la Store, desde la tienda.
@@ -116,7 +116,7 @@ Google Play no deja que una aplicación suya se actualice fuera de Play.
 Si falla: sin Google Play, sin cuenta de Google en la tableta o si Google no contesta: no se enseña nada, ni alarma
 ni «estás al día». Si Google Play no abre su ventana o no instala la descarga, la orden contesta
 `play_update_failed` y la página lo dice: «Google Play no ha podido actualizar ERPlora. Inténtalo más tarde.». Si la
-persona cierra la ventana de Google Play sin aceptar, la entrada sigue ofreciendo la versión. El modo inmediato de
+persona cierra la ventana de Google Play sin aceptar, el aviso sigue ofreciendo la versión. El modo inmediato de
 Google Play (pantalla completa hasta que instala) no se usa: cortaría una venta; una versión que Google Play solo
 ofreciera así no se anuncia. Las órdenes son del negocio enlazado (`not_the_linked_hub` para cualquier otra página)
 y, fuera de la copia de Google Play, no le preguntan nada: la consulta dice que no hay versión nueva y empezar o

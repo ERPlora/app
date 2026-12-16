@@ -215,7 +215,7 @@ tests `tests/shell_surface.rs`, `app_update_channel.rs` y `notice_tap.rs`.
 | `erplora_notify` | `bridge-transport.ts`, SDK `notify` | ui `src/shell/device-notices.ts` | F24 | KITCHEN-F05, HUB-F60 |
 | `erplora_take_notice_tap` | `main.ts:342-345` | ui `src/shell/device-notices.ts` | F25 | — |
 | `erplora_nfc_read` | `nfc-badge.ts` | **nadie** | F23 | HUB-F134 |
-| `erplora_play_update`, `erplora_play_update_start` y `erplora_play_update_restart` (solo la copia de Google Play) | — (no existían) | hub `base/frontend/lib/play-update.ts` (la entrada «Actualizar ERPlora» del menú lateral) | F31 | BASE-F139 |
+| `erplora_play_update`, `erplora_play_update_start` y `erplora_play_update_restart` (solo la copia de Google Play) | — (no existían) | hub `base/frontend/lib/play-update.ts` (el aviso de la campana) | F31 | BASE-F139 |
 | `autostart_*` | `autostart.ts` → Ajustes | hub `base/frontend/lib/autostart.ts` («Arrancar al iniciar sesión» de «Este dispositivo», en Ajustes › General) | F27 | BASE-F120 |
 | `plugin:erplora-android` `check_permissions` y `request_permissions` (solo el negocio enlazado, erplora-old/hub#2642) | `device-permission.ts`, `bridge-transport.ts`, SDK | ui `src/shell/device-notices.ts` (solo el de notificaciones) | F07, F08, F13 | PRINTING-F02 |
 | `plugin:erplora-android` `leave_app` (solo el negocio enlazado, erplora-old/hub#2642) | `router/back-closes-overlay.ts` | hub `base/frontend/lib/system-back.ts` | F28 | — |
