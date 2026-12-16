@@ -401,8 +401,11 @@ QA: printing-setup (recorrido del Hub)
 
 ### HUB_APP-F36 Poner en marcha una impresora WiFi recién sacada de la caja (Android)
 Estado: parcial — los pasos 1 a 7 están en la aplicación, también el camino a mano de PRINTING-F27 con los datos de
-la impresora (hub#3590); con una impresora delante quedan por probar ese camino a mano con una unidad que traiga otra
-red, clave o dirección, una impresora de otra familia y una clave de WiFi equivocada o con símbolos (app#123)
+la impresora (hub#3590). Con una impresora delante quedan por probar: el camino automático tal como es desde la
+versión 1.1.42, que busca la red por el principio de su nombre y habla con quien reparte las direcciones en ella (la
+prueba del paso 1 es de antes), y que esa dirección sea la de la impresora también en otras unidades; el camino a mano
+con una unidad que traiga otra red, clave o dirección; una impresora de otra familia; y una clave de WiFi equivocada o
+con símbolos (app#123)
 Actor: administrador, responsable
 Pantalla: printing: Impresoras (solo en la aplicación instalada en Android 10 o superior)
 Pasos:
