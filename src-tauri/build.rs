@@ -78,6 +78,11 @@ fn main() {
             // The badge through the device's own NFC reader: the second origin of the SAME door
             // as the keyboard-wedge reader.
             "erplora_nfc_read",
+            // A new version of the Google Play copy: whether Play has one, Play's own window to
+            // download it while selling, and the restart that installs it.
+            "erplora_play_update",
+            "erplora_play_update_start",
+            "erplora_play_update_restart",
             // «Start on login». App commands and not the autostart
             // plugin's own (`autostart:allow-*`): the plugin is a DESKTOP-ONLY dependency, so on
             // an Android build its permissions do not exist and a capability naming them would

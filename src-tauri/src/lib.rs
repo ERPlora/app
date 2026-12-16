@@ -42,6 +42,7 @@ mod hub_url;
 mod links;
 mod nfc;
 mod notices;
+mod play_update;
 mod printer_discovery;
 mod printer_setup;
 mod printing;
@@ -114,6 +115,9 @@ pub enum ShellError {
     /// The print window could not be opened.
     #[error("native_print_failed: {0}")]
     NativePrintFailed(String),
+    /// Google Play could not show its window for the new version, or could not install it.
+    #[error("play_update_failed")]
+    PlayUpdateFailed,
 }
 
 impl Serialize for ShellError {
@@ -174,6 +178,10 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         notices::erplora_take_notice_tap,
         // The badge over NFC: the second way through the SAME door as the keyboard-wedge reader.
         nfc::erplora_nfc_read,
+        // A new version of the Google Play copy, through Google Play's own in-app updates.
+        play_update::erplora_play_update,
+        play_update::erplora_play_update_start,
+        play_update::erplora_play_update_restart,
         // «Start on login»: desktop-only in effect — on mobile they answer an
         // error, and the settings toggle never renders there.
         autostart::autostart_is_enabled,

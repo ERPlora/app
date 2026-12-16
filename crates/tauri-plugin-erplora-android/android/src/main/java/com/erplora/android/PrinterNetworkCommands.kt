@@ -6,7 +6,6 @@ import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.PermissionCallback
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
-import app.tauri.plugin.Plugin
 
 /**
  * The settings form of a printer's page, as Rust composes it. Its body carries the shop's WiFi key
@@ -62,7 +61,7 @@ class JoinPrinterNetworkArgs {
  * extending this class. Only Rust calls them: they are in neither `build.rs` nor the default
  * permissions.
  */
-abstract class PrinterNetworkCommands(private val activity: Activity) : Plugin(activity) {
+abstract class PrinterNetworkCommands(private val activity: Activity) : PlayUpdateCommands(activity) {
 
     /** `joinsPrinterNetworks` — `{ joins }`: whether this device can join a printer's network. */
     @Command

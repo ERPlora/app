@@ -29,6 +29,7 @@ mod lifecycle;
 mod nfc;
 mod notices;
 mod permissions;
+mod play_update;
 mod printer_network;
 mod voice;
 
@@ -40,6 +41,7 @@ pub use hub_question::{Wording, ASK_TO_OPEN_HUB_COMMAND};
 pub use nfc::{NfcBadgeRead, NFC_DEFAULT_TIMEOUT_MS, NFC_DISABLED, NFC_RANDOM_UID, NFC_UNAVAILABLE};
 pub use notices::{LaunchNoticeTap, REMEMBER_NOTICE_COMMAND, WATCH_NOTICE_TAPS_COMMAND};
 pub use permissions::{PermissionStatus, ACCESS_LOCAL_NETWORK, BLUETOOTH_CONNECT, POST_NOTIFICATIONS};
+pub use play_update::{PlayUpdate, PLAY_UPDATE_FAILED};
 pub use printer_network::{
     PrinterNetworkVisit, PRINTER_NETWORK_UNAVAILABLE, PRINTER_NOT_SUPPORTED, PRINTER_SETTINGS_NOT_SAVED,
 };
@@ -284,9 +286,11 @@ mod tests {
     #[test]
     fn every_command_kotlin_resolves_with_no_data_is_read_whatever_its_shape() {
         let rust = production_rust();
-        let empty_answers = kotlin_commands_resolving_with_no_data(ERPLORA_ANDROID_PLUGIN_KT);
-        // Positive control: the scan sees the two commands known to answer with nothing.
-        for known in ["bluetoothPrint", "printHtml"] {
+        // The plugin and the classes it takes commands from.
+        let kotlin = format!("{ERPLORA_ANDROID_PLUGIN_KT}{PRINTER_NETWORK_COMMANDS_KT}{PLAY_UPDATE_COMMANDS_KT}");
+        let empty_answers = kotlin_commands_resolving_with_no_data(&kotlin);
+        // Positive control: the scan sees the commands known to answer with nothing.
+        for known in ["bluetoothPrint", "printHtml", "restartForPlayUpdate"] {
             assert!(
                 empty_answers.iter().any(|n| n == known),
                 "{known} not found by the scan: {empty_answers:?}"
