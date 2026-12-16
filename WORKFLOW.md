@@ -163,8 +163,8 @@ las dos (HUB_APP-F10).
 
 | Juego | Se aplica a | Puede | No puede |
 |---|---|---|---|
-| `default` | `https://*.erplora.com/*`: **cualquier subdominio** (los hubs de cualquier negocio, y también `www` y `pre`, que sirven el SaaS), `http://127.0.0.1:8787` y `:5173` (puertos de desarrollo que viajan en el binario de producción) **y la página incluida en la aplicación** | **Si además es el negocio enlazado (segunda puerta)**: todo el hardware (buscar, añadir, probar, imprimir, cajón, funciones, nombres, quitar), `device_context`, `forget_hub`, abrir enlace externo, guardar descarga, imprimir A4, avisos del sistema, escuchar los toques de los avisos y reclamar el de un aviso, la versión de la aplicación (`erplora_bridge_status`), NFC, arranque automático y los permisos de Android, la voz del sistema, salir y sus ajustes. **Cualquier página del patrón**: los juegos básicos de Tauri, `core:default` menos `core:app`, del que solo queda la escucha (el botón Atrás de Android, HUB_APP-F28; erplora-old/hub#2658) | Las órdenes crudas del plugin de abrir ficheros; navegar la ventana; `plugin:app` (versión, erplora-old/hub#2658) |
-| `onboarding` | `https://erplora.com/*` (el apex, el SaaS) y `127.0.0.1:8001` (desarrollo) | Solo `device_context` (identidad para iniciar sesión) y `forget_hub` | Todo el hardware, abrir enlaces, guardar, imprimir, avisos, NFC, permisos de Android, versión |
+| `default` | `https://*.erplora.com/*`: **cualquier subdominio** (los hubs de cualquier negocio, y también `www` y `pre`, que sirven el SaaS), `http://127.0.0.1:8787` y `:5173` (puertos de desarrollo que viajan en el binario de producción) **y la página incluida en la aplicación** | **Si además es el negocio enlazado (segunda puerta)**: todo el hardware (buscar, añadir, probar, imprimir, cajón, funciones, nombres, quitar), `device_context`, `forget_hub`, abrir enlace externo, guardar descarga, imprimir A4, avisos del sistema, escuchar los toques de los avisos y reclamar el de un aviso, la versión de la aplicación (`erplora_bridge_status`), la versión nueva de Google Play (`erplora_play_update*`, solo en esa copia), NFC, arranque automático y los permisos de Android, la voz del sistema, salir y sus ajustes. **Cualquier página del patrón**: los juegos básicos de Tauri, `core:default` menos `core:app`, del que solo queda la escucha (el botón Atrás de Android, HUB_APP-F28; erplora-old/hub#2658) | Las órdenes crudas del plugin de abrir ficheros; navegar la ventana; `plugin:app` (versión, erplora-old/hub#2658) |
+| `onboarding` | `https://erplora.com/*` (el apex, el SaaS) y `127.0.0.1:8001` (desarrollo) | Solo `device_context` (identidad para iniciar sesión) y `forget_hub` | Todo el hardware, abrir enlaces, guardar, imprimir, avisos, NFC, permisos de Android, versión, actualizar desde Google Play |
 | `degraded` | Solo la página incluida en la aplicación (sin `remote`) | Añade solo `shell_retry` (comprobar la red y mover la ventana) | Nada más propio; hereda de `default` lo que ya tiene esa página |
 
 Lo que esto significa de verdad:
@@ -198,11 +198,11 @@ tests `tests/shell_surface.rs`, `app_update_channel.rs` y `notice_tap.rs`.
 |---|---|---|---|---|
 | `device_context` | `device.ts` (inicio de sesión) | hub `base/frontend/lib/management.ts` | F06 | HUB-F137, HUB-F139; SaaS (login) |
 | `forget_hub` | `change-hub.ts` (`signOutAndForgetHub`, también el 410 de `main.ts`) | hub `base/frontend/lib/change-business.ts` («Cambiar de negocio» de la barra y el 410 de un negocio que ya no existe) | F04, F05 | HUB_SHELL Barra superior |
-| `open_external_url` | `open-external.ts` (pago, plan, descarga) | ui `src/shell/open-external.ts`, que usan `UserMenuPopover.vue` y pantallas del hub (`FileDocument.vue`, `saas-pass.ts`…) | F29, F31 | HUB_SHELL Aplicaciones/plan, Sistema |
+| `open_external_url` | `open-external.ts` (pago, plan, descarga) | ui `src/shell/open-external.ts`, que usan `UserMenuPopover.vue` y pantallas del hub (`FileDocument.vue`, `saas-pass.ts`…) | F29 | HUB_SHELL Aplicaciones/plan, Sistema |
 | `save_download` | `save-download.ts` | hub `base/frontend/lib/download.ts` | F30 | HUB_SHELL Archivos, Ajustes |
 | `print_document` | `native-print.ts` → `print.ts` | hub `base/frontend/lib/print-paper.ts`, `apps/printing/templates/printing/test_page.html`; ui `src/shell/device-printer.ts` | F22 | PRINTING-F08 |
 | `shell_retry` | `shell-dist/index.html` | `shell-dist/index.html` (este repo) | F11 | — |
-| `erplora_bridge_status` | SDK `detect` → Impresión, Sistema; `app-update.ts` (la versión instalada, erplora-old/hub#2658) | **nadie** | F18, F31 | PRINTING-F02 |
+| `erplora_bridge_status` | SDK `detect` → Impresión, Sistema; `app-update.ts` (la versión instalada, erplora-old/hub#2658) | **nadie** | F18 | PRINTING-F02 |
 | `erplora_discover_printers` | SDK → Impresión | hub `apps/printing/frontend/lib/discovery.ts` | F13, F15, F16 | PRINTING-F02 |
 | `erplora_get_devices` | `print.ts`, `print-host.ts`, `print-on-sale.ts` | **nadie** | F17–F21 | HUB-F196 |
 | `erplora_print` | SDK → `print.ts`, `print-host.ts` | ui `src/shell/device-printer.ts` (`sdk/print-channel.ts`, `shell/print-host.ts`) | F19 | PRINTING-F07/F10, SALES-F01, KITCHEN-F08, HUB-F199 |
@@ -215,13 +215,14 @@ tests `tests/shell_surface.rs`, `app_update_channel.rs` y `notice_tap.rs`.
 | `erplora_notify` | `bridge-transport.ts`, SDK `notify` | ui `src/shell/device-notices.ts` | F24 | KITCHEN-F05, HUB-F60 |
 | `erplora_take_notice_tap` | `main.ts:342-345` | ui `src/shell/device-notices.ts` | F25 | — |
 | `erplora_nfc_read` | `nfc-badge.ts` | **nadie** | F23 | HUB-F134 |
+| `erplora_play_update`, `erplora_play_update_start` y `erplora_play_update_restart` (solo la copia de Google Play) | — (no existían) | hub `base/frontend/lib/play-update.ts` (el aviso de la campana) | F31 | BASE-F139 |
 | `autostart_*` | `autostart.ts` → Ajustes | hub `base/frontend/lib/autostart.ts` («Arrancar al iniciar sesión» de «Este dispositivo», en Ajustes › General) | F27 | BASE-F120 |
 | `plugin:erplora-android` `check_permissions` y `request_permissions` (solo el negocio enlazado, erplora-old/hub#2642) | `device-permission.ts`, `bridge-transport.ts`, SDK | ui `src/shell/device-notices.ts` (solo el de notificaciones) | F07, F08, F13 | PRINTING-F02 |
 | `plugin:erplora-android` `leave_app` (solo el negocio enlazado, erplora-old/hub#2642) | `router/back-closes-overlay.ts` | hub `base/frontend/lib/system-back.ts` | F28 | — |
 | `plugin:erplora-android` `open_app_settings` (solo el negocio enlazado, erplora-old/hub#2642) | `device-permission.ts` → Sistema | **nadie** | F08 | — |
 | `plugin:erplora-android` `tts_available`, `tts_speak` y `tts_stop` (solo el negocio enlazado; ronda 2026-11-04a) | `@erplora/ui` `nativeVoice.ts` (asistente, «Leer en voz alta») | ui `src/components/Assistant/nativeVoice.ts` | F33 | Asistente del Hub |
 | `plugin:notification` `register_listener` (solo el negocio enlazado, erplora-old/hub#2658) | `notice-tap.ts` vía `main.ts:339` | ui `src/shell/device-notices.ts` (`addPluginListener`) | F25 | HUB_SHELL-F67 |
-| `plugin:app` `version` (Tauri; solo la contestan las aplicaciones anteriores a erplora-old/hub#2658, en las nuevas ningún juego la concede) | `app-update.ts` | **nadie** | F31 | — |
+| `plugin:app` `version` (Tauri; solo la contestan las aplicaciones anteriores a erplora-old/hub#2658, en las nuevas ningún juego la concede) | `app-update.ts` | **nadie** | — | — |
 
 ## Flujos
 
@@ -302,7 +303,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Tablet Android que arranca en ERPlora (pantalla de inicio) | parcial: la copia firmada por Play que se instala por cable aún lleva la comprobación del instalador de Play, y la 1.1.38 trae la pantalla de inicio apagada, que el script no puede encender | F35 |
 | Atrás de Android | hecho | F28 |
 | Enlace externo, guardar descarga | hecho / parcial | F29, F30 |
-| Actualización | parcial: sin actualización en el sitio | F31 |
+| Actualización | parcial: solo la copia de Google Play avisa y se actualiza desde la aplicación, sin comprobar aún en una tableta; las del ordenador y la Store no avisan | F31 |
 | Fichas del negocio fuera del autocompletado del sistema (Android) | hecho | F32 |
 | Báscula | no existe (hub#1217) | — |
 | Push (FCM) con la aplicación cerrada | no existe, por decisión (hub#2307) | F26 |

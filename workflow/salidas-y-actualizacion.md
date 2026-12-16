@@ -50,8 +50,8 @@ Estado: hecho
 Actor: administrador, responsable
 Pantalla: ninguna
 Pasos:
-1. Un botón que cobra o lleva a la cuenta (comprar un módulo, planes, portal de facturación, la descarga
-   de la actualización) o el que coteja un registro de VeriFactu en la AEAT pide abrir una dirección. En la
+1. Un botón que cobra o lleva a la cuenta (comprar un módulo, planes, portal de facturación) o el que
+   coteja un registro de VeriFactu en la AEAT pide abrir una dirección. En la
    copia de Play los controles de comprar o cambiar de plan no se pintan (`upgrade-plan-link.ts:74-76`); la
    salida al navegador desde Play no la vigila la aplicación (hub#1918).
 2. La aplicación comprueba la dirección y la entrega al **navegador del sistema** (no a una pestaña
@@ -91,30 +91,36 @@ Implicados: HUB_SHELL-F126, HUB_SHELL-F132, HUB_SHELL-F173
 QA: ninguno
 
 ### HUB_APP-F31 Saber que hay una versión nueva y actualizar
-Estado: parcial — la aplicación nunca se actualiza sola: abre la descarga en el navegador; macOS no tiene destino; la copia de la Store y la de Play no avisan (las actualiza la tienda)
-Actor: administrador, responsable
-Pantalla: HUB_SHELL: Sistema
+Estado: parcial — solo avisa la copia de Google Play, y su actualización desde la aplicación aún no se ha comprobado en una tableta con la copia instalada desde Google Play; las copias del ordenador y la de Microsoft Store no avisan
+Actor: propietario, administrador
+Pantalla: Hub: la campana (BASE-F139)
 Pasos:
-1. Al arrancar y cada 6 horas, la página pregunta a la aplicación qué versión es y al hub cuál es la última
-   publicada. Primero por la orden estándar de Tauri, que contestan las aplicaciones anteriores a
-   erplora-old/hub#2658; en las nuevas, por `erplora_bridge_status`, que solo contesta al negocio enlazado (si la
-   página aún está cargando, lo reintenta hasta unos 8 s después de su `load`).
-2. Solo si hay sesión iniciada (la consulta la exige), la publicada es **estrictamente mayor** (comparando número a
-   número) y quien está conectado administra el negocio, el menú lateral enseña «Actualizar ERPlora ({versión})»
-   mientras la haya, y un aviso emergente lo dice una vez por versión.
-3. Al pulsarlo, confirma: en ordenador, «Se abre tu navegador para descargar la versión… No se instala
-   nada solo»; en Android, «Se abre la ficha de ERPlora en Google Play…».
-4. La descarga o la ficha se abre en el navegador del sistema (HUB_APP-F29). Nada recarga ni cierra la
-   ventana: el momento de instalar lo elige la persona.
-Entra: la versión instalada, la publicada (`latest.json`, que escribe cada publicación), el sistema y el
-canal.
-Sale: el navegador abierto en `erplora.com/app/download/<sistema>/` (el Cloud decide el instalador o la
-tienda). **La aplicación no comprueba nada de lo que se descarga**: no hay actualizador de Tauri ni firma
-(`.exe`/`.msi` sin firmar, `.dmg` sin notarizar).
-Si falla: sin red, versión ilegible o sin respuesta (también una página que no es el negocio enlazado):
-silencio, ni alarma ni «estás al día». Para las
-copias de Play y de Microsoft Store no hay destino y no se ofrece (Google prohíbe descargar un APK fuera de
-Play). macOS no tiene descarga. Una versión con sufijo (`1.2.3-beta`) se ignora. «No hemos podido abrir
-tu navegador…» si no se pudo abrir.
-Implicados: HUB_SHELL-F20, SAAS_PUBLIC-F33, SAAS_PUBLIC-F34
-QA: qa-hub-android Fase 4
+1. En la copia de Google Play, al arrancar, al volver a primer plano y cada 6 horas, la página pregunta a la
+   aplicación si hay una versión nueva (`erplora_play_update`), y la aplicación se lo pregunta a Google Play con su
+   función de actualizaciones desde la aplicación, en modo flexible. No compara con nada nuestro: contesta Google.
+2. Si la hay y quien está conectado administra el negocio, la campana del Hub enseña «Nueva versión de ERPlora:
+   {versión}» con el botón «Actualizar». Llega como un aviso nuevo, salvo mientras se cobra, y se queda en la campana.
+3. Al pulsarlo (`erplora_play_update_start`), Google Play enseña su propia ventana. Si la persona acepta, la versión
+   nueva se descarga en segundo plano y se puede seguir cobrando; el aviso pasa a «Descargando ERPlora {versión}»,
+   sin botón, y la página vuelve a preguntar cada 30 segundos hasta que termina.
+4. Con la descarga terminada llega un aviso nuevo, «ERPlora {versión} está lista para instalarse», con el botón
+   «Reiniciar». La aplicación solo se reinicia cuando la persona lo pulsa (`erplora_play_update_restart`), nunca sola
+   ni en mitad de una venta: Google Play instala la versión y abre la aplicación otra vez en ella. Si nadie lo pulsa,
+   el aviso se queda, y cada vez que la aplicación vuelve a primer plano se pregunta otra vez, como recomienda Google.
+5. Las copias del ordenador (instalador de erplora.com) y la de Microsoft Store no avisan: la página no compara la
+   versión instalada con la publicada. La del ordenador se actualiza descargando el instalador nuevo de erplora.com
+   (SAAS_PUBLIC-F33, SAAS_PUBLIC-F34); la de la Store, desde la tienda.
+Entra: lo que dice Google Play de la copia instalada (si hay versión nueva, su número y cómo va la descarga).
+Sale: la versión nueva instalada por Google Play al reiniciar. La aplicación no descarga nada por su cuenta:
+Google Play no deja que una aplicación suya se actualice fuera de Play.
+Si falla: sin Google Play, sin cuenta de Google en la tableta o si Google no contesta: no se enseña nada, ni alarma
+ni «estás al día». Si Google Play no abre su ventana o no instala la descarga, la orden contesta
+`play_update_failed` y la página lo dice: «Google Play no ha podido actualizar ERPlora. Inténtalo más tarde.». Si la
+persona cierra la ventana de Google Play sin aceptar, el aviso sigue ofreciendo la versión. El modo inmediato de
+Google Play (pantalla completa hasta que instala) no se usa: cortaría una venta; una versión que Google Play solo
+ofreciera así no se anuncia. Las órdenes son del negocio enlazado (`not_the_linked_hub` para cualquier otra página)
+y, fuera de la copia de Google Play, no le preguntan nada: la consulta dice que no hay versión nueva y empezar o
+reiniciar contestan `play_update_failed`. La versión se lee del número con que Google Play conoce cada versión
+(`mayor*1000000 + menor*1000 + parche`).
+Implicados: BASE-F139 (ERPlora/hub), SAAS_PUBLIC-F33, SAAS_PUBLIC-F34
+QA: ninguno

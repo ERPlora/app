@@ -1,6 +1,5 @@
 package com.erplora.android
 
-import app.tauri.annotation.Command
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
@@ -14,16 +13,6 @@ import kotlin.test.assertTrue
  * same way, so a command that stops being reachable fails here instead of on a device.
  */
 class PrinterNetworkCommandsTest {
-
-    private fun commandsOf(plugin: Class<*>): Set<String> {
-        val names = mutableSetOf<String>()
-        var cursor: Class<*>? = plugin
-        while (cursor != null && cursor != Any::class.java) {
-            names += cursor.declaredMethods.filter { it.isAnnotationPresent(Command::class.java) }.map { it.name }
-            cursor = cursor.superclass
-        }
-        return names
-    }
 
     @Test
     fun `the plugin answers the printer network commands`() {

@@ -45,6 +45,9 @@ dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     // The browser tab of «Continue with Google» (CustomTab), which shares the device's Google accounts.
     implementation("androidx.browser:browser:1.8.0")
+    // Google Play's in-app updates, the only way a Play copy may update from inside the app. It also
+    // brings `FakeAppUpdateManager`, the stand-in for Play the tests use.
+    implementation("com.google.android.play:app-update:2.1.0")
     implementation(project(":tauri-android"))
 
     testImplementation(kotlin("test"))
