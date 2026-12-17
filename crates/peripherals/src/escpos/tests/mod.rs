@@ -20,6 +20,7 @@ mod paper_moment;
 mod paper_rules;
 mod payment_and_words;
 mod prebill;
+mod qr_card;
 mod receipt;
 mod spelling;
 mod text_mode;
@@ -264,19 +265,32 @@ fn line_of<'a>(lines: &'a [String], label: &str) -> &'a str {
         .unwrap_or_else(|| panic!("no line starting with {label:?} in {lines:#?}"))
 }
 
+/// The paper without its QR commands (`GS ( k pL pH …`), for the readers that only know the
+/// 3-byte ones.
+fn without_qr(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == 0x1d && bytes.get(i + 1) == Some(&0x28) {
+            i += 5 + bytes[i + 3] as usize + ((bytes[i + 4] as usize) << 8);
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
 /// The paper as the printer receives it, one entry per line, decoded from cp437 so accented
-/// text reads as written. Unlike [`strip_escpos`] it steps over the QR commands
-/// (`GS ( k pL pH …`), which the ticket carries around its notes.
+/// text reads as written. Unlike [`strip_escpos`] it steps over the QR commands, which the ticket
+/// carries around its notes.
 fn roll_lines(bytes: &[u8]) -> Vec<String> {
     use oem_cp::StringExt;
+    let bytes = without_qr(bytes);
     let (mut out, mut cur) = (Vec::new(), Vec::new());
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            0x1d if bytes.get(i + 1) == Some(&0x28) => {
-                let len = bytes[i + 3] as usize + ((bytes[i + 4] as usize) << 8);
-                i += 5 + len;
-            }
             0x1b | 0x1d => i += 3,
             b'\n' => {
                 out.push(String::from_cp_lossy::<Cp437>(&cur));

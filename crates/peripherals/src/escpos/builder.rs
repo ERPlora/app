@@ -83,15 +83,15 @@ const MAX_BARCODE_LEN: usize = 250;
 /// The most a QR symbol command carries (`GS ( k` fn 180).
 const MAX_QR_BYTES: usize = 7080;
 
-/// The whole number of dots a module of the fiscal QR takes so its symbol is the nearest to
-/// [`FISCAL_QR_SIDE_DOTS`]. Data no QR can carry keeps [`QR_MODULE_DOTS`]: the printer refuses it
-/// on its own, and the image refuses it with an error.
-fn fiscal_module_dots(data: &str) -> u8 {
+/// The whole number of dots a module takes so the symbol of `data` is the nearest to `side_dots`.
+/// Data no QR can carry keeps [`QR_MODULE_DOTS`]: the printer refuses it on its own, and the image
+/// refuses it with an error.
+fn module_dots_for_side(data: &str, side_dots: usize) -> u8 {
     let Ok(code) = QrCode::with_error_correction_level(data.as_bytes(), EcLevel::M) else {
         return QR_MODULE_DOTS;
     };
     let modules = code.width();
-    u8::try_from((FISCAL_QR_SIDE_DOTS + modules / 2) / modules).unwrap_or(QR_MODULE_DOTS)
+    u8::try_from((side_dots + modules / 2) / modules).unwrap_or(QR_MODULE_DOTS)
 }
 
 /// The currency scale a document declares in `decimals`: JPY 0, EUR 2, KWD 3.
@@ -210,7 +210,12 @@ impl EscposBuilder {
     /// whatever the length of the link. A longer link needs more modules, and with a fixed module
     /// a long series number would take it past 40 mm and off the 58 mm roll.
     pub fn fiscal_qr(&mut self, data: &str) -> &mut Self {
-        self.qr_sized(data, fiscal_module_dots(data))
+        self.qr_of_side(data, FISCAL_QR_SIDE_DOTS)
+    }
+
+    /// [`Self::qr_sized`] with the module that makes the symbol the nearest to `side_dots`.
+    pub(super) fn qr_of_side(&mut self, data: &str, side_dots: usize) -> &mut Self {
+        self.qr_sized(data, module_dots_for_side(data, side_dots))
     }
 
     /// [`Self::qr`] with its module size in dots: a secondary code prints smaller so the one the
@@ -376,6 +381,15 @@ fn push_without_accent(out: &mut String, c: char) {
     } else {
         out.push_str(&base);
     }
+}
+
+/// A line read at a glance from a step away (the table on a chit or on its QR card): bold, double
+/// height and, when it fits, double width. A line the printer would split in two in double width
+/// keeps double height only.
+pub(super) fn print_headline(b: &mut EscposBuilder, align: Align, txt: &str) {
+    let wide = b.columns_of(txt) * 2 <= b.columns();
+    b.set(align, true, true, wide);
+    b.text(&format!("{txt}\n"));
 }
 
 /// Prints prose the business or the producer writes (a header, a footer, an address, a note)

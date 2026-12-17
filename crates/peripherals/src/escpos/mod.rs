@@ -15,6 +15,7 @@ mod paper;
 mod prebill;
 mod probe;
 mod profile;
+mod qr_card;
 mod receipt;
 mod short_documents;
 
@@ -28,6 +29,7 @@ use cash_report::render_cash_report;
 use kitchen::render_kitchen_order;
 use locale::Locale;
 use prebill::render_prebill;
+use qr_card::{check_qr_card, render_qr_card};
 use receipt::{check_full_invoice, render_receipt, Fiscal};
 use serde::{Deserialize, Serialize};
 use short_documents::{render_barcode_label, render_delivery_note, render_generic};
@@ -71,6 +73,8 @@ pub enum DocumentType {
     /// is no billing record yet — and it must carry the printed notice that it is not an invoice.
     /// Handing a customer paper that passes for an invoice is a legal problem, not a cosmetic one.
     Prebill,
+    /// The QR card of a table: the code a customer scans to order, with the table under it.
+    QrCard,
     Generic,
 }
 
@@ -83,9 +87,9 @@ impl DocumentType {
     /// A ticket that fails loudly is cheaper than one that fails quietly, so the caller gets a
     /// `None` it has to deal with, and no route can degrade to `Generic` in silence.
     ///
-    /// It is deliberately the same vocabulary the hub's queue accepts
-    /// (`erplora_runtime::print_queue::DOCUMENT_TYPES`) — two guards, two layers, different
-    /// messages, so neither can be deleted with the suite still green.
+    /// It is deliberately the same vocabulary the Hub's print queue accepts (`DOCUMENT_TYPES` of
+    /// its Printing app) — two guards, two layers, different messages, so neither can be deleted
+    /// with the suite still green.
     pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "receipt" => Self::Receipt,
@@ -95,6 +99,7 @@ impl DocumentType {
             "barcode_label" => Self::BarcodeLabel,
             "cash_session_report" => Self::CashSessionReport,
             "prebill" => Self::Prebill,
+            "qr_card" => Self::QrCard,
             "generic" => Self::Generic,
             _ => return None,
         })
@@ -136,6 +141,7 @@ fn lay_out(doc: DocumentType, data: &serde_json::Value, profile: Option<PrintPro
         DocumentType::DeliveryNote => render_delivery_note(&mut b, data),
         DocumentType::BarcodeLabel => render_barcode_label(&mut b, data),
         DocumentType::CashSessionReport => render_cash_report(&mut b, data),
+        DocumentType::QrCard => render_qr_card(&mut b, data),
         DocumentType::Generic => render_generic(&mut b, data),
     }
     Ok(b)
@@ -177,6 +183,9 @@ fn check_document(doc: DocumentType, data: &serde_json::Value) -> Result<()> {
     }
     if doc == DocumentType::Invoice {
         check_full_invoice(data)?;
+    }
+    if doc == DocumentType::QrCard {
+        check_qr_card(data)?;
     }
     Ok(())
 }

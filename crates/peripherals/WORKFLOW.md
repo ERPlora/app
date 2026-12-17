@@ -13,7 +13,8 @@ Alcance MVP: transversal
 
 Es lo que **saca el papel**: el trozo de la aplicación instalada que habla con la impresora y el
 cajón. Busca impresoras en la red y las cables por USB del ordenador, recuerda cuáles hay y para qué
-sirve cada una, convierte un documento (tique, factura, comanda, cuenta, etiqueta, cierre de caja) en
+sirve cada una, convierte un documento (tique, factura, comanda, cuenta, etiqueta, cierre de caja,
+tarjeta del QR de una mesa) en
 los bytes que entiende una térmica (ESC/POS), los manda por red (puerto 9100), por la cola del
 sistema (USB, solo ordenador) o por Bluetooth (solo Android, que lo hace el complemento de Android),
 y manda el pulso que abre el cajón. No tiene pantallas ni decide qué se imprime: lo usan el
@@ -227,7 +228,7 @@ Pasos:
    en el hub. Si no, el dispositivo que imprime (el que tiene la función en el hub) recibe un trabajo de
    la cola. En los dos casos se lo pasa a la aplicación con la impresora de esa función, el tipo de documento y el documento.
 2. La aplicación comprueba que el tipo de documento es uno conocido y compone los bytes ESC/POS
-   (HUB_PERIPHERALS-F09 a F13).
+   (HUB_PERIPHERALS-F09 a F13 y F17).
 3. Espera su turno en la cola de **esa** impresora y **espera** a que salgan: los trabajos de una
    misma impresora (documentos, hoja de prueba y pulso del cajón) salen de uno en uno y en el orden en
    que llegaron, sin mezclar sus bytes; los de otra impresora no esperan. Una impresora sin nada que
@@ -571,6 +572,29 @@ deja fuera con una línea en el registro: el papel sale sin logo y el trabajo no
 Implicados: PRINTING-F06
 QA: ninguno
 
+### HUB_PERIPHERALS-F17 Sacar la tarjeta del QR de una mesa
+Estado: parcial — la aplicación la saca, pero Pedidos online aún no la pide (ERPlora/hub#3643): hoy la tarjeta solo sale en la hoja A4
+Actor: sistema
+Pantalla: ninguna
+Pasos:
+1. Desde la mesa en Pedidos online › Códigos QR, el negocio manda su tarjeta a la impresora de tiques.
+2. El papel sale centrado y, de arriba abajo: lo que hace escanear («Escanea para pedir», en negrita y
+   partido por palabras al ancho), el QR de la página de la mesa, el nombre de la mesa en grande (negrita,
+   doble alto y, si cabe, doble ancho; si no cabe, solo doble alto, para que la impresora no lo parta) y
+   su zona debajo. Se corta.
+Entra: el documento «tarjeta del QR» (`qr_card`): `qr_data`, la dirección de la página de la mesa;
+`title`, la mesa («Mesa 4»); `detail`, la zona; y `scan`, lo que hace escanear. Las palabras las pone el
+Hub en el idioma del negocio.
+Sale: el papel. El QR lleva el módulo, en puntos enteros, que deja su lado más cerca de 35 mm según lo
+larga que sea la dirección, como el QR fiscal: se lee desde el asiento y, con su margen blanco, cabe en
+el rollo de 58 mm. En modo gráfico se dibuja en la imagen, en los dos anchos de rollo.
+Si falla: una tarjeta sin `qr_data` (o vacía, o que no es texto) se rechaza («invalid_payload») en vez de
+cortar una mesa sin código; sin `scan` o sin `detail`, el papel sale sin esa línea. Una aplicación anterior
+a este papel rechaza el trabajo («unknown_document_type») y la cola del Hub lo enseña fallido con ese
+motivo: no imprime otra cosa en su lugar.
+Implicados: ONLINE_ORDER-F02
+QA: ninguno
+
 ## Cobertura contra la referencia
 
 | Elemento | Estado | Flujo |
@@ -590,6 +614,7 @@ QA: ninguno
 | Cuenta no fiscal | parcial: con la red apagada el error vuelve a Ventas; el aviso con «Reintentar» del shell no la cubre | F11 |
 | Etiqueta con código de barras nativo | parcial: térmica de tiques, no de etiquetas | F12 |
 | Cierre de caja, albarán, genérico | parcial: el informe X/Z lo pide Caja; albarán y genérico sin productor | F13 |
+| Tarjeta del QR de una mesa | parcial: sin productor hasta que la pida Pedidos online | F17 |
 | Hoja de prueba | hecho | F14 |
 | Cajón (pin 2 y pin 5) | parcial: nunca por USB, error descartado, sin plazo | F15 |
 | Ancho 58 y 80 mm | hecho con perfil; sin perfil, 32 columnas | F16 |

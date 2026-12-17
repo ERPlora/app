@@ -1,12 +1,12 @@
 use super::*;
 
-/// **The wire vocabulary, pinned from this side.** The hub's queue keeps the same eight names
-/// (`erplora_runtime::print_queue::DOCUMENT_TYPES`) and refuses anything else at the door; the
+/// **The wire vocabulary, pinned from this side.** The Hub's print queue keeps the same names
+/// (`DOCUMENT_TYPES` of its Printing app) and refuses anything else at the door; the
 /// two lists are duplicated on purpose (the hub server has no business linking the hardware
 /// crate), so each side pins its own or they drift — and a name the queue accepts becomes a
 /// job the printer refuses, one layer too late to tell the producer.
 #[test]
-fn the_wire_vocabulary_is_exactly_these_eight() {
+fn the_wire_vocabulary_is_exactly_these_nine() {
     let vocabulary = [
         ("receipt", DocumentType::Receipt),
         ("kitchen_order", DocumentType::KitchenOrder),
@@ -15,6 +15,7 @@ fn the_wire_vocabulary_is_exactly_these_eight() {
         ("barcode_label", DocumentType::BarcodeLabel),
         ("cash_session_report", DocumentType::CashSessionReport),
         ("prebill", DocumentType::Prebill),
+        ("qr_card", DocumentType::QrCard),
         ("generic", DocumentType::Generic),
     ];
     for (wire, expected) in vocabulary {
