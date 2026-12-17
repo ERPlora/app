@@ -10,7 +10,7 @@ use qrcode::{EcLevel, QrCode};
 /// A thermal printer prints at 203 dpi: 8 dots a millimetre.
 const DOTS_PER_MM: f64 = 8.0;
 
-const ROLLS: [PaperWidth; 2] = [PaperWidth::Mm58, PaperWidth::Mm80];
+pub(super) const ROLLS: [PaperWidth; 2] = [PaperWidth::Mm58, PaperWidth::Mm80];
 
 const CLAIM_URL: &str = "https://bar.erplora.com/p/ABCD1234ABCD1234";
 
@@ -71,7 +71,7 @@ fn fiscal_ticket(qr_data: &str) -> serde_json::Value {
 }
 
 /// The modules on a side of the symbol the printer draws for `data` (version 1 = 21).
-fn symbol_modules(data: &str) -> usize {
+pub(super) fn symbol_modules(data: &str) -> usize {
     QrCode::with_error_correction_level(data.as_bytes(), EcLevel::M)
         .expect("fits in a QR")
         .width()
@@ -109,7 +109,7 @@ fn ink_side(image: &Strip, corners: [rqrr::Point; 4]) -> usize {
 
 /// Every QR drawn into the image of the paper, read back like a phone reads it: its content and
 /// the side of the symbol in dots (the white margin around it does not count).
-fn measured(image: &Strip) -> Vec<(String, usize)> {
+pub(super) fn measured(image: &Strip) -> Vec<(String, usize)> {
     let mut prepared =
         rqrr::PreparedImage::prepare_from_greyscale(image.width, image.height, |x, y| {
             if image.get(x, y) {
@@ -128,7 +128,7 @@ fn measured(image: &Strip) -> Vec<(String, usize)> {
         .collect()
 }
 
-fn mm(dots: usize) -> f64 {
+pub(super) fn mm(dots: usize) -> f64 {
     dots as f64 / DOTS_PER_MM
 }
 
@@ -140,7 +140,7 @@ fn assert_within_the_order(side_mm: f64, what: &str) {
 }
 
 /// The module size (`GS ( k … 49 67 n`) of every QR the printer draws, in printing order.
-fn printer_module_sizes(bytes: &[u8]) -> Vec<usize> {
+pub(super) fn printer_module_sizes(bytes: &[u8]) -> Vec<usize> {
     bytes
         .windows(8)
         .filter(|w| w[..7] == [0x1d, 0x28, 0x6b, 3, 0, 49, 67])

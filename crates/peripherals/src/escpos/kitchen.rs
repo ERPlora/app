@@ -1,4 +1,4 @@
-use super::builder::{Align, EscposBuilder};
+use super::builder::{print_headline, Align, EscposBuilder};
 use super::fields::{fmt_qty, is_truthy, item_quantity, modifier_lines, paper_time, str_field};
 use super::locale::{Label, Locale};
 use super::receipt::print_duplicate_mark;
@@ -48,10 +48,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
     // of the chit that have one. Double width is dropped when it does not fit: a label the printer
     // splits in two is the opposite of a field that exists to be read at a glance.
     if is_truthy(data, "label") {
-        let label = str_field(data, "label", "");
-        let wide = b.columns_of(label) * 2 <= b.columns();
-        b.set(Align::Left, true, true, wide);
-        b.text(&format!("{label}\n"));
+        print_headline(b, Align::Left, str_field(data, "label", ""));
     } else if is_truthy(data, "table") {
         b.set(Align::Left, true, true, false);
         b.text(&format!("{}{}\n", t.label(Label::Table), str_field(data, "table", "")));

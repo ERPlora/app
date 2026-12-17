@@ -231,7 +231,7 @@ fn ticket_with_promo() -> serde_json::Value {
     })
 }
 
-fn position(bytes: &[u8], needle: &str) -> usize {
+pub(super) fn position(bytes: &[u8], needle: &str) -> usize {
     bytes
         .windows(needle.len())
         .position(|w| w == needle.as_bytes())
