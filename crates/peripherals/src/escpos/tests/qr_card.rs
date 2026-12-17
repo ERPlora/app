@@ -77,6 +77,11 @@ fn the_table_is_the_loudest_line_of_the_card() {
         "and double width when it fits"
     );
     assert_eq!(line("Terraza"), ("Terraza".to_string(), false, false));
+    assert_eq!(
+        line("Escanea para pedir"),
+        ("Escanea para pedir".to_string(), true, false),
+        "what scanning does is bold, under the size of the table"
+    );
 }
 
 /// A table whose name would not fit in double width keeps double height and is printed whole,
