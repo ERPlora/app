@@ -119,10 +119,14 @@ async fn open_share_menu(
         .map_err(failed)?;
     let (opened, answer) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
-        let _ = opened.send(windows_menu::show(&window, file, &name));
+        let shown = window
+            .hwnd()
+            .map_err(failed)
+            .and_then(|hwnd| windows_menu::show(hwnd, file, &name).map_err(failed));
+        let _ = opened.send(shown);
     })
     .map_err(failed)?;
-    answer.await.map_err(failed)?.map_err(failed)?;
+    answer.await.map_err(failed)??;
     Ok(SharedFile { outcome: ShareOutcome::Opened })
 }
 
@@ -137,50 +141,7 @@ async fn open_share_menu(
 }
 
 #[cfg(windows)]
-mod windows_menu {
-    use std::path::Path;
-    use std::sync::{Arc, Mutex};
-
-    use windows::core::{AgileReference, Interface, Ref, HSTRING};
-    use windows::ApplicationModel::DataTransfer::{DataRequestedEventArgs, DataTransferManager};
-    use windows::Foundation::TypedEventHandler;
-    use windows::Storage::{IStorageItem, StorageFile};
-    use windows::Win32::UI::Shell::IDataTransferManagerInterop;
-    use windows_collections::IIterable;
-
-    pub fn load(path: &Path) -> windows::core::Result<AgileReference<StorageFile>> {
-        let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.get()?;
-        AgileReference::new(&file)
-    }
-
-    /// Opens the menu over `window`. Windows asks for the file once the menu is open, on this same
-    /// thread, and the request is answered once: the next share registers its own file.
-    pub fn show(window: &tauri::Window, file: AgileReference<StorageFile>, title: &str) -> Result<(), String> {
-        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
-        let interop = windows::core::factory::<DataTransferManager, IDataTransferManagerInterop>().map_err(|e| e.to_string())?;
-        let manager: DataTransferManager = unsafe { interop.GetForWindow(hwnd) }.map_err(|e| e.to_string())?;
-        let registration = Arc::new(Mutex::new(None));
-        let pending = Arc::clone(&registration);
-        let title = HSTRING::from(title);
-        let token = manager
-            .DataRequested(&TypedEventHandler::new(
-                move |sender: Ref<DataTransferManager>, args: Ref<DataRequestedEventArgs>| {
-                    if let Some(token) = pending.lock().ok().and_then(|mut slot| slot.take()) {
-                        sender.ok()?.RemoveDataRequested(token)?;
-                    }
-                    let data = args.ok()?.Request()?.Data()?;
-                    data.Properties()?.SetTitle(&title)?;
-                    let item: IStorageItem = file.resolve()?.cast()?;
-                    data.SetStorageItemsReadOnly(&IIterable::from(vec![Some(item)]))
-                },
-            ))
-            .map_err(|e| e.to_string())?;
-        if let Ok(mut slot) = registration.lock() {
-            *slot = Some(token);
-        }
-        unsafe { interop.ShowShareUIForWindow(hwnd) }.map_err(|e| e.to_string())
-    }
-}
+mod windows_menu;
 
 #[cfg(test)]
 mod tests {

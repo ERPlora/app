@@ -30,21 +30,20 @@ impl<R: Runtime> ErploraAndroid<R> {
     /// blocking thread, never from the main one (the call waits on the main looper).
     pub fn share_file(&self, source_path: &std::path::Path, name: &str) -> Result<SharedFile, Error> {
         #[cfg(target_os = "android")]
-        {
-            return self
-                .0
-                .run_mobile_plugin(
-                    SHARE_FILE_COMMAND,
-                    ShareFileArgs { source_path: source_path.display().to_string(), name: name.to_string() },
-                )
-                .map_err(|e| Error::PluginInvoke(e.to_string()));
-        }
+        let answer = self
+            .0
+            .run_mobile_plugin(
+                SHARE_FILE_COMMAND,
+                ShareFileArgs { source_path: source_path.display().to_string(), name: name.to_string() },
+            )
+            .map_err(|e| Error::PluginInvoke(e.to_string()));
+        // The shell only routes here on Android; elsewhere nothing was shared.
         #[cfg(not(target_os = "android"))]
-        {
-            // The shell only routes here on Android; elsewhere nothing was shared.
+        let answer = {
             let _ = (source_path, name);
             Err(Error::PluginInvoke("the share menu of this plugin is Android only".into()))
-        }
+        };
+        answer
     }
 }
 
