@@ -169,6 +169,15 @@ pub fn free_download_path(
     })
 }
 
+/// The leaf name and the bytes of a file the page hands over, or `None` when it sent no file.
+pub(crate) fn file_from_page(name: &str, data_base64: &str) -> Option<(String, Vec<u8>)> {
+    use base64::Engine as _;
+
+    let file_name = download_file_name(name)?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data_base64.as_bytes()).ok()?;
+    Some((file_name, bytes))
+}
+
 /// `save_download` — writes bytes the page already holds into the user's Downloads folder and
 /// answers with the path.
 ///
@@ -197,20 +206,16 @@ pub(crate) fn save_download(
     name: String,
     data_base64: String,
 ) -> Result<SavedDownload, ShellError> {
-    use base64::Engine as _;
     use tauri::Manager;
 
     // `std::env::consts::OS` is the TARGET the binary was compiled for, so on the Android build it
     // reads `"android"` — the same string the tests reason about.
     let target = save_target(std::env::consts::OS, app.path().download_dir().ok())
         .inspect_err(|e| log::warn!("shell: nowhere to save {name:?}: {e}"))?;
-    let Some(file_name) = download_file_name(&name) else {
-        log::warn!("shell: refused to save {name:?} — that is not a file name");
+    let Some((file_name, bytes)) = file_from_page(&name, &data_base64) else {
+        log::warn!("shell: refused to save {name:?}: that is not a file");
         return Err(ShellError::DownloadRefused);
     };
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data_base64.as_bytes())
-        .map_err(|_| ShellError::DownloadRefused)?;
 
     match target {
         SaveTarget::Folder(dir) => {

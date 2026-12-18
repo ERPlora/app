@@ -124,3 +124,29 @@ reiniciar contestan `play_update_failed`. La versión se lee del número con que
 (`mayor*1000000 + menor*1000 + parche`).
 Implicados: BASE-F139 (ERPlora/hub), SAAS_PUBLIC-F33, SAAS_PUBLIC-F34
 QA: ninguno
+
+### HUB_APP-F38 Compartir un archivo con el menú del sistema
+Estado: parcial — sin probar aún en un aparato Android ni en Windows, y el Hub todavía no lo usa: dentro de la aplicación su botón «Compartir» guarda el archivo en Descargas (HUB_APP-F30) hasta que llame a esta orden
+Actor: quien cobra y cualquier persona del negocio enlazado que comparte un archivo
+Pantalla: el menú de compartir del sistema
+Pasos:
+1. En una pantalla del Hub que comparte un archivo (el tique en PDF de Ventas, SALE-F44 de `ERPlora/hub`), la
+   persona pulsa «Compartir».
+2. La página tiene los bytes y se los da a la aplicación con un nombre (`share_file`), por el mismo camino que una
+   descarga (HUB_APP-F30). La aplicación lo escribe en su caché con ese nombre, que es el que ve quien lo recibe, y
+   borra el del envío anterior: en la caché nunca queda más de un archivo compartido.
+3. **Android**: se abre el menú de compartir del sistema con el archivo (WhatsApp, correo, Drive…). Cuando se cierra,
+   la orden contesta si la persona eligió dónde (`shared`) o lo cerró sin elegir (`dismissed`), como lo detecta el
+   plugin de compartir de Capacitor: el menú es una hoja sobre la aplicación y la aplicación elegida la tapa.
+   **Windows**: se abre el menú de compartir de Windows sobre la ventana, con el archivo. Windows 10 no avisa si se
+   cierra sin elegir, así que la orden contesta en cuanto el menú se abre (`opened`).
+4. Cerrar el menú sin elegir no es un error: la pantalla no dice nada.
+Entra: nombre y contenido (en base64).
+Sale: el menú abierto con el archivo; cómo se cerró (`shared`, `dismissed` u `opened`).
+Si falla: en macOS, Linux o iOS la aplicación no abre ningún menú y contesta `share_unavailable`: la página guarda el
+archivo como una descarga (HUB_APP-F30), igual que con una aplicación anterior a esta orden. Un nombre que no es de
+un archivo (las mismas reglas que HUB_APP-F30), un contenido que no es base64 o un menú que no se abre contestan
+`share_failed: <motivo>`, y la página lo dice. La orden es del negocio enlazado (`not_the_linked_hub` para cualquier
+otra página); la orden de Android que abre el menú solo la llama la aplicación, ninguna página.
+Implicados: HUB_APP-F30, SALE-F44 (`ERPlora/hub`)
+QA: ninguno

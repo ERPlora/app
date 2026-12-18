@@ -346,11 +346,14 @@ fn the_save_command_checks_the_platform_and_the_name_before_it_writes() {
     let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/downloads.rs"))
         .expect("src/downloads.rs");
 
-    let command = source
-        .find("fn save_download")
-        .map(|at| &source[at..])
-        .and_then(|rest| rest.find("\n}").map(|end| &rest[..end]))
-        .expect("src/downloads.rs no longer defines `save_download`");
+    let body_of = |signature: &str| {
+        source
+            .find(signature)
+            .map(|at| &source[at..])
+            .and_then(|rest| rest.find("\n}").map(|end| &rest[..end]))
+            .unwrap_or_else(|| panic!("src/downloads.rs no longer defines `{signature}`"))
+    };
+    let command = body_of("fn save_download");
 
     assert!(
         command.contains("save_target"),
@@ -359,7 +362,7 @@ fn the_save_command_checks_the_platform_and_the_name_before_it_writes() {
          the file behind a success message."
     );
     assert!(
-        command.contains("download_file_name"),
+        command.contains("file_from_page") && body_of("fn file_from_page").contains("download_file_name"),
         "`save_download` no longer reduces what the page sent to a single file name: the page gets \
          to choose a path on the till's disk."
     );

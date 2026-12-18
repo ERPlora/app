@@ -43,6 +43,9 @@ fn main() {
             // The other half of the same trip: bytes the page already holds, written where the
             // user will find them, with the path returned so the app can SAY so.
             "save_download",
+            // The device's share menu with a file the page holds, by the same road as
+            // `save_download`.
+            "share_file",
             // The system print dialog for an A4 document the page holds: a laser printer or
             // «Save as PDF», which the webview's own `window.print()` cannot reach.
             "print_document",

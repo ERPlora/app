@@ -31,6 +31,7 @@ mod notices;
 mod permissions;
 mod play_update;
 mod printer_network;
+mod share;
 mod voice;
 
 pub use bluetooth::{BluetoothPrinter, BluetoothPrinterList, BLUETOOTH_PERMISSION_DENIED};
@@ -45,6 +46,7 @@ pub use play_update::{PlayUpdate, PLAY_UPDATE_FAILED};
 pub use printer_network::{
     PrinterNetworkVisit, PRINTER_NETWORK_UNAVAILABLE, PRINTER_NOT_SUPPORTED, PRINTER_SETTINGS_NOT_SAVED,
 };
+pub use share::{SharedFile, SHARE_FILE_COMMAND};
 pub use voice::{TtsAvailability, TTS_FAILED, TTS_UNAVAILABLE};
 
 use voice::{TtsLanguageArgs, TtsSpeakArgs};
@@ -287,7 +289,7 @@ mod tests {
     fn every_command_kotlin_resolves_with_no_data_is_read_whatever_its_shape() {
         let rust = production_rust();
         // The plugin and the classes it takes commands from.
-        let kotlin = format!("{ERPLORA_ANDROID_PLUGIN_KT}{PRINTER_NETWORK_COMMANDS_KT}{PLAY_UPDATE_COMMANDS_KT}");
+        let kotlin = format!("{ERPLORA_ANDROID_PLUGIN_KT}{PRINTER_NETWORK_COMMANDS_KT}{PLAY_UPDATE_COMMANDS_KT}{SHARE_COMMANDS_KT}");
         let empty_answers = kotlin_commands_resolving_with_no_data(&kotlin);
         // Positive control: the scan sees the commands known to answer with nothing.
         for known in ["bluetoothPrint", "printHtml", "restartForPlayUpdate"] {
