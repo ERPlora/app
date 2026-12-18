@@ -5,7 +5,6 @@ import androidx.core.content.ContextCompat
 import app.tauri.annotation.Command
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
-import app.tauri.plugin.Plugin
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 
 /**
@@ -13,7 +12,7 @@ import com.google.android.play.core.appupdate.AppUpdateManagerFactory
  * this class, so [ErploraAndroidPlugin] takes them too. Only Rust calls them, and only in the Play copy:
  * they are in neither `build.rs` nor the default permissions.
  */
-abstract class PlayUpdateCommands(private val activity: Activity) : Plugin(activity) {
+abstract class PlayUpdateCommands(private val activity: Activity) : ShareCommands(activity) {
 
     private val playUpdate by lazy {
         PlayUpdate(activity, AppUpdateManagerFactory.create(activity), ContextCompat.getMainExecutor(activity))
