@@ -408,3 +408,20 @@ pub(super) fn print_wrapped(b: &mut EscposBuilder, txt: &str) {
         }
     }
 }
+
+/// Prints the note somebody typed for an article, after its `mark` and without emphasis, wrapped by
+/// words and keeping its line breaks. Its other lines are indented as far as the first: at the
+/// margin they would read as one more article.
+pub(super) fn print_note(b: &mut EscposBuilder, mark: &str, note: &str) {
+    let width = b.columns() - mark.len();
+    let lines: Vec<String> = note.lines().flat_map(|own_line| b.wrap(own_line, width)).collect();
+    let Some((first, rest)) = lines.split_first() else {
+        return;
+    };
+    b.set(Align::Left, false, false, false);
+    b.text(&format!("{mark}{first}\n"));
+    let indent = " ".repeat(mark.len());
+    for line in rest {
+        b.text(&format!("{indent}{line}\n"));
+    }
+}

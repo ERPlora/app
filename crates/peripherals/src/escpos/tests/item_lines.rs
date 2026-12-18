@@ -25,20 +25,6 @@ fn a_menu_item_prints_one_indented_line_per_component_on_the_ticket() {
     assert!(!gazpacho_line.contains("16.5"), "a component never carries the item price:\n{text}");
 }
 
-/// With `components` present, `notes` is NOT printed: `notes` also carries the same components
-/// joined by « · », and printing both would say everything twice.
-#[test]
-fn components_and_notes_do_not_print_the_components_twice() {
-    let text = ticket(&json!({
-        "items": [{ "name": "Menu del dia", "quantity": 1, "total": 16.5,
-                    "components": ["Gazpacho", "Cerveza"],
-                    "notes": "Gazpacho · Cerveza" }],
-        "total": 16.5,
-    }));
-    assert_eq!(text.matches("Gazpacho").count(), 1, "the component prints ONCE:\n{text}");
-    assert!(!text.contains("  > "), "the one-line note is replaced by the list:\n{text}");
-}
-
 /// An item WITHOUT `components` prints byte-identical to today: the deployed fleet's tickets
 /// must not move (unknown keys are ignored, known shapes are frozen).
 #[test]
@@ -83,21 +69,19 @@ fn a_long_component_wraps_and_keeps_its_indent() {
 }
 
 /// The bill taken to the table says the same as the ticket (one composer, two papers):
-/// components indented under the menu header, no note duplication.
+/// components indented under the menu header.
 #[test]
 fn the_prebill_indents_the_menu_components_too() {
     let data = json!({
         "items": [{ "name": "Menu del dia", "quantity": 1, "total": 16.5,
-                    "components": ["Gazpacho", "Solomillo (+3,00)"],
-                    "notes": "Gazpacho · Solomillo (+3,00)" }],
+                    "components": ["Gazpacho", "Solomillo (+3,00)"] }],
         "total": 16.5,
         "notice": "Cuenta - no es una factura.",
     });
     let bytes = render_document(DocumentType::Prebill, &data).expect("valid bill");
     let text = strip_escpos(&bytes);
     assert!(text.contains("  Gazpacho"), "component indented on the bill:\n{text}");
-    assert_eq!(text.matches("Gazpacho").count(), 1, "and only once:\n{text}");
-    assert!(!text.contains("  > "), "no one-line note next to the list:\n{text}");
+    assert!(text.contains("  Solomillo (+3,00)"), "and the second one:\n{text}");
 }
 
 /// Ticket helper: same door as the kitchen `paper()` but for the customer's receipt.
@@ -108,11 +92,9 @@ fn ticket(data: &serde_json::Value) -> String {
 
 // ── The SUPPLEMENT on the customer's ticket and on the bill ─────────────────────────────────
 //
-// The chit prints supplements one per line. Read only from `notes`, where `sales` chains them
-// with « · », two or three of them would wrap at 32 columns and the continuation would start at
-// the margin, reading as another article. The menu's `components` have the same problem and
-// the same fix: the structured list wins and the joined note steps aside, so nothing is said
-// twice.
+// The ticket prints supplements one per line, as the chit does: joined in one line, two or three
+// of them would wrap at 32 columns and the continuation would start at the margin, reading as
+// another article. The menu's `components` go the same way.
 
 /// One indented line per supplement, and NO amount of its own: in ERPlora the delta is already
 /// inside the line's `unit_price` (`authoritative_modifiers`), so a second number in that
@@ -152,32 +134,9 @@ fn a_supplement_reaches_the_bill_on_its_own_line() {
     assert!(text.contains("  Sin cebolla"), "and the second one:\n{text}");
 }
 
-/// With `modifiers` present the joined `notes` is NOT printed: the note also carries the same
-/// supplements chained with « · », and printing both would say everything twice.
-#[test]
-fn a_structured_supplement_replaces_the_joined_note() {
-    for doc in [DocumentType::Receipt, DocumentType::Prebill] {
-        let text = printed(
-            doc,
-            &json!({
-                "items": [{ "name": "Hamburguesa", "quantity": 1, "total": 10.0,
-                            "modifiers": ["Extra queso", "Sin cebolla"],
-                            "notes": "Extra queso · Sin cebolla" }],
-                "total": 10.0,
-            }),
-        );
-        assert_eq!(
-            text.matches("Extra queso").count(),
-            1,
-            "{doc:?}: the supplement prints ONCE:\n{text}"
-        );
-        assert!(!text.contains("  > "), "{doc:?}: the joined note steps aside:\n{text}");
-    }
-}
-
 /// A MENU with a supplement carries BOTH lists: `components` says what the menu is made of and
 /// `modifiers` says what was changed. They are different axes, so both print — components
-/// first, the change after — and the joined note steps aside for both.
+/// first, the change after.
 #[test]
 fn a_menu_prints_its_components_and_its_supplements_both() {
     let text = printed(
@@ -185,8 +144,7 @@ fn a_menu_prints_its_components_and_its_supplements_both() {
         &json!({
             "items": [{ "name": "Menu del dia", "quantity": 1, "total": 16.5,
                         "components": ["Gazpacho", "Solomillo"],
-                        "modifiers": ["Sin sal"],
-                        "notes": "Gazpacho · Solomillo · Sin sal" }],
+                        "modifiers": ["Sin sal"] }],
             "total": 16.5,
         }),
     );
@@ -197,7 +155,135 @@ fn a_menu_prints_its_components_and_its_supplements_both() {
         gazpacho < solomillo && solomillo < sin_sal,
         "components first, then what was changed:\n{text}"
     );
-    assert!(!text.contains("  > "), "the joined note is not repeated on top:\n{text}");
+}
+
+// ── The NOTE of a line that also carries dishes or options ─────────────────────────────────
+//
+// The Hub sends in `notes` only what a person typed for the line, never its dishes or options, and
+// it can be an allergy: the paper says it under them, as the screen's ticket and the chit do.
+
+const ALLERGY: &str = "Alergia a los frutos secos";
+
+/// The papers that list the articles of a sale.
+const SALE_PAPERS: [DocumentType; 3] =
+    [DocumentType::Receipt, DocumentType::Invoice, DocumentType::Prebill];
+
+/// A menu with a changed dish and `note`, on a document every paper of [`SALE_PAPERS`] accepts.
+fn menu_with_note(note: &str) -> serde_json::Value {
+    let mut data = full_invoice();
+    data["items"] = json!([{ "name": "Menu del dia", "quantity": 1, "total": 16.5,
+        "components": ["Lentejas", "Solomillo"], "modifiers": ["Sin sal"], "notes": note }]);
+    data
+}
+
+/// What prints under the menu of [`menu_with_note`], down to the rule that closes the articles.
+fn under_the_menu(lines: &[String]) -> Vec<&str> {
+    lines
+        .iter()
+        .map(String::as_str)
+        .skip_while(|l| !l.contains("Menu del dia"))
+        .skip(1)
+        .take_while(|l| !l.starts_with("--"))
+        .collect()
+}
+
+#[test]
+fn the_note_of_a_line_prints_under_its_dishes_and_its_options() {
+    for (lists, under) in [
+        (json!({ "components": ["Lentejas", "Solomillo"] }), vec!["  Lentejas", "  Solomillo"]),
+        (json!({ "modifiers": ["Extra queso"] }), vec!["  Extra queso"]),
+        (
+            json!({ "components": ["Lentejas"], "modifiers": ["Sin sal"] }),
+            vec!["  Lentejas", "  Sin sal"],
+        ),
+    ] {
+        let mut data = menu_with_note(ALLERGY);
+        let mut item = json!({ "name": "Menu del dia", "quantity": 1, "total": 16.5, "notes": ALLERGY });
+        item.as_object_mut().unwrap().extend(lists.as_object().unwrap().clone());
+        data["items"] = json!([item]);
+        let expected = [under, vec!["  > Alergia a los frutos secos"]].concat();
+        for doc in SALE_PAPERS {
+            let lines = money_paper(doc, &data);
+            assert_eq!(under_the_menu(&lines), expected, "{doc:?}: {lines:#?}");
+        }
+    }
+}
+
+#[test]
+fn the_note_under_the_options_prints_in_text_mode_on_both_rolls() {
+    for paper_width in [PaperWidth::Mm58, PaperWidth::Mm80] {
+        let profile = text_mode::profile(PrintMode::Text, Encoding::Utf8, None, paper_width);
+        for doc in SALE_PAPERS {
+            let printed = render_document_with(doc, &menu_with_note(ALLERGY), Some(&profile)).unwrap();
+            assert_eq!(printed.path, PaperPath::Text);
+            let lines = text_mode::utf8_lines(&printed.bytes);
+            assert_eq!(
+                under_the_menu(&lines),
+                ["  Lentejas", "  Solomillo", "  Sin sal", "  > Alergia a los frutos secos"],
+                "{doc:?} on {paper_width:?}: {lines:#?}"
+            );
+        }
+    }
+}
+
+/// In graphic mode the paper is an image, so the note is looked for by its dots: the row the
+/// printer would draw for it alone has to be in the paper, and only once the line carries it.
+#[test]
+fn the_note_under_the_options_prints_in_graphic_mode_on_both_rolls() {
+    for paper_width in [PaperWidth::Mm58, PaperWidth::Mm80] {
+        let profile = graphic::graphic(paper_width, GraphicCommand::Raster);
+        let mut alone = EscposBuilder::for_paper(Some(profile));
+        alone.text("  Sin sal\n  > Alergia a los frutos secos\n");
+        let rows = graphic::image_of(&alone.into_ops(), &profile).bits;
+        let drawn = |doc, note| {
+            let paper = graphic::bitmap(doc, &menu_with_note(note), &profile).bits;
+            paper.windows(rows.len()).step_by(paper_width.dots() / 8).any(|dots| dots == rows)
+        };
+        for doc in SALE_PAPERS {
+            assert!(drawn(doc, ALLERGY), "{doc:?} on {paper_width:?}: the option, then the note");
+            assert!(!drawn(doc, ""), "{doc:?} on {paper_width:?}: no note, no row");
+        }
+    }
+}
+
+/// A note is up to 255 characters of prose, with the line breaks its writer typed. Folded by the
+/// printer it would cut a word in two and go on at the margin, reading as another article.
+#[test]
+fn a_long_note_wraps_by_words_under_its_line_on_both_rolls() {
+    let note = "Alergia grave a los frutos secos y al marisco, avisar a cocina\nSin salsa";
+    for (paper_width, expected) in [
+        (
+            PaperWidth::Mm58,
+            vec![
+                "  > Alergia grave a los frutos",
+                "    secos y al marisco, avisar a",
+                "    cocina",
+                "    Sin salsa",
+            ],
+        ),
+        (
+            PaperWidth::Mm80,
+            vec![
+                "  > Alergia grave a los frutos secos y al",
+                "    marisco, avisar a cocina",
+                "    Sin salsa",
+            ],
+        ),
+    ] {
+        let profile = text_mode::profile(PrintMode::Text, Encoding::Utf8, None, paper_width);
+        for doc in SALE_PAPERS {
+            let printed = render_document_with(doc, &menu_with_note(note), Some(&profile)).unwrap();
+            let lines = text_mode::utf8_lines(&printed.bytes);
+            assert_eq!(under_the_menu(&lines)[3..], expected, "{doc:?} on {paper_width:?}: {lines:#?}");
+        }
+    }
+}
+
+/// A note of blanks says nothing, so it prints nothing.
+#[test]
+fn a_blank_note_prints_no_line() {
+    let lines = money_paper(DocumentType::Receipt, &menu_with_note("  \n "));
+    assert_eq!(under_the_menu(&lines), ["  Lentejas", "  Solomillo", "  Sin sal"], "{lines:#?}");
 }
 
 /// A free note with NO structured list still prints as it always did — that is the whole
@@ -271,7 +357,7 @@ fn a_long_supplement_on_the_ticket_keeps_its_indent_when_it_wraps() {
 fn the_bill_prints_every_article_byte_for_byte_as_the_ticket() {
     let items = [
         json!({ "name": "Menu del dia", "quantity": 1, "total": 16.5,
-                "components": ["Gazpacho", "Solomillo (+3,00)"], "notes": "Gazpacho · Solomillo" }),
+                "components": ["Gazpacho", "Solomillo (+3,00)"], "notes": "Alergia a los frutos secos" }),
         json!({ "name": "Hamburguesa", "quantity": 2, "total": 20.0, "modifiers": [
                 "Extra queso", "Sin cebolla y sin pepinillos y con la carne muy hecha"] }),
         json!({ "name": "Menu", "quantity": 1, "total": 12.0,
