@@ -123,6 +123,12 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- The camera app, for a page's `<input type="file" capture>`: wry looks it up before
+             launching it, and without this query falls back to the photo picker. No CAMERA
+             permission on purpose: undeclared, Android lets the camera app take the photo. -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
     </queries>
 
     <!-- Restarts the app when its window never paints (`BlankWindowRescue`). Its own process, so
