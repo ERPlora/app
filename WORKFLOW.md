@@ -5,7 +5,7 @@ Alcance MVP: transversal
 
 > Contrato de comportamiento de la app de este repo (`ERPlora/app`; antes `apps/tauri` del monorepo `ERPlora/hub`, hoy
 > `erplora-old/hub`) y, por referencia, de `crates/tauri-plugin-erplora-android`
-> (el Kotlin de Android: permisos, Bluetooth, NFC, aviso permanente, guardar y imprimir). Contrastado
+> (el Kotlin de Android: permisos, Bluetooth, NFC, aviso permanente, guardar, compartir e imprimir). Contrastado
 > contra `origin/develop` del hub viejo el 05/10/2026. Todo lo que aquí se afirma está **leído en el código,
 > sin ejecutar**: no se ha instalado la aplicación ni tocado ningún emulador. Lo técnico vivía en
 > `architecture/hub/apps/tauri.md` (`erplora-old/architecture`); el protocolo de la impresora, en
@@ -163,7 +163,7 @@ las dos (HUB_APP-F10).
 
 | Juego | Se aplica a | Puede | No puede |
 |---|---|---|---|
-| `default` | `https://*.erplora.com/*`: **cualquier subdominio** (los hubs de cualquier negocio, y también `www` y `pre`, que sirven el SaaS), `http://127.0.0.1:8787` y `:5173` (puertos de desarrollo que viajan en el binario de producción) **y la página incluida en la aplicación** | **Si además es el negocio enlazado (segunda puerta)**: todo el hardware (buscar, añadir, probar, imprimir, cajón, funciones, nombres, quitar), `device_context`, `forget_hub`, abrir enlace externo, guardar descarga, imprimir A4, avisos del sistema, escuchar los toques de los avisos y reclamar el de un aviso, la versión de la aplicación (`erplora_bridge_status`), la versión nueva de Google Play (`erplora_play_update*`, solo en esa copia), NFC, arranque automático y los permisos de Android, la voz del sistema, salir y sus ajustes. **Cualquier página del patrón**: los juegos básicos de Tauri, `core:default` menos `core:app`, del que solo queda la escucha (el botón Atrás de Android, HUB_APP-F28; erplora-old/hub#2658) | Las órdenes crudas del plugin de abrir ficheros; navegar la ventana; `plugin:app` (versión, erplora-old/hub#2658) |
+| `default` | `https://*.erplora.com/*`: **cualquier subdominio** (los hubs de cualquier negocio, y también `www` y `pre`, que sirven el SaaS), `http://127.0.0.1:8787` y `:5173` (puertos de desarrollo que viajan en el binario de producción) **y la página incluida en la aplicación** | **Si además es el negocio enlazado (segunda puerta)**: todo el hardware (buscar, añadir, probar, imprimir, cajón, funciones, nombres, quitar), `device_context`, `forget_hub`, abrir enlace externo, guardar descarga, compartir un archivo, imprimir A4, avisos del sistema, escuchar los toques de los avisos y reclamar el de un aviso, la versión de la aplicación (`erplora_bridge_status`), la versión nueva de Google Play (`erplora_play_update*`, solo en esa copia), NFC, arranque automático y los permisos de Android, la voz del sistema, salir y sus ajustes. **Cualquier página del patrón**: los juegos básicos de Tauri, `core:default` menos `core:app`, del que solo queda la escucha (el botón Atrás de Android, HUB_APP-F28; erplora-old/hub#2658) | Las órdenes crudas del plugin de abrir ficheros; navegar la ventana; `plugin:app` (versión, erplora-old/hub#2658) |
 | `onboarding` | `https://erplora.com/*` (el apex, el SaaS) y `127.0.0.1:8001` (desarrollo) | Solo `device_context` (identidad para iniciar sesión) y `forget_hub` | Todo el hardware, abrir enlaces, guardar, imprimir, avisos, NFC, permisos de Android, versión, actualizar desde Google Play |
 | `degraded` | Solo la página incluida en la aplicación (sin `remote`) | Añade solo `shell_retry` (comprobar la red y mover la ventana) | Nada más propio; hereda de `default` lo que ya tiene esa página |
 
@@ -200,6 +200,7 @@ tests `tests/shell_surface.rs`, `app_update_channel.rs` y `notice_tap.rs`.
 | `forget_hub` | `change-hub.ts` (`signOutAndForgetHub`, también el 410 de `main.ts`) | hub `base/frontend/lib/change-business.ts` («Cambiar de negocio» de la barra y el 410 de un negocio que ya no existe) | F04, F05 | HUB_SHELL Barra superior |
 | `open_external_url` | `open-external.ts` (pago, plan, descarga) | ui `src/shell/open-external.ts`, que usan `UserMenuPopover.vue` y pantallas del hub (`FileDocument.vue`, `saas-pass.ts`…) | F29 | HUB_SHELL Aplicaciones/plan, Sistema |
 | `save_download` | `save-download.ts` | hub `base/frontend/lib/download.ts` | F30 | HUB_SHELL Archivos, Ajustes |
+| `share_file` | — (no existía) | **nadie** todavía: el botón «Compartir» del tique (`base/frontend/lib/share-file.ts` de `ERPlora/hub`) aún guarda en Descargas dentro de la aplicación | F38 | SALE-F44 |
 | `print_document` | `native-print.ts` → `print.ts` | hub `base/frontend/lib/print-paper.ts`, `apps/printing/templates/printing/test_page.html`; ui `src/shell/device-printer.ts` | F22 | PRINTING-F08 |
 | `shell_retry` | `shell-dist/index.html` | `shell-dist/index.html` (este repo) | F11 | — |
 | `erplora_bridge_status` | SDK `detect` → Impresión, Sistema; `app-update.ts` (la versión instalada, erplora-old/hub#2658) | **nadie** | F18 | PRINTING-F02 |
@@ -267,6 +268,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F35 | Preparar una tablet Android para entregarla y que arranque en ERPlora | parcial | [workflow/instalar-y-enlazar.md](workflow/instalar-y-enlazar.md) |
 | HUB_APP-F36 | Poner en marcha una impresora WiFi recién sacada de la caja (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F37 | Poner en marcha una Epson TM-m30III WiFi recién sacada de la caja (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
+| HUB_APP-F38 | Compartir un archivo con el menú del sistema | parcial | [workflow/salidas-y-actualizacion.md](workflow/salidas-y-actualizacion.md) |
 
 ## Cobertura contra la referencia
 
@@ -303,6 +305,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Tablet Android que arranca en ERPlora (pantalla de inicio) | parcial: la copia firmada por Play que se instala por cable aún lleva la comprobación del instalador de Play, y la 1.1.38 trae la pantalla de inicio apagada, que el script no puede encender | F35 |
 | Atrás de Android | hecho | F28 |
 | Enlace externo, guardar descarga | hecho / parcial | F29, F30 |
+| Compartir un archivo con el menú del sistema | parcial: Android y Windows, sin probar en un aparato; el Hub aún no lo usa | F38 |
 | Actualización | parcial: solo la copia de Google Play avisa y se actualiza desde la aplicación, sin comprobar aún en una tableta; las del ordenador y la Store no avisan | F31 |
 | Fichas del negocio fuera del autocompletado del sistema (Android) | hecho | F32 |
 | Báscula | no existe (hub#1217) | — |
