@@ -6,15 +6,13 @@
 //! that answer only names the apps the manifest declares it looks for: without the query the camera
 //! is never found and the field opens the photo picker instead, with no error anywhere.
 
-mod common;
 mod xml;
 
-use common::read;
 use xml::{opening_tag, without_comments};
 
 const PLUGIN_MANIFEST: &str =
     include_str!("../../crates/tauri-plugin-erplora-android/android/src/main/AndroidManifest.xml");
-const FILE_PATHS: &str = "src-tauri/gen/android/app/src/main/res/xml/file_paths.xml";
+const FILE_PATHS: &str = include_str!("../gen/android/app/src/main/res/xml/file_paths.xml");
 const IMAGE_CAPTURE: &str = "android:name=\"android.media.action.IMAGE_CAPTURE\"";
 
 /// The live `<queries>` blocks of a manifest.
@@ -54,10 +52,9 @@ fn the_provider_reaches_where_the_camera_writes_the_photo() {
     // wry writes the photo to `getExternalFilesDir(DIRECTORY_PICTURES)`, under external storage;
     // a provider path that does not cover it makes `getUriForFile` throw, and wry falls back to the
     // photo picker just as silently.
-    let paths = read(FILE_PATHS);
-    let whole_external = opening_tags(&paths, "external-path").iter().any(|tag| tag.contains("path=\".\""));
-    let app_files = opening_tags(&paths, "external-files-path")
+    let whole_external = opening_tags(FILE_PATHS, "external-path").iter().any(|tag| tag.contains("path=\".\""));
+    let app_files = opening_tags(FILE_PATHS, "external-files-path")
         .iter()
         .any(|tag| tag.contains("path=\".\"") || tag.contains("path=\"Pictures"));
-    assert!(whole_external || app_files, "file_paths.xml no longer covers the app's external pictures: {paths}");
+    assert!(whole_external || app_files, "file_paths.xml no longer covers the app's external pictures: {FILE_PATHS}");
 }
