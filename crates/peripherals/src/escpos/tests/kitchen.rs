@@ -46,6 +46,32 @@ fn a_line_can_carry_both_a_supplement_and_a_free_note() {
     assert!(mods < notes, "the supplement goes before the free note:\n{text}");
 }
 
+/// A long note wraps by words under its dish, also inside a menu, where the indent is deeper: cut
+/// by the printer it would go on at the margin and read as one more dish of the order.
+#[test]
+fn a_long_note_wraps_by_words_under_its_dish() {
+    let note = "Alergia grave a los frutos secos\nSin salsa";
+    let lines_of = |item: serde_json::Value| {
+        let text = paper(&json!({ "items": [item] }));
+        let under: Vec<String> = text
+            .lines()
+            .skip_while(|l| !l.contains("1x Entrecot"))
+            .skip(1)
+            .take_while(|l| !l.starts_with("=="))
+            .map(str::to_string)
+            .collect();
+        under
+    };
+    assert_eq!(
+        lines_of(json!({ "name": "Entrecot", "quantity": 1, "modifiers": ["Al punto"], "notes": note })),
+        ["   Al punto", "   >> Alergia grave a los frutos", "      secos", "      Sin salsa"]
+    );
+    assert_eq!(
+        lines_of(json!({ "name": "Entrecot", "quantity": 1, "combo_ref": "c1", "notes": note })),
+        ["     >> Alergia grave a los", "        frutos secos", "        Sin salsa"]
+    );
+}
+
 /// **The kitchen chit says which table it is for.**
 ///
 /// The shell sends `label`; a renderer that read only `table`, a field nobody sends, would print

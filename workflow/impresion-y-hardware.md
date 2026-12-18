@@ -188,6 +188,9 @@ Entra: el identificador de la impresora, el tipo de documento, el documento (nun
    Gambas». Si el Hub manda además el precio de una línea al peso (`unit_price`, por la cantidad que dice
    `price_per`: «kg», «100 g»), la línea dice su nombre con su importe y, debajo, cuánto y a qué precio, como
    el tique de la pantalla: «0,5 kg x 32,00 € / kg».
+   Debajo de la línea van, en este orden, los platos de su menú (`components`), sus opciones (`modifiers`) y
+   su nota (`notes`, «> Alergia a los frutos secos»): la nota sale siempre, lleve o no la línea platos u
+   opciones, y una larga se parte por palabras y sigue sangrada. En la comanda, igual, con «>>».
    En el tique, bajo el subtotal sale una línea por tipo de IVA con su cuota («IVA 10% 5,48»), como en la
    pantalla, si el Hub manda el desglose por tipo (`tax_breakdown`); sin él, una sola línea con la cuota total
    («IVA 5,48»). La factura completa lleva además su tabla de tipo, base y cuota.

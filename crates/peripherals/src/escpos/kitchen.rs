@@ -1,4 +1,4 @@
-use super::builder::{print_headline, Align, EscposBuilder};
+use super::builder::{print_headline, print_note, Align, EscposBuilder};
 use super::fields::{fmt_qty, is_truthy, item_quantity, modifier_lines, paper_time, str_field};
 use super::locale::{Label, Locale};
 use super::receipt::print_duplicate_mark;
@@ -135,10 +135,7 @@ pub(super) fn render_kitchen_order(b: &mut EscposBuilder, data: &serde_json::Val
             }
 
             // The waiter's free note is NOT a change from the menu: it is read, not shouted.
-            if is_truthy(item, "notes") {
-                b.set(Align::Left, false, false, false);
-                b.text(&format!("{sub}>> {}\n", str_field(item, "notes", "")));
-            }
+            print_note(b, &format!("{sub}>> "), str_field(item, "notes", ""));
         }
     }
 

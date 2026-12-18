@@ -317,8 +317,9 @@ Pasos:
 2. El papel sale así, de arriba abajo: si lleva QR fiscal, el texto «QR tributario:» y el QR, de
    unos 35 mm de lado en el rollo de 58 y en el de 80 mm (la norma de VeriFactu pide entre 30 y
    40 mm), y debajo la leyenda «VERI*FACTU»; el nombre del negocio, su dirección, su NIF y su teléfono; el
-   número del tique («Tique: …» en español, nunca «Ticket» ni «tiquet») y la fecha del cobro; el cajero y el cliente si vienen; las líneas con sus suplementos (el
-   suplemento sin importe, bajo la línea); el subtotal, el IVA, el descuento y el total; el pago como en
+   número del tique («Tique: …» en español, nunca «Ticket» ni «tiquet») y la fecha del cobro; el cajero y el cliente si vienen; las líneas y, debajo de
+   cada una, los platos de su menú y sus suplementos (uno por renglón, sin importe) y, al final, la nota que
+   escribió una persona, con «>», partida por palabras y sin salirse al margen; el subtotal, el IVA, el descuento y el total; el pago como en
    la pantalla: la forma de pago con su importe («Tarjeta 2,20», «Efectivo 5,00»; un cobro mixto,
    «Efectivo + Tarjeta», en una sola línea) y, debajo, «Cambio» solo si hay cambio, nunca «Entregado»;
    el QR «pide tu factura» si el documento lo trae; la cabecera y el pie del negocio; «Gracias»; y, si el negocio puso un
@@ -355,7 +356,7 @@ Pasos:
    cabe en una línea), el camarero, la ronda (solo a partir de la segunda) y la hora del envío de la
    ronda, también en una copia reimpresa.
 3. Cada línea sale en negrita y doble altura, «2x Bacalao»; los suplementos, en negrita y sangrados
-   debajo; la nota del camarero con «>>» y sin realce; las líneas de un menú, agrupadas bajo su nombre
+   debajo; la nota del camarero con «>>» y sin realce, partida por palabras y sangrada; las líneas de un menú, agrupadas bajo su nombre
    y sangradas.
 4. Tras la última regla quedan dos líneas en blanco y se corta el papel. Los márgenes son los mismos
    en papel de 58 y de 80 mm, en modo texto y en modo gráfico; el tique de venta y los demás papeles
@@ -377,8 +378,8 @@ Pantalla: ninguna
 Pasos:
 1. El camarero pide la cuenta (o el cajero la del cliente) antes de cobrar.
 2. El papel sale con el título «CUENTA», el negocio, la mesa (o el cliente), la fecha en que se pidió
-   (`date`, tal cual; sin ella, la del dispositivo), las líneas con sus
-   suplementos, los totales y un aviso de que **no es una factura**, partido por palabras al ancho del
+   (`date`, tal cual; sin ella, la del dispositivo), las líneas con sus platos,
+   sus suplementos y su nota, como en el tique, los totales y un aviso de que **no es una factura**, partido por palabras al ancho del
    papel. Se corta.
 Entra: el documento «cuenta» que compone `sales`, con sus líneas.
 Sale: el papel, sin serie, sin forma de pago y sin QR fiscal: la numeración se gasta al cobrar y aún no
