@@ -269,6 +269,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F36 | Poner en marcha una impresora WiFi recién sacada de la caja (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F37 | Poner en marcha una Epson TM-m30III WiFi recién sacada de la caja (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F38 | Compartir un archivo con el menú del sistema | parcial | [workflow/salidas-y-actualizacion.md](workflow/salidas-y-actualizacion.md) |
+| HUB_APP-F39 | Hacer una foto para un campo de una página (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 
 ## Cobertura contra la referencia
 
@@ -280,7 +281,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Enlace profundo para abrir un negocio | hecho | F03 |
 | Cambiar de negocio | hecho | F04 |
 | Olvidar un negocio borrado | hecho | F05 |
-| Escanear un QR dentro de la aplicación para enlazar | no existe (la aplicación no tiene cámara; el QR del menú abre el negocio por https en el móvil) | F03 |
+| Escanear un QR dentro de la aplicación para enlazar | no existe (la aplicación no escanea códigos; el QR del menú abre el negocio por https en el móvil) | F03 |
 | Permisos de Android con explicación previa | parcial | F07, F08 |
 | Permiso de red local en macOS | parcial | F09 |
 | Juegos de permisos por origen y hardware solo para el negocio enlazado | parcial: el binario publicado acepta el bucle local como negocio (hub#2643) | F10 |
@@ -306,6 +307,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Atrás de Android | hecho | F28 |
 | Enlace externo, guardar descarga | hecho / parcial | F29, F30 |
 | Compartir un archivo con el menú del sistema | parcial: Android y Windows, sin probar en un aparato; el Hub aún no lo usa | F38 |
+| Hacer una foto para un campo de una página | parcial: Android, sin probar en un aparato; el Hub aún no lo ofrece dentro de la aplicación | F39 |
 | Actualización | parcial: solo la copia de Google Play avisa y se actualiza desde la aplicación, sin comprobar aún en una tableta; las del ordenador y la Store no avisan | F31 |
 | Fichas del negocio fuera del autocompletado del sistema (Android) | hecho | F32 |
 | Báscula | no existe (hub#1217) | — |
@@ -375,7 +377,8 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 - No actualiza la aplicación por sí misma.
 - No tiene icono de bandeja ni mantiene la aplicación viva al cerrar la ventana.
 - No lee básculas ni escáneres de códigos (el escáner es un teclado para el sistema).
-- No escanea códigos QR ni usa la cámara.
+- No escanea códigos QR ni maneja la cámara: una foto para un campo la hace la aplicación de cámara del aparato
+  (HUB_APP-F39).
 - No maneja impresoras de etiquetas (ZPL/TSPL/EPL) ni imprime imágenes (`HUB_PERIPHERALS`).
 - No sigue con permisos las páginas de otros dominios: un negocio con dominio propio no recibe hardware.
 - No deja el hardware, los permisos de Android, los toques de los avisos ni la versión a una página de

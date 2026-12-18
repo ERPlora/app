@@ -508,3 +508,24 @@ WPA2, como las demás. Con una unidad delante queda por comprobar todo el recorr
 certificado que presenta y que el tique de 576 puntos sale bien.
 Implicados: HUB_APP-F13, HUB_APP-F17, HUB_APP-F36, PRINTING-F28 (ERPlora/hub)
 QA: ninguno todavía
+
+### HUB_APP-F39 Hacer una foto para un campo de una página (Android)
+Estado: parcial — sin probar aún en un aparato Android, y el Hub todavía no ofrece «Hacer foto» dentro de la aplicación (BASE-F142 de `ERPlora/hub`)
+Actor: cualquier persona del negocio enlazado que adjunta o sube una foto
+Pantalla: la aplicación de cámara del aparato
+Pasos:
+1. En una pantalla que pide una foto hecha en el momento (un campo de archivo de imagen con `capture`; en el Hub,
+   «Hacer foto» de la hoja que pregunta de dónde viene el archivo, BASE-F142), la persona lo pulsa.
+2. Se abre la aplicación de cámara del aparato, como en Chrome de Android. La persona hace la foto y la acepta.
+3. La foto llega al campo de la página como si la hubiera elegido de sus fotos; nada se sube hasta que la pantalla
+   lo hace como siempre.
+Entra: la foto que hace la cámara.
+Sale: la foto en el campo. Queda una copia en la carpeta de imágenes de la aplicación en el almacenamiento del aparato
+(`Android/data/<paquete>/files/Pictures`), que Android borra al desinstalarla.
+Si falla: cerrar la cámara sin hacer la foto deja el campo como estaba, sin aviso. Un aparato sin aplicación de cámara
+abre el selector de fotos de Android. La aplicación no pide el permiso de cámara: no lo declara, y así Android deja
+que la foto la haga la aplicación de cámara sin preguntar. Desde Android 11 la aplicación solo encuentra la cámara
+porque el manifiesto declara la consulta `android.media.action.IMAGE_CAPTURE`; sin ella, el campo abría las fotos. En
+ordenador el campo abre el selector de archivos del sistema.
+Implicados: BASE-F142 (`ERPlora/hub`)
+QA: ninguno
