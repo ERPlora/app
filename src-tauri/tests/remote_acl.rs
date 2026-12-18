@@ -402,6 +402,21 @@ fn the_hub_origin_can_save_a_file_where_the_user_will_find_it() {
 }
 
 #[test]
+fn the_hub_origin_can_open_the_share_menu() {
+    // Without this grant `share_file` is refused by the ACL on the installed app only, and the
+    // page falls back to saving the file instead of opening the menu.
+    let granted: Vec<String> = permissions_granted_to("https://panaderia.a.erplora.com/m/sales")
+        .into_iter()
+        .map(|(_, permission)| permission)
+        .collect();
+
+    assert!(
+        granted.iter().any(|p| p == "allow-share-file"),
+        "no capability lets the till PWA open the share menu; granted: {granted:?}"
+    );
+}
+
+#[test]
 fn the_hub_origin_can_open_the_system_print_dialog() {
     // An A4 invoice reaches a laser printer or «Save as PDF» through `print_document`.
     // Without this grant the ACL refuses the command and the door falls back to the till roll —

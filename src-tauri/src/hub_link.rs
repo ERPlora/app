@@ -432,6 +432,7 @@ mod tests {
             "erplora_nfc_read",
             "open_external_url",
             "save_download",
+            "share_file",
             "print_document",
             "erplora_notify",
             "erplora_bridge_status",

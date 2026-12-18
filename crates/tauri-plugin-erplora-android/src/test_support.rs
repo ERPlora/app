@@ -23,6 +23,8 @@ pub(crate) const PRINTER_NETWORK_COMMANDS_KT: &str =
     include_str!("../android/src/main/java/com/erplora/android/PrinterNetworkCommands.kt");
 pub(crate) const PLAY_UPDATE_COMMANDS_KT: &str =
     include_str!("../android/src/main/java/com/erplora/android/PlayUpdateCommands.kt");
+pub(crate) const SHARE_COMMANDS_KT: &str =
+    include_str!("../android/src/main/java/com/erplora/android/ShareCommands.kt");
 pub(crate) const MODULE_VISIT_KT: &str =
     include_str!("../android/src/main/java/com/erplora/android/ModuleVisit.kt");
 pub(crate) const PRINTER_NETWORK_KT: &str =

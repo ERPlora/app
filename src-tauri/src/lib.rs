@@ -46,6 +46,7 @@ mod play_update;
 mod printer_discovery;
 mod printer_setup;
 mod printing;
+mod share;
 mod window;
 pub use device::DeviceContext;
 pub use downloads::{
@@ -53,6 +54,7 @@ pub use downloads::{
     SaveTarget, SavedDownload,
 };
 pub use hardware::HardwareError;
+pub use share::{android_outcome, share_menu_available, stage_for_sharing, ShareOutcome, SharedFile};
 pub use hub_url::shell_capture_origin;
 pub use links::{deep_link_from_args, external_browser_url, resolve_deep_link, DEEP_LINK_SCHEME};
 pub use nfc::NfcReadOutcome;
@@ -118,6 +120,12 @@ pub enum ShellError {
     /// Google Play could not show its window for the new version, or could not install it.
     #[error("play_update_failed")]
     PlayUpdateFailed,
+    /// This platform has no share menu the app opens: the page saves the file instead.
+    #[error("share_unavailable")]
+    ShareUnavailable,
+    /// The page sent no file, or the share menu could not be opened with it.
+    #[error("share_failed: {0}")]
+    ShareFailed(String),
 }
 
 impl Serialize for ShellError {
@@ -150,6 +158,8 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         window::forget_hub,
         links::open_external_url,
         downloads::save_download,
+        // The device's share menu with a file the page holds (Android and Windows).
+        share::share_file,
         // The system print dialog for an A4 document.
         native_print::print_document,
         // The way out when the network dies under the window.

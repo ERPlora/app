@@ -118,7 +118,19 @@ android_logger = { version = "0.15", default-features = false }
 mac-notification-sys = "0.6"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61", features = ["Data_Xml_Dom", "UI_Notifications"] }
+windows = { version = "0.61", features = [
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    # The share menu: `IDataTransferManagerInterop` opens it over the window, with a `StorageFile`.
+    "ApplicationModel_DataTransfer",
+    "Foundation_Collections",
+    "Storage",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+] }
+# The list of files the share menu takes; `windows` names the type but does not re-export it.
+windows-collections = "0.2"
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
 notify-rust = "4.18"
