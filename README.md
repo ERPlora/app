@@ -282,7 +282,7 @@ siguen igual).
 - `src-tauri/Cargo.toml`: dependencias de ruta a `../crates/peripherals` y
   `../crates/tauri-plugin-erplora-android`.
 - `package.json`: añade `"packageManager": "pnpm@10.0.0"` (antes lo fijaba el `package.json` raíz del
-  monorepo) y `pnpm-lock.yaml` propio (solo `@tauri-apps/cli` 2.11.4). `.npmrc` con el registry público.
+  monorepo) y `pnpm-lock.yaml` propio (solo `@tauri-apps/cli` 2.13.1). `.npmrc` con el registry público.
 - `rust-toolchain.toml`: `stable` sin el target `wasm32-unknown-unknown`, que era de los guests WASM del hub.
 - `tauri-release.yml`: `projectPath: .`, `src-tauri/tauri.conf.json`, `src-tauri/gen/android`; el build
   de Android corre desde la raíz.

@@ -99,7 +99,7 @@ tauri-plugin-autostart = "2"
 # `init` replaces `window.alert`/`window.confirm` on EVERY page with its own commands, which the hub's
 # pages are not granted — their `confirm()` would come back as a (truthy) promise. GTK on Linux, like
 # the webview; `common-controls-v6` gives the Windows dialog its «Open»/«Cancel» buttons.
-rfd = { version = "0.16", default-features = false, features = ["gtk3", "common-controls-v6"] }
+rfd = { version = "0.18", default-features = false, features = ["gtk3", "common-controls-v6"] }
 # The system's language for that question: Spanish unless it says otherwise.
 sys-locale = "0.3"
 
@@ -110,7 +110,7 @@ sys-locale = "0.3"
 # in the Action Center launches the app with; `notify-rust` cannot set it. All three are
 # already in the tree through the plugin, at these versions.
 # The logger that hands `log` to logcat, so a till stuck on a screen leaves a trace of why. The
-# same crate tauri-plugin-log uses on Android; that plugin needs a newer tauri than this one.
+# same crate tauri-plugin-log uses on Android.
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = { version = "0.15", default-features = false }
 
@@ -118,7 +118,7 @@ android_logger = { version = "0.15", default-features = false }
 mac-notification-sys = "0.6"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61", features = [
+windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "UI_Notifications",
     # The share menu: `IDataTransferManagerInterop` opens it over the window, with a `StorageFile`.
@@ -130,7 +130,7 @@ windows = { version = "0.61", features = [
     "Win32_UI_Shell",
 ] }
 # The list of files the share menu takes; `windows` names the type but does not re-export it.
-windows-collections = "0.2"
+windows-collections = "0.3"
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
 notify-rust = "4.18"

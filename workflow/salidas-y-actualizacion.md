@@ -42,6 +42,8 @@ Sale: la aplicación en segundo plano.
 Si falla: una aplicación más antigua que la orden devuelve el botón a Tauri, que sale por sí misma. Una página
 que no es el negocio enlazado no puede mandar la aplicación al fondo: recibe `not_the_linked_hub`
 (HUB_APP-F10, erplora-old/hub#2642).
+Si la ventana está en algo que no es una página web (una foto abierta en su dirección `blob:`), Atrás vuelve a la
+página de antes; un mensaje que mande esa dirección se descarta y la aplicación sigue abierta.
 Implicados: HUB_SHELL-F15
 QA: ninguno
 

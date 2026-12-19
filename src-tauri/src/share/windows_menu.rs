@@ -14,7 +14,7 @@ use windows_collections::IIterable;
 /// The staged file as the share menu takes it. Waits on the file system: call it off the window's
 /// thread, and hand the answer to that thread.
 pub fn load(path: &Path) -> Result<AgileReference<StorageFile>> {
-    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.get()?;
+    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.join()?;
     AgileReference::new(&file)
 }
 
