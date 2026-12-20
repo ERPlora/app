@@ -454,6 +454,7 @@ Pasos:
    puntos»), un QR, un código de barras y el perfil escrito con las palabras del formulario de la
    impresora del Hub, nunca con el nombre interno de un valor: «Modo de impresión: Gráfico», «Orden
    gráfica: Raster (GS v 0)», «Juego de caracteres: CP858», «Tabla de caracteres» y «Corte automático».
+   Cada línea cabe en el rollo: la que no cabe sigue en la siguiente, partida por palabras.
    En modo texto, una muestra que la tabla de la impresora no tiene sale como «?» con una línea que lo
    dice, para que se vea qué hace esa tabla; un tique normal con ese carácter saldría como imagen. Corta
    solo con el corte automático y nunca abre el cajón.
