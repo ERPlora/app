@@ -21,11 +21,26 @@ pub(super) fn plain_typography(c: char) -> Option<&'static str> {
     })
 }
 
+/// A C0 or C1 control character that must never reach the printer. The printer reads `ESC`, `GS`,
+/// `FS` and the rest as the start of a command, so a control character in text a customer types —
+/// a dish note ordered from a table's QR with no session — would open the cash drawer, cut the
+/// paper or reset the printer. Only the line feed is kept: the layout breaks lines with it and
+/// uses nothing else (columns are aligned with spaces), so every other C0 (`0x00`–`0x1F`, the tab
+/// included) and every C1 (`0x80`–`0x9F`) is dropped. The printer's own commands are emitted apart
+/// from this text path, so dropping here never touches them.
+pub(super) fn is_droppable_control(c: char) -> bool {
+    c != '\n' && (c <= '\u{1F}' || ('\u{80}'..='\u{9F}').contains(&c))
+}
+
 /// The text a profiled paper prints: an accent typed apart joined to its letter, typography made
-/// plain, and the euro written `EUR` only where the paper cannot print `€`.
+/// plain, control characters a customer could inject dropped, and the euro written `EUR` only where
+/// the paper cannot print `€`.
 pub(super) fn normalize(txt: &str, euro_prints: bool) -> String {
     let mut out = String::with_capacity(txt.len());
     for c in ComposingNormalizerBorrowed::new_nfc().normalize_iter(txt.chars()) {
+        if is_droppable_control(c) {
+            continue;
+        }
         match plain_typography(c) {
             Some(plain) => out.push_str(plain),
             None if c == '€' && !euro_prints => out.push_str("EUR"),
@@ -123,5 +138,26 @@ mod tests {
             "café",
             "one column per letter"
         );
+    }
+
+    /// A customer types ESC/POS commands into a dish note from the table's QR — ESC p (open the
+    /// drawer), GS V 1 (cut), ESC @ (reset), and a C1 control. Every C0/C1 control character but
+    /// the line feed is dropped before the text becomes printer bytes, so the note prints as the
+    /// letters typed and nothing is executed.
+    #[test]
+    fn control_characters_a_customer_types_never_reach_the_paper() {
+        let note = "Sin\u{1b}pcebolla\u{1d}V1\u{90}\nmesa\u{1b}@4";
+        let printed = normalize(note, true);
+        assert_eq!(printed, "SinpcebollaV1\nmesa@4");
+        assert!(!printed.contains('\u{1b}') && !printed.contains('\u{1d}'), "no ESC/GS: {printed:?}");
+        assert!(printed.contains('\n'), "the line break stays: {printed:?}");
+    }
+
+    /// The tab is dropped like any other control the layout never uses: columns are aligned with
+    /// spaces, never a tab stop, so a tab in free text would only shift a column the printer chose.
+    /// Only the line feed survives.
+    #[test]
+    fn the_tab_is_dropped_only_the_line_feed_survives() {
+        assert_eq!(normalize("a\tb\nc", true), "ab\nc");
     }
 }
