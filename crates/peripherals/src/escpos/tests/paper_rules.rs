@@ -196,7 +196,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
                     "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8 }] }),
             vec!["NIF: B1", "Tique: T-42", "Fecha: ", "Cajero: Ana", "Cliente: Bob",
                  "IVA", "Descuento", "TOTAL", "Tarjeta", "Cambio",
-                 "Gracias por su compra"],
+                 "Gracias por tu compra"],
         ),
         (
             DocumentType::Prebill,

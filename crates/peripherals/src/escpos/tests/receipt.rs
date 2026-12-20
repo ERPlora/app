@@ -272,7 +272,7 @@ fn the_promotional_qr_closes_the_ticket() {
     assert!(note > position(&bytes, "ValidarQR"), "after the fiscal QR");
     assert!(note > position(&bytes, "/p/ABCD1234ABCD1234"), "after «pide tu factura»");
     assert!(note > position(&bytes, "Vuelva pronto"), "after the footer");
-    assert!(note > position(&bytes, "Gracias por su compra"), "after the thanks");
+    assert!(note > position(&bytes, "Gracias por tu compra"), "after the thanks");
     let cut = bytes
         .windows(2)
         .rposition(|w| w == [0x1d, 0x56])

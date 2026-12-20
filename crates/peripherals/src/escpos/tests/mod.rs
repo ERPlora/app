@@ -2,6 +2,7 @@ use super::*;
 use oem_cp::Cp437;
 use serde_json::json;
 
+mod addressing;
 mod cash_report;
 mod currency;
 mod decimal_mark;
