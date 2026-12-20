@@ -272,7 +272,6 @@ fn the_promotional_qr_closes_the_ticket() {
     assert!(note > position(&bytes, "ValidarQR"), "after the fiscal QR");
     assert!(note > position(&bytes, "/p/ABCD1234ABCD1234"), "after «pide tu factura»");
     assert!(note > position(&bytes, "Vuelva pronto"), "after the footer");
-    assert!(note > position(&bytes, "Gracias por su compra"), "after the thanks");
     let cut = bytes
         .windows(2)
         .rposition(|w| w == [0x1d, 0x56])
@@ -408,5 +407,41 @@ fn a_ticket_whose_breakdown_is_unusable_keeps_its_single_vat_line() {
             [format!("IVA{}5,48", " ".repeat(25))],
             "{breakdown}: {paper:#?}"
         );
+    }
+}
+
+/// The paper's only footer is the one the business writes in the POS settings, as the receipt on
+/// screen shows it: with that footer the paper ends with its lines; without one it ends just
+/// above where they would go, with no thanks of its own under them. The same on the ticket and on
+/// the full invoice.
+#[test]
+fn the_only_footer_is_the_one_the_business_writes() {
+    let ticket = json!({
+        "receipt_id": "T-45",
+        "date": PAPER_DATE,
+        "items": [{ "name": "Cafe", "quantity": 1, "total": 1.2 }],
+        "total": 1.2,
+    });
+    for (kind, doc) in [
+        (DocumentType::Receipt, ticket),
+        (DocumentType::Invoice, full_invoice()),
+    ] {
+        let printed = |footer: Option<&str>| -> Vec<String> {
+            let mut doc = doc.clone();
+            doc["receipt_footer"] = json!(footer.unwrap_or(""));
+            roll_lines(&render_document(kind, &doc).expect("a valid document"))
+                .into_iter()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        };
+        let without = printed(None);
+        let with = printed(Some("Vuelva pronto\nBar Manolo"));
+        let expected = [
+            without.clone(),
+            vec!["Vuelva pronto".into(), "Bar Manolo".into()],
+        ]
+        .concat();
+        assert_eq!(with, expected, "{kind:?}");
     }
 }

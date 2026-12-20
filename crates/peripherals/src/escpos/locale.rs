@@ -22,7 +22,6 @@ pub(super) enum Label {
     Discount,
     Total,
     Change,
-    Thanks,
     Duplicate,
     // The full invoice.
     InvoiceTitle,
@@ -186,7 +185,6 @@ impl Locale {
             Label::Discount => ("Discount", "Descuento"),
             Label::Total => ("TOTAL", "TOTAL"),
             Label::Change => ("Change", "Cambio"),
-            Label::Thanks => ("Thank you for your purchase", "Gracias por su compra"),
             // RD 1619/2012 art. 14.4: every copy after the original says «duplicado».
             Label::Duplicate => ("DUPLICATE", "DUPLICADO"),
             Label::InvoiceTitle => ("INVOICE", "FACTURA"),
