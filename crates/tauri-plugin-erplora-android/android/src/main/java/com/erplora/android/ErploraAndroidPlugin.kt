@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.webkit.WebView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -30,7 +29,7 @@ class WatchNoticeTapsArgs {
 
 /**
  * The till's Kotlin side on Android: runtime permissions, Bluetooth and NFC, downloads, printing,
- * the notices, the system voice and the browser tab of «Continue with Google».
+ * the notices and the browser tab of «Continue with Google».
  *
  * Declaring a permission in the manifest is not enough, and a missing one gives no error at all:
  *
@@ -57,19 +56,13 @@ class WatchNoticeTapsArgs {
 class ErploraAndroidPlugin(private val activity: Activity) : PrinterNetworkCommands(activity) {
 
     /**
-     * The system's voice for the assistant's «Read aloud» (the Android WebView
-     * has no `speechSynthesis`). Its engine is made on the first `tts_*` request, never before.
-     */
-    private val systemVoice = SystemVoice { events -> AndroidSpeechEngine(activity.applicationContext, events) }
-
-    /**
      * A new page is loading: the tap that STARTED the app waits for it. The notification
      * plugin reports that tap as `actionPerformed` from its own `load`, before the page listens, and
      * Tauri drops an event nobody is listening to: the tap opened the app on its first screen
      * instead of the notice's. A tap that reaches a dead process through `onNewIntent` is kept by
      * `MainActivity` into the same box.
      *
-     * Only our own pages get the microphone and the position: the origin check
+     * Only our own pages get the position, and no page the microphone or the camera: the guard
      * goes in front of wry's client on the next turn of the looper. Tauri calls this `load` from wry's
      * `on_webview_created`, after wry's `setWebChromeClient`; the `post` keeps it that way whatever
      * the order becomes.
@@ -202,50 +195,6 @@ class ErploraAndroidPlugin(private val activity: Activity) : PrinterNetworkComma
                 .setOnDismissListener { answer(false) }
                 .show()
         }
-    }
-
-    /** With the activity gone, what was being read answers and the engine's service is unbound. */
-    override fun onDestroy(activity: AppCompatActivity) {
-        systemVoice.shutdown()
-    }
-
-    /**
-     * `tts_available` — whether the system voice reads `language` (`es-ES`):
-     * `{ available }`. The page reads with it when it does, else with the browser's voice if any.
-     */
-    @Command
-    fun ttsAvailable(invoke: Invoke) {
-        val language = invoke.getArgs().getString("language", null) ?: ""
-        systemVoice.available(language) { available -> invoke.resolve(JSObject().put("available", available)) }
-    }
-
-    /**
-     * `tts_speak` — reads `text` in `language` (`es-ES`), ending what was being
-     * read. Resolves once read or stopped; rejects with [SystemVoice.TTS_UNAVAILABLE] or
-     * [SystemVoice.TTS_FAILED], the codes the page branches on.
-     */
-    @Command
-    fun ttsSpeak(invoke: Invoke) {
-        val args = invoke.getArgs()
-        val text = args.getString("text", null)
-        val language = args.getString("language", null)
-        if (text.isNullOrBlank() || language.isNullOrBlank()) {
-            invoke.reject("tts_speak needs the text and its language")
-            return
-        }
-        systemVoice.speak(
-            text,
-            language,
-            done = { invoke.resolve() },
-            failed = { code -> invoke.reject("the system voice could not read the text ($code)", code) },
-        )
-    }
-
-    /** `tts_stop` — silences the system voice; the pending `tts_speak` resolves. */
-    @Command
-    fun ttsStop(invoke: Invoke) {
-        systemVoice.stop()
-        invoke.resolve()
     }
 
     /**

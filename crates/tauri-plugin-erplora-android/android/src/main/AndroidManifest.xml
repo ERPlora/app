@@ -115,17 +115,11 @@
         android:name="android.hardware.location"
         android:required="false" />
 
-    <!-- 🔴 Load-bearing. From Android 11 (API 30) an app only SEES the services
-         it declares it looks for: without this query `TextToSpeech` finds no engine, its init
-         answers ERROR and the assistant's «Read aloud» stays mute in the app — the Android WebView
-         has no `speechSynthesis` to fall back on. -->
+    <!-- 🔴 Load-bearing. From Android 11 (API 30) an app only SEES the apps it declares it looks
+         for. The camera app, for a page's `<input type="file" capture>`: wry looks it up before
+         launching it, and without this query falls back to the photo picker. No CAMERA
+         permission on purpose: undeclared, Android lets the camera app take the photo. -->
     <queries>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-        <!-- The camera app, for a page's `<input type="file" capture>`: wry looks it up before
-             launching it, and without this query falls back to the photo picker. No CAMERA
-             permission on purpose: undeclared, Android lets the camera app take the photo. -->
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>

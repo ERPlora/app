@@ -17,22 +17,21 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Which pages may use the device's microphone and position.
+ * Which pages may use the device's position; none gets its microphone or camera.
  *
  * wry's `RustWebChromeClient` grants both to WHATEVER page asks: it asks Android once for the app
- * and, once granted, hands the capture to every origin. And the window does load pages that are not
+ * and, once granted, hands the device to every origin. And the window does load pages that are not
  * ours — `navigation_verdict` allows every host that is not the SaaS, and with no multi-window
- * support a `target=_blank` or `window.open` loads in the same window. Once the person granted the
- * microphone to dictate to the assistant, a foreign page could record with no dialog at all.
+ * support a `target=_blank` or `window.open` loads in the same window.
  *
- * So the app decides by ORIGIN, with the rule the Rust side already uses for «is this one of ours»
- * (`trusted_hub_origin`, `is_hub_domain`): an https hub `<label>(.<label>)*.erplora.com`, the SaaS at
- * the apex, and the loopback for development. Everything else is refused without asking Android.
+ * So the app decides the position by ORIGIN, with the rule the Rust side already uses for «is this
+ * one of ours» (`trusted_hub_origin`, `is_hub_domain`): an https hub `<label>(.<label>)*.erplora.com`,
+ * the SaaS at the apex, and the loopback for development. Everything else is refused without asking
+ * Android, and so is every page's request for the microphone or the camera.
  */
 class WebPermissionGateTest {
 
@@ -53,7 +52,7 @@ class WebPermissionGateTest {
             "https://localhost",
             "http://[::1]:8000",
         )) {
-            assertTrue(WebPermissionGate.isTrusted(origin), "$origin is ours and must keep its microphone")
+            assertTrue(WebPermissionGate.isTrusted(origin), "$origin is ours and must keep its position")
         }
     }
 
@@ -86,7 +85,7 @@ class WebPermissionGateTest {
             "http://192.168.1.20:8000",
             "not a url",
         )) {
-            assertFalse(WebPermissionGate.isTrusted(origin), "$origin is not ours and must not get the microphone")
+            assertFalse(WebPermissionGate.isTrusted(origin), "$origin is not ours and must not get the position")
         }
         assertFalse(WebPermissionGate.isTrusted(null), "an origin Android could not name is not ours")
     }
@@ -97,49 +96,19 @@ class WebPermissionGateTest {
         assertTrue(WebPermissionGate.isTrusted("https://Panaderia.A.ERPLORA.com"))
     }
 
-    // ── The microphone (and the camera): `getUserMedia` ────────────────────────────────────────
+    // ── The microphone and the camera: `getUserMedia` ───────────────────────────────────────────
 
     @Test
-    fun `a foreign page asking for the microphone is refused and wry never hears of it`() {
+    fun `no page gets the microphone or the camera, and wry never hears of it`() {
+        // Not even a hub, so the origin is not read: no page of ours records or films (to talk, the
+        // person uses the keyboard's microphone) and the app declares neither permission.
         val wry = RecordingClient()
         val request = FakeRequest()
-        guarded(wry, origin = "https://evil.example/").onPermissionRequest(request)
+        guarded(wry).onPermissionRequest(request)
 
         assertTrue(request.denied, "the page must get NotAllowedError")
         assertNull(wry.permissionRequest, "wry would ask Android and hand the capture over")
-    }
-
-    @Test
-    fun `a request Android cannot attribute to an origin is refused`() {
-        val wry = RecordingClient()
-        val request = FakeRequest()
-        guarded(wry, origin = null).onPermissionRequest(request)
-
-        assertTrue(request.denied)
-        assertNull(wry.permissionRequest)
-    }
-
-    @Test
-    fun `a hub asking for the microphone goes on to wry, which asks Android`() {
-        val wry = RecordingClient()
-        val request = FakeRequest()
-        guarded(wry, origin = "https://panaderia.a.erplora.com/").onPermissionRequest(request)
-
-        assertSame(request, wry.permissionRequest)
-        assertFalse(request.denied)
-    }
-
-    @Test
-    fun `by default the origin is read off the request itself`() {
-        // The seam the tests above use must default to the request's own origin, never to a
-        // trusted one: this request names none (`getOrigin()` is null), so it is refused.
-        val wry = RecordingClient()
-        val request = FakeRequest()
-        OriginGuardedChromeClient(wry, LocationPrompt(granted = { false }, now = { 0L })).onPermissionRequest(request)
-
-        assertEquals(1, request.originReads, "the guard must ask the request where it comes from")
-        assertTrue(request.denied)
-        assertNull(wry.permissionRequest)
+        assertEquals(0, request.originReads, "where the request comes from must not matter")
     }
 
     // ── The position: `navigator.geolocation` ───────────────────────────────────────────────────
@@ -237,15 +206,15 @@ class WebPermissionGateTest {
 
     // ── Fakes ───────────────────────────────────────────────────────────────────────────────────
 
-    private fun guarded(wry: WebChromeClient, origin: String? = null) =
-        OriginGuardedChromeClient(wry, LocationPrompt(granted = { false }, now = { 0L })) { origin }
+    private fun guarded(wry: WebChromeClient) =
+        OriginGuardedChromeClient(wry, LocationPrompt(granted = { false }, now = { 0L }))
 
     private class FakeRequest : PermissionRequest() {
         var denied = false
         var granted: Array<String>? = null
         var originReads = 0
         override fun getOrigin(): Uri? { originReads++; return null }
-        override fun getResources(): Array<String> = arrayOf(RESOURCE_AUDIO_CAPTURE)
+        override fun getResources(): Array<String> = arrayOf(RESOURCE_AUDIO_CAPTURE, RESOURCE_VIDEO_CAPTURE)
         override fun grant(resources: Array<String>?) { granted = resources }
         override fun deny() { denied = true }
     }

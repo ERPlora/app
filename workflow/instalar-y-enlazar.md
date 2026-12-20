@@ -188,8 +188,8 @@ Pasos:
 1. Cada vez que la ventana enseña una página, Tauri comprueba el origen contra los tres juegos de «Qué
    puede hacer cada página» (primera puerta, por patrón).
 2. Una orden nativa desde un origen que no la tiene concedida se rechaza antes de ejecutarse.
-3. Si la pasa y es una orden de la aplicación, del plugin de Android (`plugin:erplora-android`: permisos, voz del
-   sistema, salir de la aplicación, abrir sus ajustes; erplora-old/hub#2642) o del plugin de avisos (`plugin:notification`:
+3. Si la pasa y es una orden de la aplicación, del plugin de Android (`plugin:erplora-android`: permisos,
+   salir de la aplicación, abrir sus ajustes; erplora-old/hub#2642) o del plugin de avisos (`plugin:notification`:
    escuchar los toques; erplora-old/hub#2658), la segunda puerta (`src/hub_link.rs`) mira el origen de la
    página que enseña la ventana: si no es el del negocio enlazado, **o esa página aún no ha terminado de
    cargar** tras llegar desde otro origen, contesta `not_the_linked_hub` sin ejecutarla. La espera existe
@@ -211,7 +211,7 @@ Si falla: un origen fuera de la plataforma no puede pedir `device_context`; el a
 hardware; otro negocio, la web pública, el entorno de pruebas o el bucle local no lo tocan si no son el
 negocio enlazado; sin estado de enlace o sin poder leer la dirección de la página, la puerta se cierra; una
 página que manda la ventana al negocio enlazado y pide el hardware antes de que este cargue recibe
-`not_the_linked_hub`; otra página que pide los permisos de Android, la voz del sistema o sacar a la persona de
+`not_the_linked_hub`; otra página que pide los permisos de Android o sacar a la persona de
 la aplicación recibe `not_the_linked_hub` y Android no enseña nada; otra página no oye los toques de los avisos
 ni lee la versión de la aplicación (`not_the_linked_hub`), y la página del negocio enlazado que se suscribe a los
 toques o pide la versión antes de terminar de cargar lo reintenta hasta unos 8 s después de su `load` (y si esa carga no llega a terminar, el negocio queda sin hardware hasta la siguiente

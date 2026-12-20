@@ -7,9 +7,6 @@ pub(crate) const BUILD_RS: &str = include_str!("../build.rs");
 pub(crate) const LIB_RS: &str = include_str!("lib.rs");
 pub(crate) const DEFAULT_PERMISSIONS: &str = include_str!("../permissions/default.toml");
 
-/// The plugin's Android library manifest, read as the merger reads it.
-pub(crate) const PLUGIN_MANIFEST: &str = include_str!("../android/src/main/AndroidManifest.xml");
-
 /// The Kotlin policy is the only place that can actually ASK for these permissions, and the
 /// map it returns is keyed by the raw string. If the two sides ever spelled one differently,
 /// Rust would read `None` for a permission Android had denied and the till would go back to

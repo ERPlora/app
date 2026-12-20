@@ -1,5 +1,5 @@
-//! The app's native Android side: runtime permissions, Bluetooth and NFC, the system voice, the
-//! Downloads collection, the print service and the notices.
+//! The app's native Android side: runtime permissions, Bluetooth and NFC, the Downloads
+//! collection, the print service and the notices.
 //!
 //! Declaring a permission in the manifest is not enough, and the two the till needs fail
 //! **silently**:
@@ -32,7 +32,6 @@ mod permissions;
 mod play_update;
 mod printer_network;
 mod share;
-mod voice;
 
 pub use bluetooth::{BluetoothPrinter, BluetoothPrinterList, BLUETOOTH_PERMISSION_DENIED};
 pub use custom_tab::OPEN_CUSTOM_TAB_COMMAND;
@@ -47,9 +46,6 @@ pub use printer_network::{
     PrinterNetworkVisit, PRINTER_NETWORK_UNAVAILABLE, PRINTER_NOT_SUPPORTED, PRINTER_SETTINGS_NOT_SAVED,
 };
 pub use share::{SharedFile, SHARE_FILE_COMMAND};
-pub use voice::{TtsAvailability, TTS_FAILED, TTS_UNAVAILABLE};
-
-use voice::{TtsLanguageArgs, TtsSpeakArgs};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -68,12 +64,6 @@ pub enum Error {
     /// The card randomises its id on every tap, so it can never be matched again after enrolment.
     #[error("nfc_random_uid")]
     NfcRandomUid,
-    /// No engine for the system voice, or no voice for the language: every desktop by construction.
-    #[error("tts_unavailable")]
-    TtsUnavailable,
-    /// The system voice broke while reading.
-    #[error("tts_failed")]
-    TtsFailed,
     /// The device could not join a printer's own network: not found in time, or the person said no.
     #[error("printer_network_unavailable: {0}")]
     PrinterNetworkUnavailable(String),
@@ -129,32 +119,6 @@ async fn open_app_settings<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), E
     app.erplora_android().open_app_settings()
 }
 
-/// Whether the system voice reads `language` (`es-ES`): `{ available }`. The
-/// first call waits for the engine to start, so it waits on a blocking thread.
-#[tauri::command]
-async fn tts_available<R: Runtime>(app: tauri::AppHandle<R>, language: String) -> Result<TtsAvailability, Error> {
-    tauri::async_runtime::spawn_blocking(move || app.erplora_android().tts_available(TtsLanguageArgs { language }))
-        .await
-        .map_err(|e| Error::PluginInvoke(e.to_string()))?
-        .map(|available| TtsAvailability { available })
-}
-
-/// Reads `text` aloud in the system voice and answers when it was read or
-/// stopped. The wait is the whole reading, so it happens on a blocking thread, never on an async
-/// worker the rest of the app's commands need.
-#[tauri::command]
-async fn tts_speak<R: Runtime>(app: tauri::AppHandle<R>, text: String, language: String) -> Result<(), Error> {
-    tauri::async_runtime::spawn_blocking(move || app.erplora_android().tts_speak(TtsSpeakArgs { text, language }))
-        .await
-        .map_err(|e| Error::PluginInvoke(e.to_string()))?
-}
-
-/// Stops the system voice; the pending `tts_speak` answers as ended.
-#[tauri::command]
-async fn tts_stop<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), Error> {
-    app.erplora_android().tts_stop()
-}
-
 #[tauri::command]
 async fn check_permissions<R: Runtime>(app: tauri::AppHandle<R>) -> Result<PermissionStatus, Error> {
     app.erplora_android().check_permissions()
@@ -186,10 +150,7 @@ where
         check_permissions,
         request_permissions,
         leave_app,
-        open_app_settings,
-        tts_available,
-        tts_speak,
-        tts_stop
+        open_app_settings
     ]);
     Builder::new("erplora-android")
         .invoke_handler(move |invoke: Invoke<R>| {
