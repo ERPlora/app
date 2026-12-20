@@ -237,7 +237,9 @@ Pasos:
    la manda: por la cola interna si es de red, directa si es USB o Bluetooth. Con el perfil de la
    impresora, la hoja es el **tique de diagnóstico** (HUB_PERIPHERALS-F14): símbolos de moneda, letras
    del español y del rumano, tamaños, importes alineados, una regla del ancho, un QR, un código de barras
-   y el perfil escrito; nunca abre el cajón, y corta solo si el perfil tiene el corte automático.
+   y el perfil escrito; nunca abre el cajón, y corta solo si el perfil tiene el corte automático. Las dos
+   hojas dicen la impresora y el perfil con las palabras de la pantalla de la impresora del Hub
+   («Conexión: Red», «Modo de impresión: Gráfico») y la fecha como el resto del papel («20/12/2026 13:19»).
 3. Si el Hub manda la lista de candidatas de codificación (`encoding_probe`), la hoja es en su lugar el
    **tique de prueba de codificación** (HUB_PERIPHERALS-F14), haya perfil o no: una línea por
    candidata, con su letra en grande y «€ á ñ» en su tabla, y en la pantalla las mismas letras, para

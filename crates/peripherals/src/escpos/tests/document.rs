@@ -136,7 +136,7 @@ fn the_test_page_is_signed_with_a_product_that_still_exists() {
         "the outcome is still printed:\n{paper}"
     );
     assert!(
-        paper.contains("network:10.0.2.2:9100"),
+        paper.contains("Dirección: 10.0.2.2:9100\n"),
         "the sheet still names the printer it came out of:\n{paper}"
     );
 }
@@ -161,8 +161,8 @@ fn the_test_page_is_printed_in_the_language_the_document_carries() {
         "an English hub gets the English outcome:\n{english}"
     );
     assert!(
-        english.contains("Printer: network:10.0.2.2:9100"),
-        "and the English label for the printer it came out of:\n{english}"
+        english.contains("Connection: Network\nAddress: 10.0.2.2:9100\n"),
+        "and the English words for the printer it came out of:\n{english}"
     );
 
     let spanish = strip_escpos(&render_test_page(
@@ -174,13 +174,38 @@ fn the_test_page_is_printed_in_the_language_the_document_carries() {
         "a Spanish hub gets the Spanish outcome:\n{spanish}"
     );
     assert!(
-        spanish.contains("Impresora: network:10.0.2.2:9100"),
-        "and the Spanish label for the printer it came out of:\n{spanish}"
+        spanish.contains("Conexión: Red\nDirección: 10.0.2.2:9100\n"),
+        "and the Spanish words for the printer it came out of:\n{spanish}"
     );
 
     // The point of the test: the two sheets are NOT the same paper. A translation that
     // resolved both keys to the same literal would satisfy every assertion above one by one.
     assert_ne!(english, spanish, "the sheet actually changes with the language");
+}
+
+/// **Dated as every other paper is**, «20/12/2026 13:19» in both languages (the Hub writes the
+/// date of a ticket the same way whatever its language), never the machine's «2026-12-20 13:19:42».
+#[test]
+fn the_test_page_is_dated_as_every_other_paper() {
+    for (locale, outcome) in [
+        ("es", "Prueba de impresión correcta"),
+        ("en", "Test Print OK"),
+    ] {
+        let paper = strip_escpos(&render_test_page(
+            "network:10.0.2.2:9100",
+            &json!({ "locale": locale }),
+        ));
+        let mut lines = paper.lines().map(str::trim);
+        let date = lines
+            .by_ref()
+            .find(|l| *l == outcome)
+            .and_then(|_| lines.next())
+            .unwrap_or_default();
+        assert!(
+            is_paper_date(date),
+            "{locale}: {date:?} under the outcome in\n{paper}"
+        );
+    }
 }
 
 /// The region is dropped like everywhere else — `es-ES` is Spanish, `en_GB` is English.
@@ -219,7 +244,7 @@ fn the_test_page_is_headed_by_the_business_that_printed_it() {
     );
     // The diagnosis survives the new header, same as above.
     assert!(
-        paper.contains("network:10.0.2.2:9100"),
+        paper.contains("Dirección: 10.0.2.2:9100\n"),
         "the sheet still names the printer it came out of:\n{paper}"
     );
 }

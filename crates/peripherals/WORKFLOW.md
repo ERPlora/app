@@ -443,14 +443,21 @@ Pantalla: printing: Impresoras
 Pasos:
 1. Pulsa «Probar» en la tarjeta de la impresora.
 2. Sin perfil, sale una hoja corta: una raya, el nombre del negocio en grande (o «ERPlora» si no llega),
-   el aviso de que la impresora responde, la fecha y la hora y el identificador de la impresora. Se corta.
+   el aviso de que la impresora responde, la fecha y la hora como en el resto del papel («20/12/2026
+   13:19», en los dos idiomas) y la impresora como la nombra la lista de impresoras del Hub: su conexión
+   y su dirección («Conexión: Red» y «Dirección: 192.168.100.154:9100»). Un identificador que la
+   aplicación no entiende sale tal cual, como dirección. Se corta.
 3. Con el perfil de la impresora sale el **tique de diagnóstico**: la misma cabecera y, debajo, los
    símbolos de moneda (€ $ £ ¥ ₹), las letras del español (á é í ó ú ñ Ñ ü ¿ ¡) y del rumano (ă â î ș ț),
    las cuatro formas de letra (normal, negrita, doble alto, doble ancho), un bloque de importes
    alineados a la derecha, una regla con un dígito por columna y el ancho («80 mm, 48 columnas, 576
-   puntos»), un QR, un código de barras y el perfil escrito (modo, comando, codificación, tabla y corte).
-   En modo texto, una muestra que la tabla de la impresora no tiene sale como «?» con una línea que lo
-   dice, para que se vea qué hace esa tabla; un tique normal con ese carácter saldría como imagen. Corta
+   puntos»), un QR, un código de barras y el perfil escrito con las palabras del formulario de la
+   impresora del Hub, nunca con el nombre interno de un valor: «Modo de impresión: Gráfico», «Orden
+   gráfica: Raster (GS v 0)», «Juego de caracteres: CP858», «Tabla de caracteres» y «Corte automático».
+   Cada línea cabe en el rollo: la que no cabe sigue en la siguiente, partida por palabras.
+   En modo texto, lo que la tabla de la impresora no tiene de una muestra o de su título («Español» con
+   CP852) sale como «?» con una línea que lo dice, para que se vea qué hace esa tabla; un tique normal con
+   ese carácter saldría como imagen, y este sigue siendo texto con cualquier tabla y en los dos idiomas. Corta
    solo con el corte automático y nunca abre el cajón.
 4. Si el documento trae `encoding_probe`, sale en su lugar el **tique de prueba de codificación**, haya
    perfil o no y sea cual sea su modo, siempre como texto de la impresora: la impresora no dice qué

@@ -162,8 +162,4 @@ fn the_clock_mask_hides_the_clock_and_nothing_else() {
         mask_clock(b"Fecha: 01/12/2026 10:30\n"),
         b"Fecha: ##/##/#### ##:##\n"
     );
-    assert_eq!(
-        mask_clock(b"2026-12-01 17:05:09 T-42"),
-        b"####-##-## ##:##:## T-42"
-    );
 }

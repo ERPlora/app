@@ -66,6 +66,7 @@ impl PaperWidth {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum PrintMode {
     /// The whole paper drawn here as an image: every character prints, whatever the printer has.
     Graphic,
@@ -75,6 +76,7 @@ pub enum PrintMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum GraphicCommand {
     /// `GS v 0`.
     Raster,
@@ -86,6 +88,7 @@ pub enum GraphicCommand {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Encoding {
     Cp437,
     Cp850,
@@ -104,16 +107,6 @@ impl PrintProfile {
                 .map(Some)
                 .map_err(|e| crate::PeripheralError::InvalidPayload(format!("print profile: {e}"))),
         }
-    }
-}
-
-/// The name a value has on the wire (`graphic`, `cp858`), which is also how the diagnostic ticket
-/// writes it.
-pub(super) fn wire_name<T: Serialize>(value: &T) -> String {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(name)) => name,
-        Ok(other) => other.to_string(),
-        Err(e) => e.to_string(),
     }
 }
 
@@ -201,13 +194,5 @@ mod tests {
             (PaperWidth::Mm80.columns(), PaperWidth::Mm80.dots()),
             (48, 576)
         );
-    }
-
-    #[test]
-    fn a_value_is_written_with_its_wire_name() {
-        assert_eq!(wire_name(&Encoding::Cp1252), "cp1252");
-        assert_eq!(wire_name(&GraphicCommand::Column), "column");
-        assert_eq!(wire_name(&PrintMode::Graphic), "graphic");
-        assert_eq!(wire_name(&PaperWidth::Mm58), "58");
     }
 }

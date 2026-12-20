@@ -172,22 +172,26 @@ fn the_paper_helper_leaves_no_command_residue() {
 const PAPER_DATE: &str = "01/12/2026 10:30";
 const CHIT_TIME: &str = "21:15";
 
+/// Whether `line` is a moment written as every paper writes it: «20/12/2026 13:19».
+pub(super) fn is_paper_date(line: &str) -> bool {
+    mask_clock(line.as_bytes()) == b"##/##/#### ##:##"
+}
+
 /// The delivery note and the test page print the device's clock whatever they are sent, so
 /// their papers are compared with the digits of that clock masked.
 fn mask_clock(bytes: &[u8]) -> Vec<u8> {
     let mut out = bytes.to_vec();
-    for shape in [&b"dd/dd/dddd dd:dd"[..], &b"dddd-dd-dd dd:dd:dd"[..]] {
-        for start in 0..out.len().saturating_sub(shape.len() - 1) {
-            let window = &out[start..start + shape.len()];
-            let fits = window.iter().zip(shape).all(|(b, s)| match s {
-                b'd' => b.is_ascii_digit() || *b == b'#',
-                _ => b == s,
-            });
-            if fits {
-                for (i, s) in shape.iter().enumerate() {
-                    if *s == b'd' {
-                        out[start + i] = b'#';
-                    }
+    let shape = b"dd/dd/dddd dd:dd";
+    for start in 0..out.len().saturating_sub(shape.len() - 1) {
+        let window = &out[start..start + shape.len()];
+        let fits = window.iter().zip(shape).all(|(b, s)| match s {
+            b'd' => b.is_ascii_digit() || *b == b'#',
+            _ => b == s,
+        });
+        if fits {
+            for (i, s) in shape.iter().enumerate() {
+                if *s == b'd' {
+                    out[start + i] = b'#';
                 }
             }
         }
