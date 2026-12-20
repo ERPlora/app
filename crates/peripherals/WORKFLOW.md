@@ -455,8 +455,9 @@ Pasos:
    impresora del Hub, nunca con el nombre interno de un valor: «Modo de impresión: Gráfico», «Orden
    gráfica: Raster (GS v 0)», «Juego de caracteres: CP858», «Tabla de caracteres» y «Corte automático».
    Cada línea cabe en el rollo: la que no cabe sigue en la siguiente, partida por palabras.
-   En modo texto, una muestra que la tabla de la impresora no tiene sale como «?» con una línea que lo
-   dice, para que se vea qué hace esa tabla; un tique normal con ese carácter saldría como imagen. Corta
+   En modo texto, lo que la tabla de la impresora no tiene de una muestra o de su título («Español» con
+   CP852) sale como «?» con una línea que lo dice, para que se vea qué hace esa tabla; un tique normal con
+   ese carácter saldría como imagen, y este sigue siendo texto con cualquier tabla y en los dos idiomas. Corta
    solo con el corte automático y nunca abre el cajón.
 4. Si el documento trae `encoding_probe`, sale en su lugar el **tique de prueba de codificación**, haya
    perfil o no y sea cual sea su modo, siempre como texto de la impresora: la impresora no dice qué

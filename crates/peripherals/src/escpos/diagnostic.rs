@@ -81,8 +81,9 @@ pub(super) fn render_diagnostic(
         (Label::Spanish, SPANISH),
         (Label::Romanian, ROMANIAN),
     ] {
+        let (heading, _) = as_the_table_prints(b, t.label(label), profile);
         b.set(Align::Left, true, false, false)
-            .text(&format!("{}\n", t.label(label)));
+            .text(&format!("{heading}\n"));
         let (printable, lacks) = as_the_table_prints(b, sample, profile);
         missing |= lacks;
         b.set(Align::Left, false, false, false)
@@ -474,6 +475,28 @@ mod tests {
             "no ESC p, no drawer kick"
         );
         assert!(printed.bytes.ends_with(&[0x1d, 0x56, 0x01]));
+    }
+
+    /// On every table and in both languages, a word of the ticket the table lacks («Español» on
+    /// CP852) prints as `?` like the samples do: as an image the ticket no longer shows what the
+    /// printer's table does.
+    #[test]
+    fn in_text_mode_no_table_turns_the_ticket_into_an_image() {
+        use strum::IntoEnumIterator;
+        for locale in ["es", "en"] {
+            for encoding in Encoding::iter() {
+                let data = json!({ "business_name": "Bar Manolo", "locale": locale });
+                let printed = render_test_page_with(
+                    "network:10.0.0.9:9100",
+                    &data,
+                    Some(&profile(PrintMode::Text, encoding)),
+                )
+                .expect("printed");
+                assert_eq!(printed.path, PaperPath::Text, "{locale}, {encoding:?}");
+            }
+        }
+        let cp852 = text_of(&ticket(&profile(PrintMode::Text, Encoding::Cp852), "es"));
+        assert!(cp852.contains("Espa?ol\n"), "{cp852}");
     }
 
     #[test]
