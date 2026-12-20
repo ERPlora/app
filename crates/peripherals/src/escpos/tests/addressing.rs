@@ -101,6 +101,7 @@ fn the_rule_catches_usted() {
         "¿Está usted seguro?",
         "Asegúrese de que hay papel",
         "Pulse el botón para cortar",
+        "INTRODUZCA EL PIN",
         "Papel agotado. Cambie el rollo.",
         "Por favor, introduzca el código",
     ] {

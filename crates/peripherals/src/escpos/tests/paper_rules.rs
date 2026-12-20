@@ -119,7 +119,6 @@ fn the_ticket_can_be_printed_in_english() {
     for wanted in [
         "VAT: B123", "Ticket: T-42", "Date: ", "Cashier: Ana", "Customer: Bob",
         "Subtotal", "VAT", "Discount", "TOTAL", "Card", "Change",
-        "Thank you for your purchase",
     ] {
         assert!(text.contains(wanted), "the ticket says {wanted:?}:\n{text}");
     }
@@ -195,8 +194,7 @@ fn a_document_without_a_locale_prints_exactly_the_spanish_paper_of_today() {
                     "tax_amount": 0.3, "total": 1.8, "date": PAPER_DATE,
                     "items": [{ "name": "Cafe", "quantity": 1, "total": 1.8 }] }),
             vec!["NIF: B1", "Tique: T-42", "Fecha: ", "Cajero: Ana", "Cliente: Bob",
-                 "IVA", "Descuento", "TOTAL", "Tarjeta", "Cambio",
-                 "Gracias por tu compra"],
+                 "IVA", "Descuento", "TOTAL", "Tarjeta", "Cambio"],
         ),
         (
             DocumentType::Prebill,

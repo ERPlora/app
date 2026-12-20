@@ -739,5 +739,5 @@ fn the_sale_ticket_keeps_its_length() {
     let lines = utf8_lines(&printed.expect("a valid ticket").bytes).len();
     let image_profile = graphic(PaperWidth::Mm80, GraphicCommand::Raster);
     let image = bitmap(DocumentType::Receipt, &ticket, &image_profile);
-    assert_eq!((lines, image.height), (21, 564), "lines as text, dots as an image");
+    assert_eq!((lines, image.height), (19, 504), "lines as text, dots as an image");
 }

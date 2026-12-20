@@ -288,7 +288,7 @@ pub(super) fn render_receipt(b: &mut EscposBuilder, data: &serde_json::Value, ki
     print_totals(b, data, t, kind);
     print_payment(b, data, t);
     print_claim_qr(b, data);
-    print_closing(b, data, t, kind);
+    print_closing(b, data, kind);
     b.cut();
 }
 
@@ -406,8 +406,9 @@ fn print_claim_qr(b: &mut EscposBuilder, data: &serde_json::Value) {
     }
 }
 
-/// The business's own header and footer, the thanks and, on the ticket, its promotional QR.
-fn print_closing(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale, kind: Fiscal) {
+/// The business's own header and footer, the only ones the paper carries, as the receipt on
+/// screen, and, on the ticket, its promotional QR.
+fn print_closing(b: &mut EscposBuilder, data: &serde_json::Value, kind: Fiscal) {
     b.text("\n");
     if is_truthy(data, "receipt_header") {
         b.set(Align::Center, false, false, false);
@@ -420,7 +421,7 @@ fn print_closing(b: &mut EscposBuilder, data: &serde_json::Value, t: Locale, kin
     }
 
     b.set(Align::Center, false, false, false);
-    b.text(&format!("\n{}\n\n", t.label(Label::Thanks)));
+    b.text("\n");
 
     // **The business's promotional QR**: reviews, social media — the link it set in the POS
     // settings. It closes the paper, like `<ok-receipt>` and the browser paper, and prints smaller
