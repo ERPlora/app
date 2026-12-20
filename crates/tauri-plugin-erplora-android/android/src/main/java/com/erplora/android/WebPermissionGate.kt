@@ -19,20 +19,21 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * Which pages may use the device's microphone and position.
+ * Which pages may use the device's position; none gets its microphone or camera.
  *
- * wry's `RustWebChromeClient` answers `getUserMedia` and `navigator.geolocation` for WHATEVER page
- * asks: it asks Android once, for the whole app, and from then on hands the capture to every
- * origin. The window does load pages that are not ours — `navigation_verdict` allows every host
- * that is not the SaaS, and with no multi-window support a `target=_blank` or a `window.open` loads
- * in the same window — so once the person granted the microphone to dictate to the assistant, any
- * of those pages could record with no dialog at all.
+ * wry's `RustWebChromeClient` answers `navigator.geolocation` and `getUserMedia` for WHATEVER page
+ * asks: it asks Android once, for the whole app, and from then on hands the device to every origin.
+ * The window does load pages that are not ours — `navigation_verdict` allows every host that is not
+ * the SaaS, and with no multi-window support a `target=_blank` or a `window.open` loads in the same
+ * window — so once the person granted the position to a hub, any of those pages could read it with
+ * no dialog at all.
  *
- * So the app decides by ORIGIN, with the rule its Rust half already uses for «one of ours»
- * (`trusted_hub_origin` in `src-tauri/src/hub_url.rs`, `is_hub_domain` in
+ * So the app decides the position by ORIGIN, with the rule its Rust half already uses for «one of
+ * ours» (`trusted_hub_origin` in `src-tauri/src/hub_url.rs`, `is_hub_domain` in
  * `src-tauri/src/links.rs`): an https hub `<label>(.<label>)*.erplora.com`, the SaaS at the apex,
- * and the loopback for development. A refused page gets its `NotAllowedError` /
- * `PERMISSION_DENIED` and Android is never asked.
+ * and the loopback for development. A refused page gets its `PERMISSION_DENIED` and Android is
+ * never asked. The microphone and the camera are refused to every page (`NotAllowedError`): no page
+ * of ours asks for them and the app declares neither permission.
  */
 object WebPermissionGate {
 
@@ -44,7 +45,7 @@ object WebPermissionGate {
     /** The development exemption: nothing outside this machine can serve it. */
     private val LOOPBACK = setOf("127.0.0.1", "localhost", "[::1]")
 
-    /** Is the page at [origin] one of ours, and so allowed to ask for the microphone or position? */
+    /** Is the page at [origin] one of ours, and so allowed to ask for the position? */
     @JvmStatic
     fun isTrusted(origin: String?): Boolean {
         if (origin.isNullOrEmpty()) return false
@@ -95,7 +96,7 @@ object WebPermissionGate {
             Log.w(
                 TAG,
                 if (canRead) "no WebChromeClient to guard, or already guarded"
-                else "this WebView cannot hand back its WebChromeClient (API 24-25, factory WebView): the microphone and the position stay wry's, for every page",
+                else "this WebView cannot hand back its WebChromeClient (API 24-25, factory WebView): the page permissions stay wry's, for every page",
             )
             return
         }
@@ -118,27 +119,19 @@ object WebPermissionGate {
 }
 
 /**
- * wry's client with the origin check in front of its two permission prompts; every other callback
- * goes to wry untouched (`WebPermissionGateTest` checks that none of the platform's is left out).
- *
- * [originOf] reads the origin off a request; it is a parameter only so the JVM tests can name one
- * without an `android.net.Uri`.
+ * wry's client with the origin check in front of its position prompt and every capture request
+ * refused; every other callback goes to wry untouched (`WebPermissionGateTest` checks that none of
+ * the platform's is left out).
  */
 class OriginGuardedChromeClient(
     private val inner: WebChromeClient,
     private val location: LocationPrompt,
-    private val originOf: (PermissionRequest) -> String? = { it.origin?.toString() },
 ) : WebChromeClient() {
 
     // ── The two prompts that hand the page a piece of the device ───────────────────────────────
 
     override fun onPermissionRequest(request: PermissionRequest?) {
-        if (request == null) return
-        if (WebPermissionGate.isTrusted(originOf(request))) {
-            inner.onPermissionRequest(request)
-        } else {
-            request.deny()
-        }
+        request?.deny()
     }
 
     override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
