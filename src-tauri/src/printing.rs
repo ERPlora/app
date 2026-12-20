@@ -323,7 +323,7 @@ mod tests {
         assert!(legacy.starts_with(&[0x1b, 0x61]), "the test page as always: no reset first");
         let diagnostic = test_page_bytes("network:10.0.0.9:9100", None, Some(text_profile())).expect("printed");
         assert_eq!(&diagnostic[..7], &[0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x74, 19]);
-        assert!(diagnostic.windows(5).any(|w| w == b"cp858"), "it names its profile");
+        assert!(diagnostic.windows(5).any(|w| w == b"CP858"), "it names its profile");
     }
 
     #[test]
@@ -335,7 +335,7 @@ mod tests {
         let bytes = test_page_bytes("network:10.0.0.9:9100", probe("cp1252"), Some(text_profile())).expect("printed");
         assert!(bytes.starts_with(&[0x1b, 0x40, 0x1c, 0x2e]));
         assert!(bytes.windows(4).any(|w| w == [0x1b, 0x74, 16, 0x1b]), "the candidate's table");
-        assert!(!bytes.windows(5).any(|w| w == b"cp858"), "not the diagnostic ticket");
+        assert!(!bytes.windows(5).any(|w| w == b"CP858"), "not the diagnostic ticket");
         let refused = test_page_bytes("network:10.0.0.9:9100", probe("latin9"), None);
         assert_eq!(refused.expect_err("refused").code(), "invalid_payload");
     }

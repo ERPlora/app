@@ -64,7 +64,7 @@ fn the_probe_replaces_the_diagnostic_ticket_in_any_print_mode() {
     assert_eq!(probe.path, PaperPath::Text, "always the printer's own text");
     assert_eq!(probe.bytes, text);
     assert!(
-        !text.windows(5).any(|w| w == b"cp858"),
+        !text.windows(5).any(|w| w == b"CP858"),
         "none of the diagnostic ticket's profile lines"
     );
     assert!(
@@ -178,7 +178,7 @@ fn a_null_probe_is_no_probe() {
     );
     let diagnostic = render_test_page_with(PRINTER, &data, Some(&text_80())).unwrap();
     assert!(
-        diagnostic.bytes.windows(5).any(|w| w == b"cp858"),
+        diagnostic.bytes.windows(5).any(|w| w == b"CP858"),
         "the diagnostic ticket, naming its profile"
     );
 }

@@ -7,11 +7,6 @@ pub(super) fn now_dmy_hm() -> String {
     chrono::Local::now().format("%d/%m/%Y %H:%M").to_string()
 }
 
-/// `%Y-%m-%d %H:%M:%S` in local time (test page).
-pub(super) fn now_ymd_hms() -> String {
-    chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
-}
-
 /// `%H:%M` in local time (kitchen order).
 pub(super) fn now_hm() -> String {
     chrono::Local::now().format("%H:%M").to_string()
