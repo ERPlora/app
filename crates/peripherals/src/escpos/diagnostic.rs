@@ -1,7 +1,7 @@
 //! The test page, and the diagnostic ticket a printer with a profile prints instead: what that
 //! profile does with currency signs, accents, sizes, amounts, the width, a QR and a barcode.
 
-use super::builder::{Align, EscposBuilder};
+use super::builder::{print_wrapped, Align, EscposBuilder};
 use super::charset;
 use super::fields::{now_dmy_hm, str_field};
 use super::locale::{Label, Locale};
@@ -34,13 +34,13 @@ fn header(b: &mut EscposBuilder, printer_id: &str, data: &serde_json::Value, t: 
     b.rule('-');
     let (connection, address) = connection_and_address(printer_id);
     if let Some(connection) = connection {
-        b.text(&format!(
-            "{}{}\n",
-            t.label(Label::PrinterConnection),
-            t.label(connection)
-        ));
+        let connection = t.label(connection);
+        print_wrapped(
+            b,
+            &format!("{}{connection}", t.label(Label::PrinterConnection)),
+        );
     }
-    b.text(&format!("{}{address}\n", t.label(Label::PrinterAddress)));
+    print_wrapped(b, &format!("{}{address}", t.label(Label::PrinterAddress)));
 }
 
 /// The printer as the Hub's list of printers shows it: its connection and its address. An id the
@@ -89,7 +89,7 @@ pub(super) fn render_diagnostic(
             .text(&format!("{printable}\n"));
     }
     if missing {
-        b.text(&format!("{}\n", t.label(Label::MissingFromTable)));
+        print_wrapped(b, t.label(Label::MissingFromTable));
     }
     b.rule('-');
     for (label, bold, double_h, double_w) in [
@@ -149,14 +149,15 @@ fn ruler(b: &mut EscposBuilder, profile: &PrintProfile, t: Locale) {
         .collect();
     b.text(&format!("{digits}\n"));
     let width = profile.paper_width;
-    b.text(&format!(
-        "{}{} mm, {columns} {}, {} {}\n",
+    let line = format!(
+        "{}{} mm, {columns} {}, {} {}",
         t.label(Label::Width),
         u16::from(width),
         t.label(Label::Columns),
         width.dots(),
         t.label(Label::Dots),
-    ));
+    );
+    print_wrapped(b, &line);
 }
 
 fn profile_lines(b: &mut EscposBuilder, profile: &PrintProfile, t: Locale) {
@@ -185,7 +186,7 @@ fn profile_lines(b: &mut EscposBuilder, profile: &PrintProfile, t: Locale) {
         (Label::CodeTable, table),
         (Label::AutoCut, cut.to_string()),
     ] {
-        b.text(&format!("{}{value}\n", t.label(label)));
+        print_wrapped(b, &format!("{}{value}", t.label(label)));
     }
 }
 
@@ -392,6 +393,36 @@ mod tests {
         let unknown = text_of(&ticket_of("lpt1", &p, "es"));
         assert!(unknown.contains("Dirección: lpt1\n"), "{unknown}");
         assert!(!unknown.contains("Conexión"), "{unknown}");
+    }
+
+    /// A line longer than the roll is folded by the printer wherever its columns end, cutting a
+    /// word in two («384 p / untos» on 58 mm): every line of the ticket fits, on both rolls.
+    #[test]
+    fn every_line_fits_the_roll() {
+        for paper_width in [PaperWidth::Mm58, PaperWidth::Mm80] {
+            for locale in ["es", "en"] {
+                let mut p = profile(PrintMode::Text, Encoding::Cp437);
+                p.paper_width = paper_width;
+                p.graphic_command = GraphicCommand::Graphics;
+                let mut style = Style::default();
+                for op in ticket(&p, locale) {
+                    match op {
+                        Op::Style(next) => style = next,
+                        Op::Text(t) => {
+                            for line in t.lines() {
+                                let columns =
+                                    line.chars().count() * (1 + usize::from(style.double_w));
+                                assert!(
+                                    columns <= paper_width.columns(),
+                                    "{locale}, {paper_width:?}: {line:?}"
+                                );
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
     }
 
     /// A rule in double width is twice the roll: it folds onto a second line.
