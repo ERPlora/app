@@ -20,8 +20,8 @@ Pasos:
    En Android 12 a 16 no hay frase para Bluetooth.
 4. La aplicación solo pide lo que la operación va a usar (el cajón y el tique piden red local o
    Bluetooth según el identificador de la impresora; los avisos, notificaciones). El micrófono no lo pide
-   nunca: dentro de la aplicación no se ofrece dictar al asistente y se dicta con el micrófono del teclado
-   del dispositivo (BASE-F94).
+   nunca: ERPlora solo recibe texto y, para hablar, la persona usa el micrófono del teclado del dispositivo
+   (BASE-F93).
 Entra: la operación y la lista de permisos que Android conoce en esta versión: notificaciones desde la 13
 (API 33), Bluetooth desde la 12 (API 31), red local desde la 17 (API 37). En versiones
 anteriores no se pide lo que no existe (en algunos fabricantes colgaría el diálogo).
@@ -38,7 +38,9 @@ pregunte, aunque la persona ya la haya concedido para el hub. Android enseña su
 por petición: un «No permitir» llega a la página como ubicación denegada (`PERMISSION_DENIED`) y la aplicación
 sigue en la misma pantalla; con la ubicación ya concedida, precisa o aproximada, la página la recibe sin diálogo.
 Un toque posterior vuelve a preguntar a Android, que decide si enseña su diálogo (tras dos «no», ya no).
-Implicados: HUB_PERIPHERALS-F01, HUB_SHELL-F68, HUB_SHELL-F139, PRINTING-F02, REC_ALTA-F17, BASE-F94
+Ninguna página recibe el micrófono ni la cámara por `getUserMedia`, tampoco el negocio enlazado: la página
+recibe `NotAllowedError` y Android no pregunta (una foto se hace con la aplicación de cámara, HUB_APP-F39).
+Implicados: HUB_PERIPHERALS-F01, HUB_SHELL-F68, HUB_SHELL-F139, PRINTING-F02, REC_ALTA-F17, BASE-F93
 QA: qa-hub-android Fase 2, qa-hub-android Fase 3
 
 ### HUB_APP-F08 Volver a activar un permiso negado

@@ -108,6 +108,7 @@ class WebPermissionGateTest {
 
         assertTrue(request.denied, "the page must get NotAllowedError")
         assertNull(wry.permissionRequest, "wry would ask Android and hand the capture over")
+        assertEquals(0, request.originReads, "where the request comes from must not matter")
     }
 
     // ── The position: `navigator.geolocation` ───────────────────────────────────────────────────
@@ -211,7 +212,8 @@ class WebPermissionGateTest {
     private class FakeRequest : PermissionRequest() {
         var denied = false
         var granted: Array<String>? = null
-        override fun getOrigin(): Uri? = null
+        var originReads = 0
+        override fun getOrigin(): Uri? { originReads++; return null }
         override fun getResources(): Array<String> = arrayOf(RESOURCE_AUDIO_CAPTURE, RESOURCE_VIDEO_CAPTURE)
         override fun grant(resources: Array<String>?) { granted = resources }
         override fun deny() { denied = true }

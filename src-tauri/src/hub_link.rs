@@ -6,8 +6,8 @@
 //! — another business's hub, the public website, the test SaaS — and this module is the second
 //! gate, in front of the app's own commands, of the Android plugin's and of the notification
 //! plugin's: the printer, the drawer, the card reader, the way out to the
-//! browser, the Downloads folder, Android's permission dialogs, the system voice, the way out of
-//! the app and the taps on the notices answer only the page whose ORIGIN is the linked hub.
+//! browser, the Downloads folder, Android's permission dialogs, the way out of the app and the
+//! taps on the notices answer only the page whose ORIGIN is the linked hub.
 //!
 //! The link itself needs the same care, or the gate is one navigation away from moot: any page
 //! the window shows could navigate to its own address with `?shell=1` and become "the hub". So a
@@ -200,8 +200,8 @@ pub fn linked_hub_only<R: Runtime>(invoke: &Invoke<R>) -> Result<(), &'static st
     Err(NOT_THE_LINKED_HUB)
 }
 
-/// The Android plugin (`plugin:erplora-android`: Android's permissions, the system voice, the way
-/// out of the app) as `run` registers it — behind the same gate as the app's own commands.
+/// The Android plugin (`plugin:erplora-android`: Android's permissions, the way out of the app) as
+/// `run` registers it — behind the same gate as the app's own commands.
 pub fn android_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri_plugin_erplora_android::init(linked_hub_only::<R>)
 }
@@ -634,14 +634,11 @@ mod tests {
     // erplora.com — so what is measured is the second gate alone. On a computer the plugin answers
     // without Android (an empty permission map, nothing to leave), which is what "it ran" reads as.
 
-    const ANDROID_COMMANDS: [&str; 7] = [
+    const ANDROID_COMMANDS: [&str; 4] = [
         "check_permissions",
         "request_permissions",
         "leave_app",
         "open_app_settings",
-        "tts_available",
-        "tts_speak",
-        "tts_stop",
     ];
 
     fn till_with_the_android_plugin(page: &str, link: Option<HubLink>) -> Till {
@@ -667,14 +664,8 @@ mod tests {
         Till { _app: app, window }
     }
 
-    /// What each Android command answers on a computer when it runs, with the arguments the shell
-    /// sends (the system voice needs its text and language).
+    /// What an Android command answers on a computer when it runs.
     fn ask_android(till: &Till, command: &str) -> Result<serde_json::Value, serde_json::Value> {
-        let body = match command {
-            "tts_available" => serde_json::json!({ "language": "es-ES" }),
-            "tts_speak" => serde_json::json!({ "text": "Hola", "language": "es-ES" }),
-            _ => serde_json::json!({}),
-        };
         tauri::test::get_ipc_response(
             &till.window,
             tauri::webview::InvokeRequest {
@@ -682,7 +673,7 @@ mod tests {
                 callback: tauri::ipc::CallbackFn(0),
                 error: tauri::ipc::CallbackFn(1),
                 url: bundled_page(),
-                body: tauri::ipc::InvokeBody::Json(body),
+                body: tauri::ipc::InvokeBody::Json(serde_json::json!({})),
                 headers: Default::default(),
                 invoke_key: INVOKE_KEY.to_string(),
             },
@@ -693,9 +684,6 @@ mod tests {
     fn ran(command: &str) -> Result<serde_json::Value, serde_json::Value> {
         match command {
             "check_permissions" | "request_permissions" => Ok(serde_json::json!({})),
-            // A computer has no system voice: the page reads with its own `speechSynthesis`.
-            "tts_available" => Ok(serde_json::json!({ "available": false })),
-            "tts_speak" => Err(serde_json::json!("tts_unavailable")),
             _ => Ok(serde_json::Value::Null),
         }
     }

@@ -204,10 +204,10 @@ landing no ofrece APK: el endpoint de descarga del SaaS hace **redirect 302** a 
   la release rechaza el APK que lo lleve (paso «Check hardware permissions on the APK», sobre el
   manifiesto fusionado).
 - **Sin micrófono.** La app no declara `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` ni
-  `android.hardware.microphone` (ERPlora/app#124). El dictado del asistente lo reconoce el navegador y la
-  vista web de la app no reconoce voz, así que dentro de la app no se ofrece dictar y se dicta con el
-  micrófono del teclado del dispositivo (flujo `BASE-F94` del Hub). Lo comprueba
-  `src-tauri/tests/android_local_network.rs` en los dos manifiestos.
+  `android.hardware.microphone` (ERPlora/app#124). ERPlora solo recibe texto: para hablar, la persona usa
+  el micrófono del teclado del dispositivo (flujo `BASE-F93` del Hub), y la vista web de la app rechaza el
+  micrófono y la cámara a cualquier página. Lo comprueba `src-tauri/tests/android_local_network.rs` en los
+  dos manifiestos.
 
 ## Formularios de Play que dependen de un permiso
 
@@ -218,9 +218,8 @@ El micrófono, que la app ya no declara (ver «Sin micrófono»), deja un paso e
 
 - **Quitar el audio de *App content › Data safety*** (tipo **Audio › Voice or sound recordings**),
   cuando la primera versión sin micrófono sea la que está publicada en Play: mientras una versión
-  publicada lo declare, el formulario lo sigue contando. La política de privacidad ya dice que el dictado
-  lo reconoce el navegador o el dispositivo, y que en Chrome el audio lo recibe el servicio de
-  reconocimiento de voz de Google: no hay que cambiarla.
+  publicada lo declare, el formulario lo sigue contando. La política de privacidad ya no habla de dictado
+  ni de lectura en voz alta: no hay que cambiarla.
 
 ## La comprobación del instalador de Play (tablets preparadas)
 

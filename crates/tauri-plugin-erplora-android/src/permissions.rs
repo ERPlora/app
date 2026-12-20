@@ -149,8 +149,8 @@ mod tests {
         );
     }
 
-    /// wry hands the microphone and the position to WHATEVER page asks. The
-    /// origin check is `WebPermissionGate.kt` (and its JUnit tests), and it only bites if the plugin
+    /// wry hands the position, the microphone and the camera to WHATEVER page asks. The
+    /// guard is `WebPermissionGate.kt` (and its JUnit tests), and it only bites if the plugin
     /// puts it in front of wry's client: from `load` (which Tauri calls from wry's
     /// `on_webview_created`, after `setWebChromeClient`), through `post`, so it finds the client
     /// whatever that order becomes.
@@ -170,9 +170,9 @@ mod tests {
         assert!(
             load.contains("webView.post { WebPermissionGate.install(webView) }"),
             "the plugin never puts the origin check in front of wry's WebChromeClient: once granted, \
-             any page the window loads gets the microphone and the position"
+             any page the window loads gets the position, the microphone and the camera"
         );
-        // One domain on both halves: a hub the Rust side trusts must keep its microphone.
+        // One domain on both halves: a hub the Rust side trusts must keep its position.
         assert!(SHELL_LIB_RS.contains("const HUB_DOMAIN_SUFFIX: &str = \".erplora.com\";"));
         assert!(WEB_PERMISSION_GATE_KT.contains("const val DOMAIN = \"erplora.com\""));
         // And the install only reads wry's client where the WebView can hand it back:

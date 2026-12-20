@@ -5,9 +5,6 @@ const COMMANDS: &[&str] = &[
     "request_permissions",
     "leave_app",
     "open_app_settings",
-    "tts_available",
-    "tts_speak",
-    "tts_stop",
 ];
 
 fn main() {

@@ -114,11 +114,11 @@ const OPTIONAL_FEATURES: &[&str] = &[NFC_FEATURE, LOCATION_FEATURE, WIFI_FEATURE
 /// mDNS half of printer discovery; a till on Ethernet or mobile data works the same.
 const WIFI_FEATURE: &str = "android.hardware.wifi";
 
-/// What no manifest may declare: the microphone. Dictation is offered only where the browser
-/// itself recognises speech, and the app's web view does not, so the app never records. Declared
-/// anyway, Android lists the microphone among the app's permissions and the Google Play listing has
-/// to say the app collects audio. The feature only kept `RECORD_AUDIO` from hiding the app from
-/// devices without a microphone, so it goes with it.
+/// What no manifest may declare: the microphone. ERPlora only takes text (to talk, the person uses
+/// the keyboard's microphone), so the app never records. Declared anyway, Android lists the
+/// microphone among the app's permissions and the Google Play listing has to say the app collects
+/// audio. The feature only kept `RECORD_AUDIO` from hiding the app from devices without a
+/// microphone, so it goes with it.
 const MICROPHONE: &[&str] = &[
     "android.permission.RECORD_AUDIO",
     "android.permission.MODIFY_AUDIO_SETTINGS",

@@ -155,7 +155,7 @@ las dos (HUB_APP-F10).
    `device_context`, `forget_hub` y `shell_retry`; cualquier otra, también una que se añada mañana, contesta
    el error `not_the_linked_hub` sin ejecutarse. Sin negocio enlazado (instalación nueva, tras «Cambiar
    de negocio» o tras olvidar uno borrado) ninguna página maneja el equipo. Las órdenes del plugin de Android
-   (`plugin:erplora-android`: permisos, voz del sistema, salir, ajustes) pasan por la misma puerta, sin ninguna abierta
+   (`plugin:erplora-android`: permisos, salir, ajustes) pasan por la misma puerta, sin ninguna abierta
    (erplora-old/hub#2642), y también la del plugin de avisos `plugin:notification` (escuchar los toques;
    erplora-old/hub#2658). El plugin `plugin:app` de Tauri (la versión) no se puede poner tras la puerta, así que
    ningún juego concede su versión: el negocio enlazado la lee con `erplora_bridge_status`; de ese plugin solo
@@ -163,7 +163,7 @@ las dos (HUB_APP-F10).
 
 | Juego | Se aplica a | Puede | No puede |
 |---|---|---|---|
-| `default` | `https://*.erplora.com/*`: **cualquier subdominio** (los hubs de cualquier negocio, y también `www` y `pre`, que sirven el SaaS), `http://127.0.0.1:8787` y `:5173` (puertos de desarrollo que viajan en el binario de producción) **y la página incluida en la aplicación** | **Si además es el negocio enlazado (segunda puerta)**: todo el hardware (buscar, añadir, probar, imprimir, cajón, funciones, nombres, quitar), `device_context`, `forget_hub`, abrir enlace externo, guardar descarga, compartir un archivo, imprimir A4, avisos del sistema, escuchar los toques de los avisos y reclamar el de un aviso, la versión de la aplicación (`erplora_bridge_status`), la versión nueva de Google Play (`erplora_play_update*`, solo en esa copia), NFC, arranque automático y los permisos de Android, la voz del sistema, salir y sus ajustes. **Cualquier página del patrón**: los juegos básicos de Tauri, `core:default` menos `core:app`, del que solo queda la escucha (el botón Atrás de Android, HUB_APP-F28; erplora-old/hub#2658) | Las órdenes crudas del plugin de abrir ficheros; navegar la ventana; `plugin:app` (versión, erplora-old/hub#2658) |
+| `default` | `https://*.erplora.com/*`: **cualquier subdominio** (los hubs de cualquier negocio, y también `www` y `pre`, que sirven el SaaS), `http://127.0.0.1:8787` y `:5173` (puertos de desarrollo que viajan en el binario de producción) **y la página incluida en la aplicación** | **Si además es el negocio enlazado (segunda puerta)**: todo el hardware (buscar, añadir, probar, imprimir, cajón, funciones, nombres, quitar), `device_context`, `forget_hub`, abrir enlace externo, guardar descarga, compartir un archivo, imprimir A4, avisos del sistema, escuchar los toques de los avisos y reclamar el de un aviso, la versión de la aplicación (`erplora_bridge_status`), la versión nueva de Google Play (`erplora_play_update*`, solo en esa copia), NFC, arranque automático y los permisos de Android, salir y sus ajustes. **Cualquier página del patrón**: los juegos básicos de Tauri, `core:default` menos `core:app`, del que solo queda la escucha (el botón Atrás de Android, HUB_APP-F28; erplora-old/hub#2658) | Las órdenes crudas del plugin de abrir ficheros; navegar la ventana; `plugin:app` (versión, erplora-old/hub#2658) |
 | `onboarding` | `https://erplora.com/*` (el apex, el SaaS) y `127.0.0.1:8001` (desarrollo) | Solo `device_context` (identidad para iniciar sesión) y `forget_hub` | Todo el hardware, abrir enlaces, guardar, imprimir, avisos, NFC, permisos de Android, versión, actualizar desde Google Play |
 | `degraded` | Solo la página incluida en la aplicación (sin `remote`) | Añade solo `shell_retry` (comprobar la red y mover la ventana) | Nada más propio; hereda de `default` lo que ya tiene esa página |
 
@@ -172,7 +172,7 @@ Lo que esto significa de verdad:
 - El hardware **es del negocio enlazado**: otro negocio, `www`, `pre` o el bucle local pasan el patrón pero
   la segunda puerta les contesta `not_the_linked_hub`. Una página no se enlaza a sí misma: `?shell=1` solo
   enlaza cuando la ventana llega desde la página de entrada del SaaS (o es el negocio ya enlazado). Lo mismo los
-  permisos de Android, la voz del sistema y salir de la aplicación (erplora-old/hub#2642). Y escuchar los toques de los avisos y
+  permisos de Android y salir de la aplicación (erplora-old/hub#2642). Y escuchar los toques de los avisos y
   leer la versión (erplora-old/hub#2658). Lo que queda abierto: que un enlace `erplora://hub/…` acepta como destino
   también `www`/`pre` (erplora-old/hub#2645); ese enlace, si lleva a otro negocio, solo enlaza cuando la persona
   contesta «Abrir» en un diálogo del sistema (erplora-old/hub#2644). `[SEG]`
@@ -221,7 +221,6 @@ tests `tests/shell_surface.rs`, `app_update_channel.rs` y `notice_tap.rs`.
 | `plugin:erplora-android` `check_permissions` y `request_permissions` (solo el negocio enlazado, erplora-old/hub#2642) | `device-permission.ts`, `bridge-transport.ts`, SDK | ui `src/shell/device-notices.ts` (solo el de notificaciones) | F07, F08, F13 | PRINTING-F02 |
 | `plugin:erplora-android` `leave_app` (solo el negocio enlazado, erplora-old/hub#2642) | `router/back-closes-overlay.ts` | hub `base/frontend/lib/system-back.ts` | F28 | — |
 | `plugin:erplora-android` `open_app_settings` (solo el negocio enlazado, erplora-old/hub#2642) | `device-permission.ts` → Sistema | **nadie** | F08 | — |
-| `plugin:erplora-android` `tts_available`, `tts_speak` y `tts_stop` (solo el negocio enlazado; ronda 2026-11-04a) | `@erplora/ui` `nativeVoice.ts` (asistente, «Leer en voz alta») | ui `src/components/Assistant/nativeVoice.ts` | F33 | Asistente del Hub |
 | `plugin:notification` `register_listener` (solo el negocio enlazado, erplora-old/hub#2658) | `notice-tap.ts` vía `main.ts:339` | ui `src/shell/device-notices.ts` (`addPluginListener`) | F25 | HUB_SHELL-F67 |
 | `plugin:app` `version` (Tauri; solo la contestan las aplicaciones anteriores a erplora-old/hub#2658, en las nuevas ningún juego la concede) | `app-update.ts` | **nadie** | — | — |
 
@@ -263,7 +262,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F30 | Guardar una descarga | parcial | [workflow/salidas-y-actualizacion.md](workflow/salidas-y-actualizacion.md) |
 | HUB_APP-F31 | Saber que hay una versión nueva y actualizar | parcial | [workflow/salidas-y-actualizacion.md](workflow/salidas-y-actualizacion.md) |
 | HUB_APP-F32 | Lo que se escribe en la ventana no va al autocompletado del sistema (Android) | hecho | [workflow/permisos-y-avisos.md](workflow/permisos-y-avisos.md) |
-| HUB_APP-F33 | Leer en voz alta las respuestas del asistente con la voz del sistema (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
+| HUB_APP-F33 | Leer en voz alta las respuestas del asistente con la voz del sistema (Android) | no hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F34 | Poner en automático una impresora de red recién sacada de la caja | hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F35 | Preparar una tablet Android para entregarla y que arranque en ERPlora | parcial | [workflow/instalar-y-enlazar.md](workflow/instalar-y-enlazar.md) |
 | HUB_APP-F36 | Poner en marcha una impresora WiFi recién sacada de la caja (Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
