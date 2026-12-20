@@ -401,6 +401,52 @@ fn a_long_label_gives_up_double_width_before_it_wraps() {
     assert!(text.contains("Recogida Ana Martinez"), "and it is not lost:\n{text}");
 }
 
+/// **Command bytes a customer types into a dish note never reach the printer.** A customer orders
+/// from the table's QR with no session and types raw ESC/POS into a note: ESC p (open the drawer),
+/// GS V 1 (cut), ESC @ (reset). None of them may be executed. The renderer drops every control
+/// character but the line feed, so the chit it prints from the attack note is byte-for-byte the one
+/// it prints from the same note with those bytes already gone. The paper's own cut and styles are
+/// emitted as structure, not from the note, so they are untouched — proved here on both the paper
+/// without a profile (cp437) and the UTF-8 text paper, the two paths a note's text takes to bytes.
+#[test]
+fn control_bytes_in_a_note_never_reach_the_printer() {
+    let chit = |note: &str| {
+        json!({
+            "receipt_id": "K-1", "time": CHIT_TIME,
+            "items": [{ "name": "Cafe", "quantity": 1, "notes": note }],
+        })
+    };
+    let attack = chit("abre\u{1b}pcaja\u{1d}V1corta\u{1b}@");
+    // The same letters a cook reads, with only the control characters gone: the printable `p`,
+    // `V`, `1` and `@` that followed ESC/GS stay, they were never the command.
+    let clean = chit("abrepcajaV1corta@");
+
+    let cp437_attack = render_document(DocumentType::KitchenOrder, &attack).expect("valid");
+    assert_eq!(
+        cp437_attack,
+        render_document(DocumentType::KitchenOrder, &clean).expect("valid"),
+        "the note's control bytes are stripped: the attack chit matches the clean one byte for byte",
+    );
+    assert!(
+        !cp437_attack.windows(2).any(|w| w == [0x1b, 0x70]),
+        "ESC p (open the drawer), which the renderer never emits, is not on the paper",
+    );
+
+    let utf8 = super::text_mode::profile(PrintMode::Text, Encoding::Utf8, None, PaperWidth::Mm58);
+    let utf8_attack = render_document_with(DocumentType::KitchenOrder, &attack, Some(&utf8))
+        .expect("valid")
+        .bytes;
+    assert_eq!(
+        utf8_attack,
+        render_document_with(DocumentType::KitchenOrder, &clean, Some(&utf8)).expect("valid").bytes,
+        "the UTF-8 text path strips the control bytes too",
+    );
+    assert!(
+        !utf8_attack.windows(2).any(|w| w == [0x1b, 0x70]),
+        "no ESC p on the UTF-8 paper either",
+    );
+}
+
 /// **An à la carte chit prints the usual paper, byte for byte.** It is 99 % of the chits: breaking
 /// this is breaking the whole kitchen to fix a rare case.
 #[test]

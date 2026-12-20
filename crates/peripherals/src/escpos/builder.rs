@@ -353,6 +353,10 @@ impl EscposBuilder {
 pub(super) fn to_printable(txt: &str) -> String {
     let mut out = String::with_capacity(txt.len());
     for c in ComposingNormalizerBorrowed::new_nfc().normalize_iter(txt.chars()) {
+        // A control character a customer could type into a note is a printer command, not text.
+        if charset::is_droppable_control(c) {
+            continue;
+        }
         if let Some(plain) = charset::plain_typography(c) {
             out.push_str(plain);
             continue;
