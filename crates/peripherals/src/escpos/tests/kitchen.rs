@@ -447,6 +447,34 @@ fn control_bytes_in_a_note_never_reach_the_printer() {
     );
 }
 
+/// A tab or a carriage return between two words prints as a space in every text of the chit: the
+/// ones printed as they come (the table, the waiter, the dish) and the note, which wraps by words.
+/// A command typed into one of those direct fields is dropped as it is in a note.
+#[test]
+fn white_space_controls_keep_the_words_of_a_chit_apart() {
+    let chit = |gap: &str, command: &str| {
+        json!({
+            "receipt_id": "K-1", "time": CHIT_TIME,
+            "table": format!("Terraza{gap}2"),
+            "waiter": format!("Begoña{gap}Núñez{command}"),
+            "items": [{
+                "name": format!("Piña{gap}asada{command}"), "quantity": 1,
+                "notes": format!("sin{gap}cebolla"),
+            }],
+        })
+    };
+    let utf8 = super::text_mode::profile(PrintMode::Text, Encoding::Utf8, None, PaperWidth::Mm58);
+    for profile in [None, Some(&utf8)] {
+        let bytes = |data: &serde_json::Value| {
+            render_document_with(DocumentType::KitchenOrder, data, profile).expect("valid").bytes
+        };
+        let clean = bytes(&chit(" ", ""));
+        for gap in ["\t", "\r", "\u{0B}", "\u{0C}", "\u{85}"] {
+            assert!(bytes(&chit(gap, "\u{1b}\u{90}")) == clean, "{gap:?}, profile {profile:?}");
+        }
+    }
+}
+
 /// **An à la carte chit prints the usual paper, byte for byte.** It is 99 % of the chits: breaking
 /// this is breaking the whole kitchen to fix a rare case.
 #[test]

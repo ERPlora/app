@@ -280,3 +280,18 @@ fn a_receipt_does_not_grow_the_invoice_body() {
     assert!(!says(&lines, "FACTURA"), "{lines:#?}");
     assert!(!says(&lines, "B12345678") && !says(&lines, "Cuota"), "{lines:#?}");
 }
+
+/// An address pasted from another program separates its lines with a carriage return, alone or with
+/// a line feed: alone it prints as a space, and the pair is a single line break.
+#[test]
+fn a_pasted_address_keeps_its_words_apart_on_the_invoice() {
+    let invoice = |address: &str| {
+        let mut data = full_invoice();
+        data["customer_address"] = json!(address);
+        render_document(DocumentType::Invoice, &data).expect("valid")
+    };
+    let (space, line_break) = (invoice("Calle Mayor 1 Madrid"), invoice("Calle Mayor 1\nMadrid"));
+    assert!(space != line_break, "the address is on the paper");
+    assert!(invoice("Calle Mayor 1\rMadrid") == space);
+    assert!(invoice("Calle Mayor 1\r\nMadrid") == line_break);
+}

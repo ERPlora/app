@@ -3,7 +3,7 @@ use super::graphic::Strip;
 use super::locale::Locale;
 use super::profile::{PrintMode, PrintProfile};
 use super::{FISCAL_QR_SIDE_DOTS, LINE_WIDTH, QR_MODULE_DOTS};
-use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
+use icu_normalizer::DecomposingNormalizerBorrowed;
 use oem_cp::Cp437;
 use qrcode::{EcLevel, QrCode};
 
@@ -352,11 +352,7 @@ impl EscposBuilder {
 /// a separate combining character is first joined to its letter, so it prints the same.
 pub(super) fn to_printable(txt: &str) -> String {
     let mut out = String::with_capacity(txt.len());
-    for c in ComposingNormalizerBorrowed::new_nfc().normalize_iter(txt.chars()) {
-        // A control character a customer could type into a note is a printer command, not text.
-        if charset::is_droppable_control(c) {
-            continue;
-        }
+    for c in charset::clean(txt).chars() {
         if let Some(plain) = charset::plain_typography(c) {
             out.push_str(plain);
             continue;

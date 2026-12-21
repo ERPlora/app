@@ -21,26 +21,34 @@ pub(super) fn plain_typography(c: char) -> Option<&'static str> {
     })
 }
 
-/// A C0 or C1 control character that must never reach the printer. The printer reads `ESC`, `GS`,
-/// `FS` and the rest as the start of a command, so a control character in text a customer types —
-/// a dish note ordered from a table's QR with no session — would open the cash drawer, cut the
-/// paper or reset the printer. Only the line feed is kept: the layout breaks lines with it and
-/// uses nothing else (columns are aligned with spaces), so every other C0 (`0x00`–`0x1F`, the tab
-/// included) and every C1 (`0x80`–`0x9F`) is dropped. The printer's own commands are emitted apart
-/// from this text path, so dropping here never touches them.
-pub(super) fn is_droppable_control(c: char) -> bool {
-    c != '\n' && (c <= '\u{1F}' || ('\u{80}'..='\u{9F}').contains(&c))
+/// The text with no control character but the line feed, and an accent typed apart joined to its
+/// letter. The printer reads `ESC`, `GS`, `FS` and the rest as the start of a command, so a control
+/// character in text a customer types — a dish note ordered from a table's QR with no session —
+/// would open the cash drawer, cut the paper or reset the printer. The printer's own commands are
+/// emitted apart from this text path, so cleaning here never touches them.
+pub(super) fn clean(txt: &str) -> String {
+    let one_line_break = txt.replace("\r\n", "\n");
+    let printable = one_line_break.chars().filter_map(without_control);
+    ComposingNormalizerBorrowed::new_nfc().normalize_iter(printable).collect()
 }
 
-/// The text a profiled paper prints: an accent typed apart joined to its letter, typography made
-/// plain, control characters a customer could inject dropped, and the euro written `EUR` only where
-/// the paper cannot print `€`.
+/// What prints in the place of `c`: the line feed as it is, a space for the control characters that
+/// are white space, so the words around them stay apart, and nothing for the other C0
+/// (`0x00`–`0x1F`) and C1 (`0x80`–`0x9F`).
+fn without_control(c: char) -> Option<char> {
+    match c {
+        '\n' => Some(c),
+        '\t' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' => Some(' '),
+        '\0'..='\u{1F}' | '\u{80}'..='\u{9F}' => None,
+        _ => Some(c),
+    }
+}
+
+/// The text a profiled paper prints: [`clean`], typography made plain, and the euro written `EUR`
+/// only where the paper cannot print `€`.
 pub(super) fn normalize(txt: &str, euro_prints: bool) -> String {
     let mut out = String::with_capacity(txt.len());
-    for c in ComposingNormalizerBorrowed::new_nfc().normalize_iter(txt.chars()) {
-        if is_droppable_control(c) {
-            continue;
-        }
+    for c in clean(txt).chars() {
         match plain_typography(c) {
             Some(plain) => out.push_str(plain),
             None if c == '€' && !euro_prints => out.push_str("EUR"),
@@ -153,11 +161,26 @@ mod tests {
         assert!(printed.contains('\n'), "the line break stays: {printed:?}");
     }
 
-    /// The tab is dropped like any other control the layout never uses: columns are aligned with
-    /// spaces, never a tab stop, so a tab in free text would only shift a column the printer chose.
-    /// Only the line feed survives.
+    /// The control characters that are white space keep the words around them apart: each one
+    /// prints as a space. The line feed stays, and the carriage return of a Windows line break
+    /// goes with it instead of leaving a space at the end of the line.
     #[test]
-    fn the_tab_is_dropped_only_the_line_feed_survives() {
-        assert_eq!(normalize("a\tb\nc", true), "ab\nc");
+    fn a_control_character_that_is_white_space_prints_as_a_space() {
+        for blank in ['\t', '\r', '\u{0B}', '\u{0C}', '\u{85}'] {
+            assert_eq!(normalize(&format!("sin{blank}cebolla"), true), "sin cebolla", "{blank:?}");
+        }
+        assert_eq!(normalize("a\tb\nc", true), "a b\nc");
+        assert_eq!(normalize("Calle Mayor 1\r\nMadrid", true), "Calle Mayor 1\nMadrid");
+        assert_eq!(normalize("a\n\rb\r\r\nc", true), "a\n b \nc");
+    }
+
+    /// Cleaning the text leaves its letters alone, also an accent typed apart, and a control
+    /// character that is not white space still disappears without leaving a gap.
+    #[test]
+    fn accents_survive_the_cleaning_and_other_controls_leave_no_gap() {
+        assert_eq!(
+            normalize("pin\u{303}a\tjalapeño\u{90}s\r\nÁrbol\u{1b}", true),
+            "piña jalapeños\nÁrbol"
+        );
     }
 }
