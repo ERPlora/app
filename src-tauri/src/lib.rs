@@ -500,6 +500,12 @@ mod tests {
         let room = notify.find("app.erplora_android().make_room_for_notice()").expect("erplora_notify does not make room in the tray");
         let show = notify.find("notice_builder(&app,").expect("erplora_notify does not show the notice");
         assert!(room < show, "room is made after the notice is out: Android already dropped it");
+        for stop in ["return", "unwrap(", "expect(", "panic!"] {
+            assert!(
+                !notify[room..show].contains(stop),
+                "a tray that cannot make room stops the notice ({stop}): its failure must only be logged"
+            );
+        }
     }
 
     #[test]
