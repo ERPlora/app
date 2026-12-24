@@ -10,7 +10,6 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
-import app.tauri.plugin.Plugin
 import java.io.File
 
 /** A file the shell staged in the app's cache, and the name the person will see it under. */
@@ -24,7 +23,7 @@ class ShareFileArgs {
  * The system's share menu with a file. [PlayUpdateCommands] extends this class, so [ErploraAndroidPlugin] takes
  * it too. Only Rust calls it: it is in neither `build.rs` nor the default permissions.
  */
-abstract class ShareCommands(private val activity: Activity) : Plugin(activity) {
+abstract class ShareCommands(private val activity: Activity) : NoticeTrayCommands(activity) {
 
     private var sharing = false
     private var leftTheApp = false

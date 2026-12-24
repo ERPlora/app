@@ -43,6 +43,10 @@ type RememberNoticeAnswer = serde::de::IgnoredAny;
 #[cfg(target_os = "android")]
 type WatchNoticeTapsAnswer = serde::de::IgnoredAny;
 
+/// `makeRoomForNotice` resolves with no data (`invoke.resolve()` → `null`): read it as anything.
+#[cfg(target_os = "android")]
+type MakeRoomForNoticeAnswer = serde::de::IgnoredAny;
+
 /// The channel Kotlin calls back on when a tap waits for the page, under the key Kotlin reads.
 #[cfg(target_os = "android")]
 #[derive(Serialize)]
@@ -94,6 +98,22 @@ impl<R: Runtime> ErploraAndroid<R> {
             let _ = (id, path);
             Ok(())
         }
+    }
+
+    /// Takes the app's oldest notices out of the tray before a new one goes out: Android shows at
+    /// most 50 of one app and drops every new one past that without a word. Kotlin decides which,
+    /// by the time Android showed them. Off Android no tray stops a notice: there is nothing to do.
+    pub fn make_room_for_notice(&self) -> Result<(), Error> {
+        #[cfg(target_os = "android")]
+        {
+            return self
+                .0
+                .run_mobile_plugin::<MakeRoomForNoticeAnswer>("makeRoomForNotice", Empty {})
+                .map(|_| ())
+                .map_err(|e| Error::PluginInvoke(e.to_string()));
+        }
+        #[cfg(not(target_os = "android"))]
+        Ok(())
     }
 
     /// `on_tap` runs every time a tap on a notice waits for a page that already
@@ -266,8 +286,41 @@ mod tests {
         assert!(production.contains("handler: Channel::new("), "Rust hands Kotlin no channel to call back on");
     }
 
+    // ── Room in the tray for the next notice ─────────────────────────────────────────────────────
+    //
+    // Android shows at most 50 notices of one app and drops every new one past that without a word:
+    // a tablet nobody cleared stopped telling the kitchen its new orders. Before each notice the
+    // oldest leave the tray; Kotlin decides which (by the time Android showed them) and Rust asks for
+    // it by a name the compiler does not see.
+
     #[test]
-    fn no_page_can_write_down_a_notice_nor_watch_the_taps() {
+    fn kotlin_makes_room_in_the_tray_under_the_name_rust_calls() {
+        const COMMANDS_KT: &str = include_str!("../android/src/main/java/com/erplora/android/NoticeTrayCommands.kt");
+        const TRAY_KT: &str = include_str!("../android/src/main/java/com/erplora/android/NoticeTray.kt");
+        let code = without_kotlin_comments(COMMANDS_KT);
+        let command = "fun makeRoomForNotice(invoke: Invoke)";
+        let before = code.split(command).next().unwrap_or_default();
+        assert!(before.trim_end().ends_with("@Command"), "Kotlin makeRoomForNotice is not a @Command");
+        let body = code.split(command).nth(1).expect("no Kotlin makeRoomForNotice");
+        let body = body.split("\n    }").next().unwrap_or_default();
+        assert!(body.contains("NoticeTray.makeRoom(activity)"), "makeRoomForNotice does not make room in the tray");
+        let share = without_kotlin_comments(SHARE_COMMANDS_KT);
+        assert!(
+            share.contains("abstract class ShareCommands(private val activity: Activity) : NoticeTrayCommands(activity)"),
+            "the plugin no longer inherits the command that makes room in the tray"
+        );
+        let tray = without_kotlin_comments(TRAY_KT);
+        for literal in ["manager.activeNotifications", "it.postTime", "manager.cancel(notice.tag, notice.id)"] {
+            assert!(tray.contains(literal), "{literal} is not in NoticeTray.makeRoom — the tray would fill up again");
+        }
+        assert!(
+            production_rust().contains("run_mobile_plugin::<MakeRoomForNoticeAnswer>(\"makeRoomForNotice\", Empty {})"),
+            "Rust no longer asks Kotlin to make room in the tray by the name Kotlin answers to"
+        );
+    }
+
+    #[test]
+    fn no_page_can_write_down_a_notice_watch_the_taps_nor_empty_the_tray() {
         // Only Rust calls them: a command in `build.rs` gets an `allow-*` permission a capability
         // could grant, and a page that wrote down screens could send a tap anywhere.
         let build = include_str!("../build.rs");
@@ -279,6 +332,9 @@ mod tests {
             "watch_notice_taps",
             "watch-notice-taps",
             WATCH_NOTICE_TAPS_COMMAND,
+            "make_room_for_notice",
+            "make-room-for-notice",
+            "makeRoomForNotice",
         ] {
             assert!(!build.contains(name), "build.rs declares {name}");
             assert!(!permissions.contains(name), "the default permissions grant {name}");

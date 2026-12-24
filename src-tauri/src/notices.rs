@@ -33,6 +33,10 @@ pub(crate) fn erplora_notify(app: tauri::AppHandle, title: String, body: String,
         use tauri_plugin_erplora_android::ErploraAndroidExt as _;
         // Before the notice is out: a tap right after it must find its screen.
         remember_notice_target(id, path.as_deref(), |id, path| app.erplora_android().remember_notice(id, path));
+        // Android drops every notice past 50 of one app; a tray that keeps its old ones only risks this one.
+        if let Err(e) = app.erplora_android().make_room_for_notice() {
+            log::warn!("notice: the oldest notices could not leave the tray ({e})");
+        }
         if let Err(e) = notice_builder(&app, &title, &body, id, path.as_deref()).show() {
             eprintln!("notify: the platform could not show «{title}» ({e}) — carrying on");
         }

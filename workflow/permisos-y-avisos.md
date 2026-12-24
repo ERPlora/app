@@ -96,13 +96,19 @@ Pasos:
 3. La aplicación muestra el aviso del sistema: Windows, con un enlace propio para poder abrirlo desde el
    Centro de actividades; macOS y Linux, esperando el clic; Android, por el plugin de notificaciones,
    después de **apuntar en el dispositivo a qué pantalla lleva ese número** (los últimos 50 avisos), porque
-   el plugin no guarda el aviso en el toque (ERPlora/hub#1039).
+   el plugin no guarda el aviso en el toque (ERPlora/hub#1039), y de **retirar de la bandeja los avisos más
+   antiguos de ERPlora** (por la hora en que Android los mostró) si ya hay 40: Android deja de mostrar los
+   avisos de una app a partir de 50 sin decir nada, y una tableta que nadie vacía se quedaba sin avisos de
+   las comandas nuevas (ERPlora/hub#4359).
 Entra: título, cuerpo, número (si cabe en 32 bits) y ruta (solo pantallas del propio hub).
 Sale: la notificación; en Android, con la silueta blanca del logotipo de ERPlora en la barra de estado y en la
-bandeja, no con la «i» genérica de Android (ERPlora/app#96). **Nunca falla hacia arriba**: permiso negado o plataforma que no puede mostrarla se pierde sin rastro y la comanda o la cita siguen. Un número fuera de rango no impide el aviso, solo le quita su destino.
-Si falla: un navegador sin aplicación no tiene aviso del sistema. Sin permiso negado no hay otra señal que
+bandeja, no con la «i» genérica de Android (ERPlora/app#96). En Android la bandeja guarda como mucho los 40
+avisos más recientes de ERPlora: **el nuevo siempre sale** y se va el más antiguo; el resumen del grupo que
+añade Android no se toca. **Nunca falla hacia arriba**: permiso negado o plataforma que no puede mostrarla se pierde sin rastro y la comanda o la cita siguen. Un número fuera de rango no impide el aviso, solo le quita su destino.
+Si falla: un navegador sin aplicación no tiene aviso del sistema. Si Android no deja retirar los avisos viejos,
+el nuevo sale igual, y solo se pierde si la bandeja ya tenía los 50. Sin permiso negado no hay otra señal que
 el que el aviso no sale (la fila «Los avisos están desactivados» de Sistema lo cuenta).
-Implicados: HUB-F60, HUB_SHELL-F64, HUB_SHELL-F65, HUB_SHELL-F66, KITCHEN-F05
+Implicados: HUB-F60, HUB_SHELL-F64, HUB_SHELL-F65, HUB_SHELL-F66, KITCHEN-F05, KITCHEN-F16
 QA: qa-hub-restaurant §7.08
 
 ### HUB_APP-F25 Tocar un aviso

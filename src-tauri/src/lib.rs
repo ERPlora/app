@@ -493,6 +493,22 @@ mod tests {
     }
 
     #[test]
+    fn on_android_the_shell_makes_room_in_the_tray_before_each_notice() {
+        // Android drops every notice past 50 of one app without a word: without this line a tablet
+        // nobody cleared stops telling the kitchen its new orders.
+        let notify = body_of(code_of(include_str!("notices.rs")), "fn erplora_notify(");
+        let room = notify.find("app.erplora_android().make_room_for_notice()").expect("erplora_notify does not make room in the tray");
+        let show = notify.find("notice_builder(&app,").expect("erplora_notify does not show the notice");
+        assert!(room < show, "room is made after the notice is out: Android already dropped it");
+        for stop in ["return", "unwrap(", "expect(", "panic!"] {
+            assert!(
+                !notify[room..show].contains(stop),
+                "a tray that cannot make room stops the notice ({stop}): its failure must only be logged"
+            );
+        }
+    }
+
+    #[test]
     fn the_app_wires_the_linked_hub_gate() {
         // The gate and the link are only as good as their call sites: each of these lines going
         // missing hands the device back to every page under erplora.com.
