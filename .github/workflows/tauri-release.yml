@@ -471,9 +471,9 @@ jobs:
 
       # The permissions, READ OFF THE APK. It is the only place the MERGED manifest
       # exists: the Rust tests check the two source manifests, but that the merger really folds
-      # them together is only visible here. Without ACCESS_LOCAL_NETWORK Android blocks the LAN
-      # BELOW the API: the 9100 sweep times out, no error — it installs, starts and finds no
-      # printer, and nobody reports it.
+      # them together is only visible here. A wrong local network declaration makes Android block
+      # the LAN BELOW the API: the 9100 sweep times out, no error — it installs, starts and finds
+      # no printer, and nobody reports it.
       - name: Check hardware permissions on the APK
         run: |
           set -euo pipefail
@@ -484,7 +484,6 @@ jobs:
           for P in android.permission.INTERNET \
                    android.permission.ACCESS_NETWORK_STATE \
                    android.permission.CHANGE_WIFI_MULTICAST_STATE \
-                   android.permission.ACCESS_LOCAL_NETWORK \
                    android.permission.POST_NOTIFICATIONS \
                    android.permission.BLUETOOTH_CONNECT \
                    android.permission.NFC \
@@ -517,6 +516,24 @@ jobs:
           # Same risk with Wi-Fi: CHANGE_WIFI_MULTICAST_STATE implies `android.hardware.wifi`.
           echo "$BADGING" | grep -qE "uses-feature-not-required: ?name='android.hardware.wifi'" \
             || { echo "::error::the APK REQUIRES android.hardware.wifi — Play would hide it from devices without Wi-Fi"; echo "$BADGING" | grep -i wifi; exit 1; }
+          # 🔴 ACCESS_LOCAL_NETWORK follows the targetSdk. Below 37, Android 17 grants the local network
+          # on its own to an app with INTERNET, but only if the manifest does NOT declare it: declared,
+          # nobody grants it and every network printer times out. From 37 on it has to be declared.
+          # Only a release APK says it: Tauri's Android library declares it in every DEBUG build.
+          TARGET_SDK=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" <<<"$BADGING")
+          [ -n "$TARGET_SDK" ] || { echo "::error::the APK says no targetSdkVersion"; exit 1; }
+          LOCAL_NETWORK=no
+          if grep -q "name='android.permission.ACCESS_LOCAL_NETWORK'" <<<"$PERMISSIONS"; then
+            LOCAL_NETWORK=yes
+          fi
+          if [ "$TARGET_SDK" -lt 37 ] && [ "$LOCAL_NETWORK" = yes ]; then
+            echo "::error::the APK targets API $TARGET_SDK and declares ACCESS_LOCAL_NETWORK — on Android 17 that blocks every network printer"
+            exit 1
+          fi
+          if [ "$TARGET_SDK" -ge 37 ] && [ "$LOCAL_NETWORK" = no ]; then
+            echo "::error::the APK targets API $TARGET_SDK and does NOT declare ACCESS_LOCAL_NETWORK — Android blocks the LAN for it"
+            exit 1
+          fi
 
       # Both or red: `if-no-files-found: error` below only fires when NEITHER is there.
       - name: Stage artifacts

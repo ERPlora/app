@@ -34,8 +34,11 @@
 //!
 //! Why loudly, and not "it will be obvious": asking for a permission the merged manifest never
 //! declared is not answered with a dialog. Android answers DENIED immediately, forever, without
-//! showing the user anything. The till would then say "grant local network access to ERPlora in
-//! your device settings" and send the user looking for a toggle that does not exist.
+//! showing the user anything, and the till would send the user looking in the device settings for
+//! a toggle that does not exist.
+//!
+//! The local network permission is the one that goes the other way: below targetSdk 37 declaring
+//! it is the bug, because it takes away the grant Android 17 makes on its own.
 
 mod xml;
 
@@ -47,14 +50,13 @@ use xml::without_comments;
 /// Everything the merged manifest must declare for the till to reach a network printer and tell
 /// the kitchen about it.
 ///
-/// `INTERNET` is in the list even though Tauri's template writes it: on Android 16 and below it is
-/// also what implicitly allowed the LAN, which is precisely why losing the rest of this list stays
-/// invisible until someone installs the till on a newer device.
+/// `INTERNET` is in the list even though Tauri's template writes it: it is also what gives the app
+/// the local network while it targets an API below 37, on every Android. `ACCESS_LOCAL_NETWORK` is
+/// not in the list: whether it may be declared depends on the targetSdk ([`SDK_LOCAL_NETWORK`]).
 const REQUIRED: &[&str] = &[
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.CHANGE_WIFI_MULTICAST_STATE",
-    "android.permission.ACCESS_LOCAL_NETWORK",
     "android.permission.POST_NOTIFICATIONS",
     // Bluetooth Classic SPP printing. Runtime permission since API 31, and
     // the same silent failure as the LAN one: without it the bonded list is empty and the till
@@ -125,8 +127,23 @@ const MICROPHONE: &[&str] = &[
     "android.hardware.microphone",
 ];
 
+/// Android 17's local network permission. Unlike everything in [`REQUIRED`], whether a manifest may
+/// declare it depends on the app's targetSdk: see [`SDK_LOCAL_NETWORK`].
+const LOCAL_NETWORK: &str = "android.permission.ACCESS_LOCAL_NETWORK";
+
+/// The targetSdk from which Android blocks the local network unless the app declares and asks for
+/// [`LOCAL_NETWORK`]. Below it, Android 17 grants the permission on its own to every app with
+/// `INTERNET` — but only to an app that does NOT declare it: declared, it becomes one more runtime
+/// permission that nobody granted, and every printer on the LAN times out. Measured on a tablet
+/// with Android 17: apps at targetSdk 36 that declare only `INTERNET` hold it granted, the ones that
+/// also declare it (this till among them) hold it denied.
+const SDK_LOCAL_NETWORK: u32 = 37;
+
 /// The manifest of the generated Android project — the one a lost file makes `android init` rewrite.
 const APP_MANIFEST: &str = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+
+/// The build script of the generated Android project, where the app's targetSdk is set.
+const APP_BUILD_SCRIPT: &str = include_str!("../gen/android/app/build.gradle.kts");
 
 /// The release job, the only place where the *merged* manifest of a real APK can be read back.
 const RELEASE_WORKFLOW: &str = include_str!("../../.github/workflows/tauri-release.yml");
@@ -251,6 +268,82 @@ fn the_permissions_also_live_where_regenerating_the_project_cannot_reach_them() 
             "{permission} is missing from the plugin manifest, so a regenerated gen/android would \
              ship without it.\nDeclared right now: {declared:?}"
         );
+    }
+}
+
+// ── The local network permission follows the targetSdk ──────────────────────────────────────────
+
+/// The `targetSdk = N` a Gradle build script sets, read from a live line (a commented one does
+/// not count).
+fn target_sdk_of(script: &str) -> Option<u32> {
+    script
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("targetSdk = "))
+        .and_then(|value| value.trim().parse().ok())
+}
+
+#[test]
+fn the_target_sdk_is_read_off_a_live_line_of_the_build_script() {
+    let script = "    defaultConfig {\n        // targetSdk = 99\n        targetSdk = 37\n    }\n";
+    assert_eq!(target_sdk_of(script), Some(37));
+    assert_eq!(target_sdk_of("// targetSdk = 99\n"), None);
+    assert!(target_sdk_of(APP_BUILD_SCRIPT).is_some(), "gen/android/app/build.gradle.kts sets no targetSdk");
+}
+
+#[test]
+fn the_local_network_permission_is_declared_only_once_the_app_targets_android_17() {
+    let target = target_sdk_of(APP_BUILD_SCRIPT).expect("gen/android/app/build.gradle.kts sets no targetSdk");
+    let plugin = fs::read_to_string(plugin_manifest_path()).expect("the plugin manifest");
+    for (label, manifest) in [("gen/android", APP_MANIFEST), ("plugin", plugin.as_str())] {
+        let declared = declared_permissions(manifest).iter().any(|p| p == LOCAL_NETWORK);
+        if target < SDK_LOCAL_NETWORK {
+            assert!(
+                !declared,
+                "the {label} manifest declares {LOCAL_NETWORK} while the app targets API {target}. \
+                 Android 17 grants the local network on its own to an app below API \
+                 {SDK_LOCAL_NETWORK} only if it does NOT declare it: declared, nobody grants it and \
+                 every network printer times out («the printer does not answer»)"
+            );
+        } else {
+            assert!(
+                declared,
+                "the app targets API {target} and the {label} manifest does not declare \
+                 {LOCAL_NETWORK}: from API {SDK_LOCAL_NETWORK} on, Android blocks the local network \
+                 unless the app declares the permission and asks for it"
+            );
+        }
+    }
+}
+
+/// How the release step tells an APK with the wrong local network declaration for its targetSdk:
+/// the two refusals, word for word.
+const REFUSE_LOCAL_NETWORK_BELOW_17: &str =
+    r#"if [ "$TARGET_SDK" -lt 37 ] && [ "$LOCAL_NETWORK" = yes ]; then"#;
+const REFUSE_NO_LOCAL_NETWORK_FROM_17: &str =
+    r#"if [ "$TARGET_SDK" -ge 37 ] && [ "$LOCAL_NETWORK" = no ]; then"#;
+
+#[test]
+fn the_release_build_checks_the_local_network_permission_against_the_target_sdk() {
+    // The merged manifest is the one that counts, and a library the app links could fold the
+    // permission back in: only the APK can say what really ships.
+    let checked = permissions_checked_on_the_apk();
+    assert!(
+        !checked.iter().any(|p| p == LOCAL_NETWORK),
+        "the release job requires {LOCAL_NETWORK} on every APK, also below API {SDK_LOCAL_NETWORK}, \
+         where declaring it is what blocks the printers"
+    );
+    let step = hardware_check_step();
+    assert!(
+        step.contains(r#"TARGET_SDK=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" <<<"$BADGING")"#),
+        "the release job never reads the targetSdk off the built APK"
+    );
+    for refusal in [REFUSE_LOCAL_NETWORK_BELOW_17, REFUSE_NO_LOCAL_NETWORK_FROM_17] {
+        let body = step
+            .split(refusal)
+            .nth(1)
+            .and_then(|rest| rest.split("\n          fi\n").next())
+            .unwrap_or_else(|| panic!("the release job never checks: {refusal}"));
+        assert!(body.contains("exit 1"), "the release job sees `{refusal}` and publishes anyway");
     }
 }
 

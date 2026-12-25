@@ -355,6 +355,16 @@ mod test_support {
         dir
     }
 
+    /// One of the app's source files without its tests: the code the wiring checks read.
+    pub(crate) fn code_of(source: &str) -> &str {
+        source.split("\n#[cfg(test)]\n").next().unwrap_or_default()
+    }
+
+    /// The body of the item that starts with `start` in `code`, up to its closing brace.
+    pub(crate) fn body_of<'a>(code: &'a str, start: &str) -> &'a str {
+        code.split(start).nth(1).unwrap_or_default().split("\n}\n").next().unwrap_or_default()
+    }
+
     pub(crate) fn app_with_kept_tap() -> tauri::App<tauri::test::MockRuntime> {
         use tauri::Manager;
         let app = tauri::test::mock_builder()
@@ -369,17 +379,7 @@ mod test_support {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::app_with_kept_tap;
-
-    /// One of the app's source files without its tests: the code the wiring checks below read.
-    fn code_of(source: &str) -> &str {
-        source.split("\n#[cfg(test)]\n").next().unwrap_or_default()
-    }
-
-    /// The body of the item that starts with `start` in `code`, up to its closing brace.
-    fn body_of<'a>(code: &'a str, start: &str) -> &'a str {
-        code.split(start).nth(1).unwrap_or_default().split("\n}\n").next().unwrap_or_default()
-    }
+    use crate::test_support::{app_with_kept_tap, body_of, code_of};
 
     // On Windows a click on a notice — on screen or later in the Action Center, with the
     // app open or closed — comes back as a launch of the app with the notice's link.

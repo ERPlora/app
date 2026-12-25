@@ -49,11 +49,13 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <!-- Local Network Protection (Android 17 / API 37). A RUNTIME permission: declaring it is
-         only what makes it possible to ask for it — `ErploraAndroidPlugin.requestPermissions`
-         does the asking. Without the declaration the request is answered DENIED with no dialog,
-         forever, and the user is told to grant something the settings screen never offers. -->
-    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- 🔴 No ACCESS_LOCAL_NETWORK while the app targets API 36, on purpose. Android 17 grants the
+         local network on its own to an app below API 37 that has INTERNET, but only if its
+         manifest does NOT declare the permission: declared, it is one more runtime permission
+         nobody granted, and every network printer times out. Android still counts it as requested
+         on the app's behalf, so the shell can ask for it when an older install is left without it.
+         From API 37 on it has to be declared and asked for; `android_local_network.rs` fails the
+         build in either direction. -->
 
     <!-- Telling the kitchen an order came in when nobody is looking at the screen. Runtime
          permission since Android 13 (API 33). -->
@@ -61,9 +63,9 @@
 
     <!-- Bluetooth Classic SPP printing: listing the BONDED printers and
          opening the RFCOMM socket. A RUNTIME permission since Android 12 (API 31); without the
-         declaration the request is answered DENIED with no dialog, forever — same trap as
-         ACCESS_LOCAL_NETWORK above. No BLUETOOTH_SCAN on purpose: pairing happens in Android's
-         own settings, the till only reads the bonded list. -->
+         declaration the request is answered DENIED with no dialog, forever. No BLUETOOTH_SCAN
+         on purpose: pairing happens in Android's own settings, the till only reads the bonded
+         list. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- The pre-12 spelling, install-time. `maxSdkVersion` keeps it out of the merged manifest

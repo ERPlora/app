@@ -13,7 +13,9 @@ import android.os.Build
  *  - `ACCESS_LOCAL_NETWORK` (API 37): blocks **all** traffic to the LAN, below the API (it reaches
  *    raw sockets, not only mDNS). Without it, the sweep of port 9100 is 254 **timeouts**, not
  *    errors: impossible to tell from «this venue has no printers». Verified on the API 37 emulator
- *    — `discover_printers` returned `[]` without the slightest complaint.
+ *    — `discover_printers` returned `[]` without the slightest complaint. While the app targets an
+ *    API below 37 the manifest does not declare it and Android 17 grants it on its own; it is
+ *    still on this list so an install that lost it (an older version declared it) can ask again.
  *
  * Asking for a permission the version does not know is worse than not asking: on some
  * manufacturers it leaves the dialog hanging. That is why the list is COMPUTED, not written out.
