@@ -20,8 +20,9 @@ Pasos:
    Android 17 la red local y el Bluetooth son el mismo grupo, «Dispositivos cercanos»: concedido uno, Android
    no vuelve a preguntar por el otro); si dice «ahora no» a la frase, no se vuelve a pedir sola.
    En Android 12 a 16 no hay frase para Bluetooth.
-4. La aplicación solo pide lo que la operación va a usar (el cajón y el tique piden red local o
-   Bluetooth según el identificador de la impresora; los avisos, notificaciones). El micrófono no lo pide
+4. La aplicación solo pide lo que la operación va a usar (el cajón y el tique de una impresora Bluetooth
+   piden Bluetooth; la red local no la piden nunca el cajón ni el tique, sino buscar impresoras y darle la WiFi
+   a una impresora; los avisos, notificaciones). El micrófono no lo pide
    nunca: ERPlora solo recibe texto y, para hablar, la persona usa el micrófono del teclado del dispositivo
    (BASE-F93).
 Entra: la operación y la lista de permisos que Android conoce en esta versión: notificaciones desde la 13
@@ -78,7 +79,7 @@ Implicados: HUB_SHELL-F68, HUB_SHELL-F139, HUB_SHELL-F140
 QA: qa-hub-android Fase 2
 
 ### HUB_APP-F09 Red local en ordenador (macOS y Windows)
-Estado: parcial — en macOS 15 la aplicación no puede saber si el permiso se negó: la búsqueda vuelve vacía y la pantalla dice «No se encontraron impresoras de red…» en vez de «dale permiso a la app»
+Estado: parcial — en macOS 15 la aplicación no puede saber si el permiso se negó: la búsqueda vuelve vacía y la pantalla dice que no ha encontrado ninguna impresora (PRINTING-F02) en vez de «dale permiso a la app»
 Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:

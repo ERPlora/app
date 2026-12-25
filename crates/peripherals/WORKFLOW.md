@@ -66,19 +66,18 @@ Ya contrastada en `.claude/agents/qa-hub-restaurant.md` §2 y su sección de har
 ## Pantallas
 
 Este crate **no tiene pantallas propias**. Lo que hace se ve en la pantalla «Impresoras» del módulo
-Impresión (lista de impresoras de la red, desplegable «Rol», «Probar», «Añadir impresora por IP»,
-«Re-escanear») y en el papel. Cada flujo de abajo dice en `Pantalla:` cuál es la del módulo, o
+Impresión (PRINTING-F02 y PRINTING-F03 de `ERPlora/hub`) y en el papel. Cada flujo de abajo dice en `Pantalla:` cuál es la del módulo, o
 `ninguna` cuando es algo que ocurre sin que nadie pulse nada.
 
 ## Flujos
 
 ### HUB_PERIPHERALS-F01 Buscar impresoras en la red
 Estado: hecho
-Actor: administrador, responsable, empleado
+Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
-1. En la aplicación instalada, abre **Impresión → Impresoras**: la búsqueda arranca sola
-   («Escaneando…»). «Re-escanear» la repite.
+1. En la aplicación instalada, la búsqueda la lanza la lupa «Buscar impresoras» de **Impresión → Impresoras**
+   (PRINTING-F02): no se hace sola al abrir la pantalla. «Buscar otra vez» la repite.
 2. La aplicación mira tres cosas a la vez: quién se anuncia en la red como impresora (mDNS), quién
    contesta en el puerto 9100 en las 254 direcciones de la red de este dispositivo (los tres
    primeros números de su dirección, de .1 a .254) y qué impresoras dicen su MAC cuando se les

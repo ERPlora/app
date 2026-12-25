@@ -6,10 +6,11 @@ Prefijo: HUB_APP
 
 ### HUB_APP-F13 Buscar impresoras
 Estado: parcial — con el permiso de Bluetooth negado o el Bluetooth apagado las impresoras Bluetooth no salen y nada dice por qué (`lib.rs:1514-1520`); en macOS 15 una red local negada se ve como «no hay impresoras»
-Actor: administrador, responsable, empleado
+Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
-1. Abre **Impresión › Impresoras**: la búsqueda arranca sola; «Re-escanear» la repite.
+1. La búsqueda la lanza la lupa «Buscar impresoras» de **Impresión › Impresoras** (PRINTING-F02): no se hace
+   sola al abrir la pantalla. «Buscar otra vez» la repite.
 2. En Android 17, si a la aplicación le falta la red local, se la pide a Android antes de buscar (HUB_APP-F07);
    con ella concedida, que es lo normal, no pregunta nada.
 3. La aplicación junta **una sola lista** de cuatro orígenes: la red (mDNS y barrido del 9100), las
@@ -26,12 +27,10 @@ nombre `<nombre>.local`); los tres son opcionales y no cambian los campos de sie
 contestó al 9100 sale sin ellos y con `category: "unknown"`: una candidata, no una térmica comprobada.
 Las Bluetooth salen siempre sin clasificar: se ofrecen las emparejadas cuyo nombre o clase parecen
 impresora. Un fallo de Bluetooth o de CUPS **no estropea** la mitad de red, pero tampoco se dice: la lista sale sin ellas.
-Si falla: sin permiso de red local la búsqueda **no se hace** y devuelve «bloqueada» en vez de una lista
-vacía: «ERPlora no ha podido buscar en esta red: el sistema no le ha dado permiso…». Con permiso y sin
-nada: el módulo Impresión dice «No se encontraron impresoras de red (puerto 9100) en esta subred.» (la frase
-«No se ha encontrado ninguna impresora en esta red…» del hub no la llama nadie; lo dicho en HUB_APP-F09 para macOS). En el
+Si falla: sin permiso de red local la búsqueda **no se hace** y contesta `local_network_permission_denied` en
+vez de una lista vacía; con permiso y sin nada, la lista sale vacía (lo dicho en HUB_APP-F09 para macOS). Lo que
+dice la pantalla en cada caso, también desde un navegador, está en PRINTING-F02. En el
 emulador de Android el barrido recorre la red del emulador y no encuentra nada: no es un defecto (QA).
-Desde un navegador: «Desde el navegador, este dispositivo no puede llegar a las impresoras…».
 Implicados: HUB-F196, HUB_PERIPHERALS-F01, HUB_PERIPHERALS-F04, PRINTING-F02, REC_ALTA-F17
 QA: qa-hub §8, qa-hub-android Fase 3
 
@@ -44,7 +43,7 @@ Pasos:
 2. Escribe la dirección IPv4 de la hoja de configuración de la impresora y el puerto (9100).
 3. Pulsa «Añadir y probar»: la aplicación se conecta (3 s de plazo) y **solo si contesta** la guarda.
 4. Sale en la lista y la hoja de prueba sale por ella (HUB_APP-F20).
-Entra: `host` y `puerto`. No pide la red local: la pide la búsqueda, que arranca sola al abrir Impresoras
+Entra: `host` y `puerto`. No pide la red local: la pide la búsqueda, al pulsar la lupa «Buscar impresoras»
 (HUB_APP-F13).
 Sale: la impresora marcada «escrita a mano»: las siguientes búsquedas la siguen listando aunque el barrido
 no la vea (otra subred, wifi aislada, mDNS bloqueado).
