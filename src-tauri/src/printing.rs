@@ -235,12 +235,8 @@ mod tests {
 
     #[test]
     fn a_switched_off_network_printer_is_an_error_for_whoever_printed() {
-        // A port nobody listens on any more: a printer that is off.
-        let port = {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a free port");
-            listener.local_addr().expect("its address").port()
-        };
-        let target = print_target::NetworkTarget { host: "127.0.0.1".into(), port };
+        let off = crate::test_support::NOBODY_LISTENS;
+        let target = print_target::NetworkTarget { host: off.ip().to_string(), port: off.port() };
 
         let printed = tauri::async_runtime::block_on(print_to_network(
             &state("switched-off").queue,

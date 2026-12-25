@@ -5,6 +5,7 @@
 //! retries) and `registry` (the watchdog's probe) all talk over the same socket. `#[cfg(test)]`: none
 //! of it reaches the binary.
 
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -146,12 +147,49 @@ fn target_of(listener: &TcpListener) -> NetworkTarget {
     NetworkTarget { host: addr.ip().to_string(), port: addr.port() }
 }
 
-/// A loopback target **nobody** listens on: a printer that is off. Port 1 is privileged and closed
-/// on any development or CI machine.
+/// A loopback address **nobody** listens on, and nobody can start listening on, while the tests
+/// run: a device that is not there. Port 1 is closed on any development or CI machine, and it lies
+/// below the range the system picks from for a `bind(…:0)` or for the near end of a connection, so
+/// no test running alongside is ever handed it. A port bound and let go of is handed straight back
+/// out.
+pub(crate) const NOBODY_LISTENS: SocketAddr =
+    SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1));
+
+/// A printer that is off: its target is [`NOBODY_LISTENS`].
 pub(crate) fn unreachable_target() -> NetworkTarget {
     NetworkTarget {
-        host: "127.0.0.1".into(),
-        port: 1,
+        host: NOBODY_LISTENS.ip().to_string(),
+        port: NOBODY_LISTENS.port(),
+    }
+}
+
+/// A printer that is switched off but keeps its address. The socket is bound, so no other
+/// socket can take the port, yet it does not listen, so no connect gets through (Linux
+/// refuses it, macOS drops the SYN) — what a powered-off printer on the LAN does. `switch_on`
+/// listens on that same socket, so the port never goes back to the OS in between.
+pub(crate) struct SwitchedOffPrinter {
+    socket: tokio::net::TcpSocket,
+    pub(crate) addr: SocketAddr,
+    pub(crate) target: NetworkTarget,
+}
+
+impl SwitchedOffPrinter {
+    pub(crate) fn new() -> Self {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = socket.local_addr().unwrap();
+        Self {
+            socket,
+            addr,
+            target: NetworkTarget {
+                host: addr.ip().to_string(),
+                port: addr.port(),
+            },
+        }
+    }
+
+    pub(crate) fn switch_on(self) -> TcpListener {
+        self.socket.listen(16).expect("listen on the reserved port")
     }
 }
 
@@ -380,4 +418,49 @@ pub(crate) fn temp_registry(name: &str) -> crate::registry::DeviceRegistry {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     crate::registry::DeviceRegistry::load(dir.join("devices.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::net::TcpStream;
+
+    use super::*;
+
+    /// Nothing answers at the address of a device that is not there, and no socket of a test
+    /// running alongside can be handed its port: the system never picks one below 1024.
+    #[tokio::test]
+    async fn the_address_of_a_device_that_is_not_there_refuses_and_is_never_handed_out() {
+        assert!(NOBODY_LISTENS.port() < 1024, "{NOBODY_LISTENS} is a port the system hands out");
+
+        let connected =
+            tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(NOBODY_LISTENS)).await;
+
+        assert!(matches!(connected, Ok(Err(_))), "nothing may answer there, got {connected:?}");
+    }
+
+    /// The switched-off printer is a real off printer AND keeps its address: while off, a connect
+    /// does not get through and no other socket can take the port; once switched on, the very same
+    /// address accepts. Rebinding a dropped port instead would let a parallel test grab it in
+    /// between and fail with `AddrInUse`.
+    #[tokio::test]
+    async fn a_switched_off_printer_refuses_connections_and_keeps_its_port() {
+        let printer = SwitchedOffPrinter::new();
+        let addr = printer.addr;
+
+        // Linux refuses the connect outright; macOS drops the SYN. Either way it never connects.
+        let off = tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(addr)).await;
+        assert!(
+            !matches!(off, Ok(Ok(_))),
+            "an off printer must not take the connection, got {off:?}"
+        );
+        let stolen = TcpListener::bind(addr)
+            .await
+            .expect_err("the port stays reserved");
+        assert_eq!(stolen.kind(), std::io::ErrorKind::AddrInUse);
+
+        let listener = printer.switch_on();
+        let (connected, accepted) = tokio::join!(TcpStream::connect(addr), listener.accept());
+        connected.expect("a switched-on printer accepts on the same address");
+        accepted.expect("and the listener sees the connection");
+    }
 }

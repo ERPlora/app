@@ -324,9 +324,9 @@ mod tests {
     use super::*;
     use crate::test_support::{
         bytes, hiflying_module, module_answering, module_with_settings, temp_registry,
-        zywell_module_answering, zywell_module_with_settings, AfterSave, FACTORY_REPLY, IGGUAL_MAC,
-        IGGUAL_REPLY, WIFI_MODULE_ANSWER, WIFI_PRINTER_MAC, XPRINTER_FACTORY_REPLY,
-        XPRINTER_HEADERS, XPRINTER_MAC,
+        zywell_module_answering, zywell_module_with_settings, AfterSave, SwitchedOffPrinter,
+        FACTORY_REPLY, IGGUAL_MAC, IGGUAL_REPLY, NOBODY_LISTENS, WIFI_MODULE_ANSWER,
+        WIFI_PRINTER_MAC, XPRINTER_FACTORY_REPLY, XPRINTER_HEADERS, XPRINTER_MAC,
     };
 
     const QUICK: Patience =
@@ -339,10 +339,6 @@ mod tests {
     fn iggual_wifi_at(target: SocketAddr) -> Setup {
         Setup { brand: Brand::IggualWifi, target, patience: QUICK, sweep_to: None }
     }
-
-    /// A port on loopback nothing answers at.
-    const NETWORK_NOBODY_LISTENS_ON: SocketAddr =
-        SocketAddr::V4(std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 9));
 
     fn coming_back_in_automatic() -> AfterSave {
         AfterSave {
@@ -505,7 +501,7 @@ mod tests {
         };
         let by_hand = PrinterNetwork { address: Some("impresora.local".into()), ..factory() };
 
-        let outcome = iggual_wifi_at(NETWORK_NOBODY_LISTENS_ON)
+        let outcome = iggual_wifi_at(NOBODY_LISTENS)
             .give_wifi(&registry, &shop_wifi(), &by_hand, LocalNetworkAccess::Granted, join, |_| ())
             .await;
 
@@ -647,7 +643,7 @@ mod tests {
             std::future::ready(Ok(PrinterVisit::default()))
         };
 
-        let outcome = iggual_wifi_at(NETWORK_NOBODY_LISTENS_ON)
+        let outcome = iggual_wifi_at(NOBODY_LISTENS)
             .give_wifi(&registry, &shop_wifi(), &factory(), denied, join, |_| ())
             .await;
 
@@ -664,7 +660,7 @@ mod tests {
             std::future::ready(Ok(PrinterVisit::default()))
         };
 
-        let outcome = iggual_at(NETWORK_NOBODY_LISTENS_ON)
+        let outcome = iggual_at(NOBODY_LISTENS)
             .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |_| ())
             .await;
 
@@ -697,15 +693,11 @@ mod tests {
         PrinterVisit { page: Some(page.into()), answers: Vec::new() }
     }
 
-    async fn free_port() -> SocketAddr {
-        tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap()
-    }
-
-    /// Starts listening at `at` a moment after it is called, as the printer does once reset.
-    fn starts_listening(at: SocketAddr) {
+    /// Starts listening a moment after it is called, as the printer does once reset.
+    fn starts_listening(printer: SwitchedOffPrinter) {
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(200)).await;
-            let listening = tokio::net::TcpListener::bind(at).await.unwrap();
+            let listening = printer.switch_on();
             tokio::time::sleep(Duration::from_secs(5)).await;
             drop(listening);
         });
@@ -715,11 +707,12 @@ mod tests {
     async fn an_epson_given_the_shop_wifi_is_registered_where_it_starts_listening() {
         let registry = temp_registry("epson-given");
         let other_printer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let printer_at = free_port().await;
+        let printer = SwitchedOffPrinter::new();
+        let printer_at = printer.addr;
         let (steps, mut visited) = (RefCell::new(Vec::new()), None);
         let join = |plan: AccessPointPlan| {
             visited = Some(serde_json::to_value(plan).unwrap());
-            starts_listening(printer_at);
+            starts_listening(printer);
             std::future::ready(Ok(answered(r#"{"result":"success"}"#)))
         };
         let step = |step| steps.borrow_mut().push(step);
@@ -743,11 +736,10 @@ mod tests {
     #[tokio::test]
     async fn an_epson_that_does_not_answer_success_is_not_supported_and_not_waited_for() {
         let registry = temp_registry("epson-other-answer");
-        let (other_printer, printer_at) = (free_port().await, free_port().await);
         let steps = RefCell::new(Vec::new());
         let join = |_| std::future::ready(Ok(answered(r#"{"result":"ERROR"}"#)));
 
-        let outcome = epson_sweeping(other_printer, printer_at)
+        let outcome = epson_sweeping(NOBODY_LISTENS, NOBODY_LISTENS)
             .give_wifi(&registry, &shop_wifi(), &with_password(), LocalNetworkAccess::Granted, join, |step| {
                 steps.borrow_mut().push(step)
             })
@@ -767,7 +759,7 @@ mod tests {
             std::future::ready(Ok(PrinterVisit::default()))
         };
 
-        let outcome = epson_sweeping(NETWORK_NOBODY_LISTENS_ON, NETWORK_NOBODY_LISTENS_ON)
+        let outcome = epson_sweeping(NOBODY_LISTENS, NOBODY_LISTENS)
             .give_wifi(&registry, &shop_wifi(), &factory(), LocalNetworkAccess::Granted, join, |_| ())
             .await;
 

@@ -204,15 +204,14 @@ fn subnet_prefix_of(ip: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::protocol::PRINTER_CATEGORY_UNKNOWN;
+    use crate::test_support::NOBODY_LISTENS;
 
     #[tokio::test]
     async fn the_addresses_where_something_accepts_a_connection_are_told_apart() {
         let open = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (open_at, closed_at) = (open.local_addr().unwrap(), closed.local_addr().unwrap());
-        drop(closed);
+        let open_at = open.local_addr().unwrap();
 
-        let accepting = accepting_connections(vec![open_at, closed_at]).await;
+        let accepting = accepting_connections(vec![open_at, NOBODY_LISTENS]).await;
 
         assert_eq!(accepting, [open_at]);
     }
