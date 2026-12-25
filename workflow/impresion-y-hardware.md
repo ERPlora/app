@@ -6,15 +6,16 @@ Prefijo: HUB_APP
 
 ### HUB_APP-F13 Buscar impresoras
 Estado: parcial — con el permiso de Bluetooth negado o el Bluetooth apagado las impresoras Bluetooth no salen y nada dice por qué (`lib.rs:1514-1520`); en macOS 15 una red local negada se ve como «no hay impresoras»
-Actor: administrador, responsable, empleado
+Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
-1. Abre **Impresión › Impresoras**: la búsqueda arranca sola; «Re-escanear» la repite.
+1. La búsqueda la lanza la lupa «Buscar impresoras» de **Impresión › Impresoras** (PRINTING-F02): no se hace
+   sola al abrir la pantalla. «Buscar otra vez» la repite.
 2. En Android 17, si a la aplicación le falta la red local, se la pide a Android antes de buscar (HUB_APP-F07);
    con ella concedida, que es lo normal, no pregunta nada.
 3. La aplicación junta **una sola lista** de cuatro orígenes: la red (mDNS y barrido del 9100), las
-   Bluetooth ya emparejadas (solo Android), las colas USB del sistema (solo ordenador) y las que la
-   persona escribió a mano (HUB_APP-F14), sin repetir ninguna.
+   Bluetooth ya emparejadas (solo Android), las colas USB del sistema (solo ordenador) y las apuntadas a
+   mano con la orden de HUB_APP-F14 (hoy ninguna pantalla la llama), sin repetir ninguna.
 4. Cada una queda en el registro de esta aplicación para poder darle función.
 Entra: la red del dispositivo; en Android, la lista de emparejados de Android. El barrido del 9100 recorre
 cada red privada IPv4 en la que está el dispositivo (Wi-Fi o cable, por sus propias direcciones) y la de su
@@ -26,33 +27,29 @@ nombre `<nombre>.local`); los tres son opcionales y no cambian los campos de sie
 contestó al 9100 sale sin ellos y con `category: "unknown"`: una candidata, no una térmica comprobada.
 Las Bluetooth salen siempre sin clasificar: se ofrecen las emparejadas cuyo nombre o clase parecen
 impresora. Un fallo de Bluetooth o de CUPS **no estropea** la mitad de red, pero tampoco se dice: la lista sale sin ellas.
-Si falla: sin permiso de red local la búsqueda **no se hace** y devuelve «bloqueada» en vez de una lista
-vacía: «ERPlora no ha podido buscar en esta red: el sistema no le ha dado permiso…». Con permiso y sin
-nada: el módulo Impresión dice «No se encontraron impresoras de red (puerto 9100) en esta subred.» (la frase
-«No se ha encontrado ninguna impresora en esta red…» del hub no la llama nadie; lo dicho en HUB_APP-F09 para macOS). En el
+Si falla: sin permiso de red local la búsqueda **no se hace** y contesta `local_network_permission_denied` en
+vez de una lista vacía; con permiso y sin nada, la lista sale vacía (lo dicho en HUB_APP-F09 para macOS). Lo que
+dice la pantalla en cada caso, también desde un navegador, está en PRINTING-F02. En el
 emulador de Android el barrido recorre la red del emulador y no encuentra nada: no es un defecto (QA).
-Desde un navegador: «Desde el navegador, este dispositivo no puede llegar a las impresoras…».
 Implicados: HUB-F196, HUB_PERIPHERALS-F01, HUB_PERIPHERALS-F04, PRINTING-F02, REC_ALTA-F17
 QA: qa-hub §8, qa-hub-android Fase 3
 
 ### HUB_APP-F14 Añadir una impresora por su IP
-Estado: hecho
-Actor: administrador, responsable, empleado
+Estado: parcial — ninguna pantalla llama a esta orden (`erplora_add_network_printer`): en Impresión › Impresoras, el «+» y «Añadir por su dirección» abren «Nueva impresora» (PRINTING-F03), que guarda la impresora en el negocio sin que la aplicación la pruebe ni la apunte como escrita a mano
+Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
-1. Pulsa «Añadir impresora por IP» (solo se ofrece en la aplicación instalada).
-2. Escribe la dirección IPv4 de la hoja de configuración de la impresora y el puerto (9100).
-3. Pulsa «Añadir y probar»: la aplicación se conecta (3 s de plazo) y **solo si contesta** la guarda.
-4. Sale en la lista y la hoja de prueba sale por ella (HUB_APP-F20).
-Entra: `host` y `puerto`. No pide la red local: la pide la búsqueda, que arranca sola al abrir Impresoras
+1. La pantalla le da a la aplicación la dirección IPv4 de la impresora y su puerto (9100).
+2. La aplicación se conecta (3 s de plazo) y **solo si contesta** la guarda.
+3. La búsqueda la lista (HUB_APP-F13) y la hoja de prueba sale por ella (HUB_APP-F20).
+Entra: `host` y `puerto`. No pide la red local: la pide la búsqueda, al pulsar la lupa «Buscar impresoras»
 (HUB_APP-F13).
 Sale: la impresora marcada «escrita a mano»: las siguientes búsquedas la siguen listando aunque el barrido
 no la vea (otra subred, wifi aislada, mDNS bloqueado).
-Si falla: la orden contesta un **código estable** además del texto para que la pantalla distinga lo que
-escribió mal (`invalid_printer_address`: «La dirección no es válida…») de una impresora que no contestó
-(`printer_unreachable`: «Ninguna impresora ha respondido en {dirección}…»); una aplicación más antigua
-que la orden da «No se pudo añadir la impresora. Actualiza la app…». Contestar en el 9100 no prueba que
-sea térmica: una láser de oficina también contesta.
+Si falla: la orden contesta un **código estable** además del texto: `invalid_printer_address` si la dirección
+no vale y `printer_unreachable` si la impresora no contestó. Lo que dice la pantalla al añadir una impresora por
+su dirección está en PRINTING-F03. Contestar en el 9100 no prueba que sea térmica: una láser de oficina también
+contesta.
 Implicados: HUB_PERIPHERALS-F02, PRINTING-F03, REC_ALTA-F17
 QA: qa-hub-android Fase 3
 

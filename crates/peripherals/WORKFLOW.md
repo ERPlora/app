@@ -66,19 +66,18 @@ Ya contrastada en `.claude/agents/qa-hub-restaurant.md` §2 y su sección de har
 ## Pantallas
 
 Este crate **no tiene pantallas propias**. Lo que hace se ve en la pantalla «Impresoras» del módulo
-Impresión (lista de impresoras de la red, desplegable «Rol», «Probar», «Añadir impresora por IP»,
-«Re-escanear») y en el papel. Cada flujo de abajo dice en `Pantalla:` cuál es la del módulo, o
+Impresión (PRINTING-F02 y PRINTING-F03 de `ERPlora/hub`) y en el papel. Cada flujo de abajo dice en `Pantalla:` cuál es la del módulo, o
 `ninguna` cuando es algo que ocurre sin que nadie pulse nada.
 
 ## Flujos
 
 ### HUB_PERIPHERALS-F01 Buscar impresoras en la red
 Estado: hecho
-Actor: administrador, responsable, empleado
+Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
-1. En la aplicación instalada, abre **Impresión → Impresoras**: la búsqueda arranca sola
-   («Escaneando…»). «Re-escanear» la repite.
+1. En la aplicación instalada, la búsqueda la lanza la lupa «Buscar impresoras» de **Impresión → Impresoras**
+   (PRINTING-F02): no se hace sola al abrir la pantalla. «Buscar otra vez» la repite.
 2. La aplicación mira tres cosas a la vez: quién se anuncia en la red como impresora (mDNS), quién
    contesta en el puerto 9100 en las 254 direcciones de la red de este dispositivo (los tres
    primeros números de su dirección, de .1 a .254) y qué impresoras dicen su MAC cuando se les
@@ -114,22 +113,20 @@ Implicados: HUB_APP-F07, HUB_APP-F09, HUB_APP-F13, HUB_SHELL-F140, PRINTING-F02,
 QA: qa-hub §8, qa-hub-android §15
 
 ### HUB_PERIPHERALS-F02 Añadir una impresora de red por su IP
-Estado: hecho
-Actor: administrador, responsable, empleado
+Estado: parcial — ninguna pantalla llama a la orden que lo hace (HUB_APP-F14): en Impresión › Impresoras, el «+» y «Añadir por su dirección» abren «Nueva impresora» (PRINTING-F03), que guarda la impresora sin probarla
+Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
-1. Pulsa «Añadir impresora por IP».
-2. Escribe la dirección que sale en la hoja de configuración de la impresora y el puerto (9100).
-3. Pulsa «Añadir y probar»: la aplicación llama a esa dirección y espera hasta 3 s.
-4. Si contesta, la impresora queda guardada y sale en la lista; si no, no se guarda nada.
+1. La aplicación recibe la dirección que sale en la hoja de configuración de la impresora y el puerto (9100).
+2. Llama a esa dirección y espera hasta 3 s.
+3. Si contesta, la impresora queda guardada y sale en la lista; si no, no se guarda nada.
 Entra: una dirección IPv4 (cuatro números separados por puntos; IPv6 o un nombre de equipo no valen)
 y un puerto de 1 a 65535.
 Sale: la impresora, marcada como «escrita a mano»: la lista la sigue enseñando en cada búsqueda
 aunque el barrido no la vea (suele estar en otra subred o en una wifi aislada), con el estado que le
 dé el vigilante (HUB_PERIPHERALS-F05). Nunca se guarda una que no contestó.
-Si falla: dirección que no es IPv4 o puerto 0, se rechaza sin llamar a nadie («La dirección no es
-válida…» en la pantalla de Impresión); si nadie contesta en 3 s, «Ninguna impresora ha respondido en
-{dirección}…» y no se guarda. Contestar en el 9100 no prueba que sea una térmica: una láser de oficina
+Si falla: dirección que no es IPv4 o puerto 0, se rechaza sin llamar a nadie (`invalid_printer_address`);
+si nadie contesta en 3 s, `printer_unreachable` y no se guarda. Contestar en el 9100 no prueba que sea una térmica: una láser de oficina
 también contesta, y la impresora se guarda como «sin clasificar».
 Implicados: HUB_APP-F14, PRINTING-F03, REC_ALTA-F17
 QA: qa-hub-android §15
@@ -608,7 +605,7 @@ QA: ninguno
 | Elemento | Estado | Flujo |
 |---|---|---|
 | Buscar impresoras de red (mDNS y barrido al 9100) | hecho | F01 |
-| Añadir una impresora por IP | hecho | F02 |
+| Añadir una impresora por IP | parcial: ninguna pantalla llama a la orden | F02 |
 | Impresora USB (macOS, Linux) | parcial: se lista y se prueba; no recibe nada de la caja, de la cola ni del cajón | F03, F07 |
 | Impresora USB en Windows | no hecho | F08 |
 | Impresora Bluetooth (Android) | complemento de Android (HUB_APP); aquí solo se valida el identificador | F06 |

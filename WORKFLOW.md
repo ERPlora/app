@@ -128,8 +128,8 @@ impresora, el cajón y el lector de tarjetas y será el que abra la aplicación 
 Cerrarlo es «Cancelar», y en ordenador «Cancelar» es también el botón de Intro.
 
 ### Pedir permiso
-Los diálogos del sistema operativo (red local, notificaciones, Bluetooth), precedidos por la frase del
-hub («Vamos a buscar tu impresora», «Deja que te avisemos»). Los textos son de `HUB_SHELL`.
+Los diálogos del sistema operativo (red local y notificaciones; el de notificaciones, precedido por la frase
+del hub «Deja que te avisemos»). Los textos son de `HUB_SHELL`.
 
 ### Aviso del sistema
 La notificación del sistema (Windows, macOS, Linux, Android) con título y cuerpo.
@@ -243,7 +243,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | HUB_APP-F11 | Cuando no hay conexión con el negocio | hecho | [workflow/instalar-y-enlazar.md](workflow/instalar-y-enlazar.md) |
 | HUB_APP-F12 | En la copia de Google Play, solo páginas del SaaS que no cobran | parcial | [workflow/instalar-y-enlazar.md](workflow/instalar-y-enlazar.md) |
 | HUB_APP-F13 | Buscar impresoras | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
-| HUB_APP-F14 | Añadir una impresora por su IP | hecho | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
+| HUB_APP-F14 | Añadir una impresora por su IP | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F15 | Impresora Bluetooth (solo Android) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F16 | Impresora USB (solo ordenador) | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
 | HUB_APP-F17 | Dar nombre y función a una impresora, y quitarla | parcial | [workflow/impresion-y-hardware.md](workflow/impresion-y-hardware.md) |
@@ -286,7 +286,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Juegos de permisos por origen y hardware solo para el negocio enlazado | parcial: el binario publicado acepta el bucle local como negocio (hub#2643) | F10 |
 | Pantalla sin conexión y vuelta sola | hecho | F11 |
 | Buscar impresoras (red, Bluetooth, USB) | parcial: Bluetooth negado sin aviso | F13 |
-| Añadir por IP | hecho | F14 |
+| Añadir por IP | parcial: ninguna pantalla llama a la orden | F14 |
 | Poner en automático una impresora nueva (Iggual; Xprinter, según su fabricante, sin probar) | hecho | F34 |
 | Poner en marcha una impresora WiFi nueva (iggual TP EASY 80 WiFi) | parcial: falta el camino a mano | F36 |
 | Poner en marcha una Epson TM-m30III WiFi nueva (según Epson, sin probar) | parcial | F37 |

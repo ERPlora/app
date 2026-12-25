@@ -5,23 +5,21 @@ Prefijo: HUB_APP
 ## Flujos
 
 ### HUB_APP-F07 Android pide los permisos en su momento
-Estado: parcial — en Android 12 a 16 el permiso de Bluetooth se pide en frío, sin frase previa, en cada búsqueda e impresión Bluetooth hasta que Android deja de mostrarlo (`bridge-transport.ts:100-108`); la red local tampoco lleva frase: Android 17 se la concede sola a la aplicación y esta solo la pide, en frío, a una instalación que se quedó sin ella
+Estado: parcial — nada le pide a Android el permiso de Bluetooth: sin él, buscar impresoras no trae las Bluetooth emparejadas, sin decir por qué, y el tique por Bluetooth se rechaza con `bluetooth_permission_denied` sin preguntar (falta verlo en una tableta, ERPlora/app#33); la red local no lleva frase: Android 17 se la concede sola a la aplicación y esta solo la pide, en frío, a una instalación que se quedó sin ella
 Actor: administrador, responsable, empleado
 Pantalla: Pedir permiso
 Pasos:
 1. Solo en Android. La persona hace algo que necesita un permiso: buscar impresoras o darle la WiFi a
-   una impresora (red local, solo en Android 17 y solo si le falta), buscar o imprimir por Bluetooth
-   (Bluetooth), o dar de alta el puesto de impresión, abrir la primera
-   comanda o cita, o **iniciar sesión** en un hub con cocina, citas o contador en la campana (notificaciones,
-   `main.ts:489-498`).
+   una impresora (red local, solo en Android 17 y solo si le falta), o dar de alta el puesto de impresión,
+   abrir la primera comanda o cita, o **iniciar sesión** en un hub con cocina, citas o contador en la campana
+   (notificaciones, `notice-permission.ts` de `ERPlora/ui`).
 2. Para los avisos, el hub enseña **antes** una frase suya, «Deja que te avisemos», con «Ahora no» y el
-   botón de permitir. La red local y el Bluetooth no llevan frase.
-3. Si acepta, Android enseña su diálogo, **uno solo** aunque la operación necesite varios permisos (en
-   Android 17 la red local y el Bluetooth son el mismo grupo, «Dispositivos cercanos»: concedido uno, Android
-   no vuelve a preguntar por el otro); si dice «ahora no» a la frase, no se vuelve a pedir sola.
-   En Android 12 a 16 no hay frase para Bluetooth.
-4. La aplicación solo pide lo que la operación va a usar (el cajón y el tique piden red local o
-   Bluetooth según el identificador de la impresora; los avisos, notificaciones). El micrófono no lo pide
+   botón de permitir. La red local no lleva frase.
+3. Si acepta, Android enseña su diálogo (en Android 17, el de la red local es «Dispositivos cercanos»); si
+   dice «ahora no» a la frase, no se vuelve a pedir sola.
+4. La aplicación solo pide lo que la operación va a usar: la red local, buscar impresoras y darle la WiFi a una
+   impresora, nunca el tique ni el cajón; los avisos, notificaciones. El Bluetooth no lo pide nada (arriba, en el
+   estado). El micrófono no lo pide
    nunca: ERPlora solo recibe texto y, para hablar, la persona usa el micrófono del teclado del dispositivo
    (BASE-F93).
 Entra: la operación y la lista de permisos que Android conoce en esta versión: notificaciones desde la 13
@@ -78,7 +76,7 @@ Implicados: HUB_SHELL-F68, HUB_SHELL-F139, HUB_SHELL-F140
 QA: qa-hub-android Fase 2
 
 ### HUB_APP-F09 Red local en ordenador (macOS y Windows)
-Estado: parcial — en macOS 15 la aplicación no puede saber si el permiso se negó: la búsqueda vuelve vacía y la pantalla dice «No se encontraron impresoras de red…» en vez de «dale permiso a la app»
+Estado: parcial — en macOS 15 la aplicación no puede saber si el permiso se negó: la búsqueda vuelve vacía y la pantalla dice que no ha encontrado ninguna impresora (PRINTING-F02) en vez de «dale permiso a la app»
 Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
