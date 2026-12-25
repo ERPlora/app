@@ -345,6 +345,14 @@ mod test_support {
 
     use crate::{hub_link, notice_tap};
 
+    /// A loopback address nobody listens on, and nobody can start listening on, while the tests
+    /// run: a printer that is off, a server that is down. Port 1 is closed on any development or CI
+    /// machine, and it lies below the range the system picks from for a `bind(…:0)` or for the near
+    /// end of a connection, so no test running alongside is ever handed it.
+    pub(crate) const NOBODY_LISTENS: std::net::SocketAddr = std::net::SocketAddr::V4(
+        std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 1),
+    );
+
     pub(crate) fn url(s: &str) -> tauri::Url {
         s.parse().expect("valid test url")
     }

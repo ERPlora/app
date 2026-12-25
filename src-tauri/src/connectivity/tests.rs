@@ -287,9 +287,10 @@ fn mock_window() -> WebviewWindow<tauri::test::MockRuntime> {
 
 // ── …and the LOOP actually drives it ─────────────────────────────────────────────────────────
 
-/// Answers anything on `port` with a bare 200 for as long as it is alive: the line into the
-/// bar, coming back. Dropping it stops the thread.
+/// Answers anything on its loopback `port` with a bare 200 for as long as it is alive: the line
+/// into the bar. Dropping it stops the thread.
 struct Origin {
+    port: u16,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -299,22 +300,21 @@ impl Drop for Origin {
     }
 }
 
-fn serve(port: u16) -> Origin {
+fn serve() -> Origin {
     let answering = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    serve_with(port, answering, Arc::new(std::sync::atomic::AtomicUsize::new(0)))
+    serve_with(answering, Arc::new(std::sync::atomic::AtomicUsize::new(0)))
 }
 
 /// Like [`serve`], but it answers only while `answering` is set; otherwise it reads the request
 /// and hangs up, which a probe counts as the network being down. `probes` counts every request.
 fn serve_with(
-    port: u16,
     answering: Arc<std::sync::atomic::AtomicBool>,
     probes: Arc<std::sync::atomic::AtomicUsize>,
 ) -> Origin {
     use std::sync::atomic::Ordering;
 
-    let listener =
-        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the origin must come back up");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the origin");
+    let port = listener.local_addr().expect("the origin's address").port();
     listener.set_nonblocking(true).expect("nonblocking listener");
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = stop.clone();
@@ -338,17 +338,7 @@ fn serve_with(
             }
         }
     });
-    Origin { stop }
-}
-
-/// A loopback port nobody listens on: every connect to it is REFUSED at once, so the network being
-/// down costs no `PROBE_TIMEOUT`, and serving it later is the line coming back.
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind")
-        .local_addr()
-        .expect("addr")
-        .port()
+    Origin { port, stop }
 }
 
 /// Where the window points, polled until it is `expected` or the deadline runs out.
@@ -372,15 +362,19 @@ fn the_guard_takes_the_window_off_a_dead_origin_by_itself_and_brings_it_back_by_
     // them the wrong question and then sleeps forever. The loop is the seam that rots silently,
     // so it is the seam that has to be driven — against a real socket, because "the network
     // came back and nobody reloaded anything" cannot be asserted against a mock.
-    let port = free_port();
-    let target = Url::parse(&format!("http://127.0.0.1:{port}/pos/tickets?shell=1"))
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let answering = Arc::new(AtomicBool::new(false));
+    let origin = serve_with(answering.clone(), Arc::new(AtomicUsize::new(0)));
+    let target = Url::parse(&format!("http://127.0.0.1:{}/pos/tickets?shell=1", origin.port))
         .expect("target url");
 
     let window = mock_window();
     let nav = Arc::new(ShellNav::new(target.clone()));
     spawn_connectivity_guard(window.clone(), nav.clone());
 
-    // The line is down. Nobody touches anything: the guard has to notice on its own.
+    // The line is down: no probe gets an answer. Nobody touches anything: the guard has to notice
+    // on its own.
     wait_for_window(
         &window,
         &bundled_page_url().expect("bundled page url"),
@@ -390,7 +384,7 @@ fn the_guard_takes_the_window_off_a_dead_origin_by_itself_and_brings_it_back_by_
     );
 
     // The line is back. Still nobody touches anything.
-    let _origin = serve(port);
+    answering.store(true, Ordering::SeqCst);
     wait_for_window(
         &window,
         &target,
@@ -407,12 +401,12 @@ fn a_window_that_starts_before_the_network_is_loaded_again_when_the_network_come
     // answer as "all fine" and go to sleep on the platform's error page.
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    let port = free_port();
-    let target = Url::parse(&format!("http://127.0.0.1:{port}/shell/")).expect("target url");
     // The network is down: every probe reaches the origin and gets no answer.
     let answering = Arc::new(AtomicBool::new(false));
     let probes = Arc::new(AtomicUsize::new(0));
-    let _origin = serve_with(port, answering.clone(), probes.clone());
+    let origin = serve_with(answering.clone(), probes.clone());
+    let target =
+        Url::parse(&format!("http://127.0.0.1:{}/shell/", origin.port)).expect("target url");
 
     let window = mock_window();
     // What the failed load left in the window: Android keeps the URL and paints its error page
@@ -490,10 +484,10 @@ fn the_offline_page_reached_with_back_is_left_by_itself_once_the_network_answers
     // with the network fine, and nobody navigated: the guard, asleep with no timer, never learns.
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    let port = free_port();
-    let target = Url::parse(&format!("http://127.0.0.1:{port}/account/login/")).expect("target url");
     let probes = Arc::new(AtomicUsize::new(0));
-    let _origin = serve_with(port, Arc::new(AtomicBool::new(true)), probes.clone());
+    let origin = serve_with(Arc::new(AtomicBool::new(true)), probes.clone());
+    let target =
+        Url::parse(&format!("http://127.0.0.1:{}/account/login/", origin.port)).expect("target url");
     let window = mock_window();
     window.navigate(target.clone()).expect("navigate");
     let nav = Arc::new(ShellNav::new(target.clone()));
@@ -523,9 +517,9 @@ fn try_again_takes_the_window_back_whenever_the_network_answers() {
     // Only the offline page can call «Try again» (`capabilities/degraded.json`), so the window is on
     // it whatever the guard remembers. Deciding from what it remembers answered «online» and left
     // the window there, with «Checking the connection…» on screen for good.
-    let port = free_port();
-    let target = Url::parse(&format!("http://127.0.0.1:{port}/account/login/")).expect("target url");
-    let _origin = serve(port);
+    let origin = serve();
+    let target =
+        Url::parse(&format!("http://127.0.0.1:{}/account/login/", origin.port)).expect("target url");
     let window = mock_window();
     window.navigate(bundled_page_url().expect("bundled page url")).expect("navigate");
     let nav = ShellNav::new(target.clone());
@@ -590,7 +584,8 @@ fn a_probe_that_cannot_reach_the_origin_logs_what_the_system_said() {
     // answered — the name did not resolve, the connection was refused, nothing came back in time —
     // is further down its chain of causes, and it is the one line that says why a till went offline.
     capture_logs();
-    let target = Url::parse(&format!("http://127.0.0.1:{}/", free_port())).expect("target url");
+    let nobody = crate::test_support::NOBODY_LISTENS;
+    let target = Url::parse(&format!("http://{nobody}/")).expect("target url");
 
     let probed = tauri::async_runtime::block_on(probe(&target));
 

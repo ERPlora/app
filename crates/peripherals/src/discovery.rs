@@ -499,13 +499,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_typed_address_nobody_answers_is_refused_and_not_registered() {
-        let port = {
-            let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-            l.local_addr().expect("addr").port()
-        }; // dropped: nothing listens there any more
+        let nobody = crate::test_support::unreachable_target();
         let registry = temp_registry("manual-unreachable");
 
-        let err = add_network_printer(&registry, "127.0.0.1", port, Duration::from_secs(2))
+        let err = add_network_printer(&registry, &nobody.host, nobody.port, Duration::from_secs(2))
             .await
             .expect_err("nobody answers: it must not be added as if it worked");
 

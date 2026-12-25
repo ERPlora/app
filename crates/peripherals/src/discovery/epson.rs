@@ -123,6 +123,7 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
+    use crate::test_support::{SwitchedOffPrinter, NOBODY_LISTENS};
 
     fn shop_wifi() -> ShopWifi {
         ShopWifi { ssid: "Bar Pepe".into(), key: "clave-del-bar".into() }
@@ -234,23 +235,26 @@ mod tests {
     const QUICK: Patience =
         Patience { answer: Duration::from_millis(50), comeback: Duration::from_millis(1500) };
 
-    async fn closed_port() -> SocketAddr {
-        TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap()
-    }
+    /// macOS drops the connect to a port that is bound but not listening instead of refusing it,
+    /// so there the printer is found a whole connect timeout after it starts listening.
+    const UNTIL_IT_APPEARS: Patience =
+        Patience { answer: QUICK.answer, comeback: Duration::from_secs(5) };
 
     #[tokio::test]
     async fn the_printer_is_the_one_that_starts_listening_on_the_network() {
         let already_there = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let before = [already_there.local_addr().unwrap()];
-        let printer_at = closed_port().await;
+        let printer = SwitchedOffPrinter::new();
+        let printer_at = printer.addr;
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(300)).await;
-            let listening = TcpListener::bind(printer_at).await.unwrap();
+            let listening = printer.switch_on();
             tokio::time::sleep(Duration::from_secs(5)).await;
             drop(listening);
         });
 
-        let found = await_new_printer(&[before[0], printer_at], &before, QUICK).await.unwrap();
+        let found =
+            await_new_printer(&[before[0], printer_at], &before, UNTIL_IT_APPEARS).await.unwrap();
 
         assert_eq!(found, printer_at);
     }
@@ -261,7 +265,7 @@ mod tests {
         let before = [already_there.local_addr().unwrap()];
         let started = std::time::Instant::now();
 
-        let outcome = await_new_printer(&[before[0], closed_port().await], &before, QUICK).await;
+        let outcome = await_new_printer(&[before[0], NOBODY_LISTENS], &before, QUICK).await;
 
         assert_eq!(outcome.err().map(|e| e.code()), Some("printer_unreachable"));
         assert!(started.elapsed() >= QUICK.comeback, "gave up after {:?}", started.elapsed());

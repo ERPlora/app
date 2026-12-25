@@ -199,7 +199,7 @@ async fn write_and_close(
 mod tests {
     use super::*;
     use crate::escpos::{self, DocumentType};
-    use crate::test_support::{GatedPrinter, MockPrinter};
+    use crate::test_support::{GatedPrinter, MockPrinter, SwitchedOffPrinter};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Instant;
     use tokio::io::AsyncReadExt;
@@ -280,36 +280,6 @@ mod tests {
         }
     }
 
-    /// A printer that is switched off but keeps its address. The socket is bound, so no other
-    /// socket can take the port, yet it does not listen, so no connect gets through (Linux
-    /// refuses it, macOS drops the SYN) — what a powered-off printer on the LAN does. `switch_on`
-    /// listens on that same socket, so the port never goes back to the OS in between.
-    struct SwitchedOffPrinter {
-        socket: tokio::net::TcpSocket,
-        addr: std::net::SocketAddr,
-        target: NetworkTarget,
-    }
-
-    impl SwitchedOffPrinter {
-        fn new() -> Self {
-            let socket = tokio::net::TcpSocket::new_v4().unwrap();
-            socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
-            let addr = socket.local_addr().unwrap();
-            Self {
-                socket,
-                addr,
-                target: NetworkTarget {
-                    host: addr.ip().to_string(),
-                    port: addr.port(),
-                },
-            }
-        }
-
-        fn switch_on(self) -> TcpListener {
-            self.socket.listen(16).expect("listen on the reserved port")
-        }
-    }
-
     /// A switched-on printer serves EVERY connection, as a real one does, and hands back the bytes
     /// of the first one that brought any. One that arrives empty — the late handshake of an
     /// attempt that already gave up — is neither the job nor a reason to switch off again: a
@@ -386,32 +356,6 @@ mod tests {
             got.windows(8).any(|w| w == b"Bar Pepe"),
             "the business name must reach the paper"
         );
-    }
-
-    /// The switched-off printer is a real off printer AND keeps its address: while off, a connect
-    /// does not get through and no other socket can take the port; once switched on, the very same
-    /// address accepts. Rebinding a dropped port instead would let a parallel test grab it in
-    /// between and fail with `AddrInUse`.
-    #[tokio::test]
-    async fn a_switched_off_printer_refuses_connections_and_keeps_its_port() {
-        let printer = SwitchedOffPrinter::new();
-        let addr = printer.addr;
-
-        // Linux refuses the connect outright; macOS drops the SYN. Either way it never connects.
-        let off = tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(addr)).await;
-        assert!(
-            !matches!(off, Ok(Ok(_))),
-            "an off printer must not take the connection, got {off:?}"
-        );
-        let stolen = TcpListener::bind(addr)
-            .await
-            .expect_err("the port stays reserved");
-        assert_eq!(stolen.kind(), std::io::ErrorKind::AddrInUse);
-
-        let listener = printer.switch_on();
-        let (connected, accepted) = tokio::join!(TcpStream::connect(addr), listener.accept());
-        connected.expect("a switched-on printer accepts on the same address");
-        accepted.expect("and the listener sees the connection");
     }
 
     /// **A printer switched off for a moment does not lose the job.** The first attempt fails with
