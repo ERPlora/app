@@ -230,13 +230,18 @@ mod tests {
 
     /// Asking for a permission the merged manifest never declared is not a dialog the user can
     /// say yes to: Android answers DENIED at once, forever, and shows nothing. The till would
-    /// then tell the user to grant local network access in the system settings and send
-    /// them looking for a toggle that does not exist.
+    /// then tell the user to grant it in the system settings and send them looking for a toggle
+    /// that does not exist.
     ///
     /// The plugin declares them in its OWN Android library manifest, which the manifest merger
     /// folds into the app at build time. That is what makes the declaration survive
     /// `cargo tauri android init` — the generator rewrites `src-tauri/gen/android`, it does not
     /// reach into `crates/`.
+    ///
+    /// The one exception is `ACCESS_LOCAL_NETWORK`: while the app targets an API below 37,
+    /// Android requests it on the app's behalf because the app has `INTERNET`, and declaring it
+    /// is what would take away the grant Android 17 makes on its own. Whether a manifest may
+    /// declare it depends on the targetSdk, and `src-tauri/tests/android_local_network.rs` decides.
     #[test]
     fn the_plugin_declares_every_permission_it_can_ask_for() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/android/src/main/AndroidManifest.xml");
@@ -253,7 +258,7 @@ mod tests {
         let declared = declared_permissions(&manifest);
         let asked_for = permissions_the_plugin_can_ask_for();
         assert!(!asked_for.is_empty(), "PermissionPolicy.kt names no permission at all");
-        for permission in asked_for {
+        for permission in asked_for.into_iter().filter(|p| *p != ACCESS_LOCAL_NETWORK) {
             assert!(
                 declared.iter().any(|d| d == permission),
                 "PermissionPolicy asks for {permission}, but no manifest of this plugin declares \

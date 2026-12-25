@@ -3,15 +3,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- POS hardware: reaching the LAN printers (ESC/POS over TCP:9100 + mDNS).
-         Verified on the API 37 emulator: with INTERNET alone, `erplora_discover_printers` returns
-         [] with NO error — Android's local network block is SILENT (timeouts, not exceptions), so
-         it is indistinguishable from "this venue has no printers".
+         Android's local network block is SILENT (timeouts, not exceptions), so it is
+         indistinguishable from "this venue has no printers".
 
-         ACCESS_LOCAL_NETWORK is a RUNTIME permission from Android 17 (API 37) and mandatory once
-         targetSdk reaches 37: declaring it is not enough, it has to be ASKED for — and asking
-         needs Kotlin, because the callback lands on the Activity. That is
-         `ErploraAndroidPlugin.requestPermissions`, and the shell asks before every scan and every
-         print.
+         🔴 No ACCESS_LOCAL_NETWORK while targetSdk is below 37, on purpose: Android 17 grants the
+         local network on its own to such an app with INTERNET only if the manifest does NOT
+         declare it. Declared, nobody grants it and every printer times out. From targetSdk 37 on it
+         has to be declared and asked for (`ErploraAndroidPlugin.requestPermissions`).
 
          ⚠️ THIS FILE IS GENERATED. Measured with tauri-cli 2.11.2: `cargo tauri android init`
          leaves it alone while it exists, but if it is MISSING it writes Tauri's template back —
@@ -22,7 +20,6 @@
          Both copies are guarded by `src-tauri/tests/android_local_network.rs`. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- Giving a WiFi printer the shop's WiFi from the tablet: joining the network the printer
          broadcasts, and reading the name of the WiFi the tablet is on. -->

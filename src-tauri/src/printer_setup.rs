@@ -93,7 +93,7 @@ pub(crate) async fn erplora_set_up_wifi_printer<R: tauri::Runtime>(
     printer: Option<PrinterDetails>,
     on_step: tauri::ipc::Channel<SetupStep>,
 ) -> Result<PrinterInfo, HardwareError> {
-    let access = shell_local_network_access(&app);
+    let access = shell_local_network_access(&app).await;
     let wifi = ShopWifi { ssid, key: password };
     let printer = PrinterNetwork::from(printer.unwrap_or_default());
     let step = |step| {
@@ -126,7 +126,7 @@ pub(crate) async fn erplora_find_printers_to_set_up<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     brand: Brand,
 ) -> Result<Vec<PrinterToSetUp>, HardwareError> {
-    let access = shell_local_network_access(&app);
+    let access = shell_local_network_access(&app).await;
     Ok(setup::find_printers_to_set_up(brand, access).await?)
 }
 

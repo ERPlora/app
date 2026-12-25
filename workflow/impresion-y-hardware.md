@@ -10,7 +10,8 @@ Actor: administrador, responsable, empleado
 Pantalla: printing: Impresoras
 Pasos:
 1. Abre **Impresión › Impresoras**: la búsqueda arranca sola; «Re-escanear» la repite.
-2. En Android, antes se pide el permiso de red local y el de Bluetooth juntos (HUB_APP-F07).
+2. En Android 17, si a la aplicación le falta la red local, se la pide a Android antes de buscar (HUB_APP-F07);
+   con ella concedida, que es lo normal, no pregunta nada.
 3. La aplicación junta **una sola lista** de cuatro orígenes: la red (mDNS y barrido del 9100), las
    Bluetooth ya emparejadas (solo Android), las colas USB del sistema (solo ordenador) y las que la
    persona escribió a mano (HUB_APP-F14), sin repetir ninguna.
@@ -43,7 +44,8 @@ Pasos:
 2. Escribe la dirección IPv4 de la hoja de configuración de la impresora y el puerto (9100).
 3. Pulsa «Añadir y probar»: la aplicación se conecta (3 s de plazo) y **solo si contesta** la guarda.
 4. Sale en la lista y la hoja de prueba sale por ella (HUB_APP-F20).
-Entra: `host` y `puerto`; en Android antes se asegura el permiso de red local.
+Entra: `host` y `puerto`. No pide la red local: la pide la búsqueda, que arranca sola al abrir Impresoras
+(HUB_APP-F13).
 Sale: la impresora marcada «escrita a mano»: las siguientes búsquedas la siguen listando aunque el barrido
 no la vea (otra subred, wifi aislada, mDNS bloqueado).
 Si falla: la orden contesta un **código estable** además del texto para que la pantalla distinga lo que

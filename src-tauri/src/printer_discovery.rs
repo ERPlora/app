@@ -23,21 +23,43 @@ fn local_network_access(status: &std::collections::HashMap<String, bool>) -> Loc
     }
 }
 
-/// What the OS allows right now — asked without prompting: the PWA already requested the
-/// permission before invoking this, so here we only read the answer it gave.
-pub(crate) fn shell_local_network_access<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> LocalNetworkAccess {
-    use tauri_plugin_erplora_android::ErploraAndroidExt;
-
-    match app.erplora_android().check_permissions() {
+/// Asks for the local network, and only for it, then reads the answer.
+///
+/// `ask` is the plugin's `request_permissions`, which shows Android's dialog only when the
+/// permission is missing: granted (Android grants it on its own to an app that does not declare it
+/// while it targets API 36), or unknown to this Android, it answers at once without bothering
+/// anyone, so an automatic grant is never touched.
+fn local_network_access_asking(
+    ask: impl FnOnce(
+        Vec<String>,
+    ) -> Result<tauri_plugin_erplora_android::PermissionStatus, tauri_plugin_erplora_android::Error>,
+) -> LocalNetworkAccess {
+    match ask(vec![tauri_plugin_erplora_android::ACCESS_LOCAL_NETWORK.to_string()]) {
         Ok(status) => local_network_access(&status),
-        // The CHECK failing is not a denial — on desktop there is no Android activity to ask. If
+        // The REQUEST failing is not a denial — on desktop there is no Android activity to ask. If
         // we treated it as one, the shell would start claiming "no permission" on the platform
         // that has no such permission, which is the same lie pointing the other way.
         Err(e) => {
-            log::warn!("shell: could not read the local network permission ({e}); scanning anyway");
+            log::warn!("shell: could not ask for the local network permission ({e}); scanning anyway");
             LocalNetworkAccess::Granted
         }
     }
+}
+
+/// What the OS allows right now, asking Android first if the local network is missing. Off the
+/// async workers: the answer may wait for the person in front of Android's dialog.
+pub(crate) async fn shell_local_network_access<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> LocalNetworkAccess {
+    use tauri_plugin_erplora_android::ErploraAndroidExt;
+
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        local_network_access_asking(|scope| app.erplora_android().request_permissions(Some(scope)))
+    })
+    .await
+    .unwrap_or_else(|e| {
+        log::warn!("shell: the local network question did not finish ({e}); scanning anyway");
+        LocalNetworkAccess::Granted
+    })
 }
 
 /// Converts a bonded printer (as Kotlin announces it) into the shared `PrinterInfo` shape.
@@ -156,7 +178,7 @@ pub(crate) async fn erplora_discover_printers(
 ) -> Result<PrinterDiscovery, HardwareError> {
     use tauri_plugin_erplora_android::ErploraAndroidExt;
 
-    let access = shell_local_network_access(&app);
+    let access = shell_local_network_access(&app).await;
     let outcome = discovery::discover_printers(&state.registry, access).await?;
 
     // Bonded SPP printers (Android; empty everywhere else). A bluetooth failure must not poison
@@ -456,6 +478,60 @@ mod tests {
             local_network_access(&permission_status(&[(POST_NOTIFICATIONS, false)])),
             LocalNetworkAccess::Granted
         );
+    }
+
+    // ── Nobody else asks: the shell does, right before it needs the network ─────────────────────
+    //
+    // On Android 17 a till installed while its manifest declared the permission keeps it DENIED
+    // after the update that stops declaring it (Android only grants it on its own to an app that
+    // never had it), and no page asks for it. Only reading the state would leave that tablet
+    // without printers for good.
+
+    #[test]
+    fn the_shell_asks_android_for_the_local_network_and_nothing_else() {
+        let mut asked = None;
+        let access = local_network_access_asking(|scope| {
+            asked = Some(scope);
+            Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, true)]))
+        });
+        assert_eq!(
+            asked,
+            Some(vec![ACCESS_LOCAL_NETWORK.to_string()]),
+            "the shell never asked Android for the local network before reaching for it"
+        );
+        assert_eq!(access, LocalNetworkAccess::Granted);
+    }
+
+    #[test]
+    fn on_android_the_question_goes_through_the_plugin_request_not_a_mere_read() {
+        // Android-only wiring: on desktop the plugin answers a read and a request with the same
+        // empty map, so only the source can tell them apart.
+        use crate::test_support::{body_of, code_of};
+        let shell = body_of(code_of(include_str!("printer_discovery.rs")), "fn shell_local_network_access<");
+        assert!(
+            shell.contains("local_network_access_asking(|scope| app.erplora_android().request_permissions(Some(scope)))"),
+            "shell_local_network_access no longer asks Android through request_permissions"
+        );
+        assert!(
+            !shell.contains("check_permissions"),
+            "shell_local_network_access only reads the permission: an install left without it would never be asked"
+        );
+    }
+
+    #[test]
+    fn a_no_to_the_question_is_a_denied_local_network() {
+        let access = local_network_access_asking(|_| Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, false)])));
+        assert_eq!(access, LocalNetworkAccess::Denied { permission: ACCESS_LOCAL_NETWORK.to_string() });
+    }
+
+    #[test]
+    fn a_question_that_cannot_be_asked_is_not_a_denial() {
+        // Desktop has no Android activity to ask; reading that failure as «no» would ground a till
+        // whose printer is right there.
+        let access = local_network_access_asking(|_| {
+            Err(tauri_plugin_erplora_android::Error::PluginInvoke("no activity".into()))
+        });
+        assert_eq!(access, LocalNetworkAccess::Granted);
     }
 
     #[test]

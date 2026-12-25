@@ -5,18 +5,20 @@ Prefijo: HUB_APP
 ## Flujos
 
 ### HUB_APP-F07 Android pide los permisos en su momento
-Estado: parcial — en Android 12 a 16 el permiso de Bluetooth se pide en frío, sin frase previa, en cada búsqueda e impresión Bluetooth hasta que Android deja de mostrarlo (`bridge-transport.ts:100-108`); solo en Android 17 viaja con la red local detrás de la frase
+Estado: parcial — en Android 12 a 16 el permiso de Bluetooth se pide en frío, sin frase previa, en cada búsqueda e impresión Bluetooth hasta que Android deja de mostrarlo (`bridge-transport.ts:100-108`); la red local tampoco lleva frase: Android 17 se la concede sola a la aplicación y esta solo la pide, en frío, a una instalación que se quedó sin ella
 Actor: administrador, responsable, empleado
 Pantalla: Pedir permiso
 Pasos:
-1. Solo en Android. La persona hace algo que necesita un permiso: buscar impresoras, imprimir, añadir
-   una impresora por IP (red local y Bluetooth), o dar de alta el puesto de impresión, abrir la primera
+1. Solo en Android. La persona hace algo que necesita un permiso: buscar impresoras o darle la WiFi a
+   una impresora (red local, solo en Android 17 y solo si le falta), buscar o imprimir por Bluetooth
+   (Bluetooth), o dar de alta el puesto de impresión, abrir la primera
    comanda o cita, o **iniciar sesión** en un hub con cocina, citas o contador en la campana (notificaciones,
    `main.ts:489-498`).
-2. El hub enseña **antes** una frase suya: «Vamos a buscar tu impresora» / «Deja que te avisemos», con
-   «Ahora no» y el botón de permitir.
-3. Si acepta, Android enseña su diálogo, **uno solo** aunque la operación necesite varios permisos
-   (red local y Bluetooth viajan juntos, solo en Android 17); si dice «ahora no» a la frase, no se vuelve a pedir sola.
+2. Para los avisos, el hub enseña **antes** una frase suya, «Deja que te avisemos», con «Ahora no» y el
+   botón de permitir. La red local y el Bluetooth no llevan frase.
+3. Si acepta, Android enseña su diálogo, **uno solo** aunque la operación necesite varios permisos (en
+   Android 17 la red local y el Bluetooth son el mismo grupo, «Dispositivos cercanos»: concedido uno, Android
+   no vuelve a preguntar por el otro); si dice «ahora no» a la frase, no se vuelve a pedir sola.
    En Android 12 a 16 no hay frase para Bluetooth.
 4. La aplicación solo pide lo que la operación va a usar (el cajón y el tique piden red local o
    Bluetooth según el identificador de la impresora; los avisos, notificaciones). El micrófono no lo pide
@@ -24,11 +26,21 @@ Pasos:
    (BASE-F93).
 Entra: la operación y la lista de permisos que Android conoce en esta versión: notificaciones desde la 13
 (API 33), Bluetooth desde la 12 (API 31), red local desde la 17 (API 37). En versiones
-anteriores no se pide lo que no existe (en algunos fabricantes colgaría el diálogo).
+anteriores no se pide lo que no existe (en algunos fabricantes colgaría el diálogo). La red local no se
+declara mientras la aplicación apunte a la API 36: así Android 17 se la concede sola, con el permiso de
+internet y sin diálogo, como a las demás aplicaciones que aún no apuntan a la 37. Una instalación que la tenía
+declarada (hasta la 1.1.44) se queda sin ella al pasar a Android 17, porque Android solo la concede sola a una
+aplicación que nunca la tuvo; a esa la aplicación se la pide a Android al buscar impresoras o al darle la WiFi a
+una impresora, y con la red local concedida no pregunta nada. Cuando la aplicación apunte a la API 37 habrá que
+declararla y pedirla con una frase del hub delante.
 Sale: el estado real de cada permiso; un «no» **se contesta, no se rechaza**: sin impresora el TPV tiene
 que seguir vendiendo. El NFC es un permiso de instalación: no hay diálogo.
 Si falla: sin el permiso de red local el barrido y el envío a la red son tiempos de espera, no errores
-(Android los bloquea por debajo de la API): sin protección parecería «no hay impresoras» (HUB_APP-F13).
+(Android los bloquea por debajo de la API): sin protección parecería «no hay impresoras» (HUB_APP-F13). Un
+manifiesto que declare la red local con la aplicación por debajo de la API 37, o que no la declare desde la 37,
+deja a Android 17 sin dársela y toda impresora de red «no contesta» (ERPlora/app#195):
+`src-tauri/tests/android_local_network.rs` y el paso «Check hardware permissions on the APK» de la publicación
+lo paran antes de publicar.
 Después de dos «no» Android deja de mostrar el diálogo para siempre: la salida es HUB_APP-F08. Una página que
 no es el negocio enlazado (otro negocio, la web pública, el entorno de pruebas) no puede preguntar ni pedir
 ningún permiso: recibe `not_the_linked_hub` y Android no enseña nada (HUB_APP-F10, erplora-old/hub#2642). La
@@ -44,7 +56,7 @@ Implicados: HUB_PERIPHERALS-F01, HUB_SHELL-F68, HUB_SHELL-F139, PRINTING-F02, RE
 QA: qa-hub-android Fase 2, qa-hub-android Fase 3
 
 ### HUB_APP-F08 Volver a activar un permiso negado
-Estado: hecho
+Estado: parcial — la red local no tiene su aviso en Sistema ni «Abrir los ajustes»: si está negada, la búsqueda de Impresión dice que se le dé en los ajustes del dispositivo, y «Buscar otra vez» se la vuelve a pedir a Android mientras Android enseñe su diálogo
 Actor: administrador, responsable
 Pantalla: HUB_SHELL: Sistema
 Pasos:

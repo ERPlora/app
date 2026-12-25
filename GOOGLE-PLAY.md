@@ -305,10 +305,13 @@ escalonado (`status: inProgress` + `userFraction`), que hoy no está cableado.
     alta). Lleva **frase propia antes** del diálogo de Android, y la respuesta se recuerda antes
     de abrirlo, así que no se vuelve a preguntar sola. Si se deniega, la pantalla **Sistema**
     dice que los avisos están apagados y ofrece volver a pedirlo o abrir los Ajustes.
-  - **Red local**: al descubrir o imprimir, desde la pantalla de **Impresión** del módulo
-    `printing`. Sale **en frío**, sin frase previa, y Android lo redacta como «buscar …
-    dispositivos cercanos», que suena a rastreo — pendiente en hub#1773 (fuera de hub#1732:
-    el disparo vive en el `module-sdk` y mover su contrato arrastra el espejo del toolkit).
+  - **Red local**: no se declara mientras la app apunte a la API 36, y Android 17 se la concede
+    sola con el permiso de internet, sin diálogo (ERPlora/app#195). Solo una instalación que la
+    tenía declarada (hasta la 1.1.44) se queda sin ella al pasar a Android 17: a esa la app se la
+    pide a Android, en frío, al buscar impresoras o al darle la WiFi a una impresora. Cuando la
+    app apunte a la API 37 habrá que declararla y pedirla con frase propia;
+    `src-tauri/tests/android_local_network.rs` y el paso «Check hardware permissions on the APK»
+    de la release lo exigen en los dos sentidos.
   - **Ubicación**, en dos sitios. Cuando una página de un módulo la pide (hoy `attendance`, para fichar
     cerca del local), la pide el WebView (wry), y solo se concede a páginas de ERPlora
     (`WebPermissionGate.kt`): una página ajena cargada en la ventana recibe un «no» aunque el permiso
