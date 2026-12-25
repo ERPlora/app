@@ -14,8 +14,8 @@ Pasos:
 2. En Android 17, si a la aplicación le falta la red local, se la pide a Android antes de buscar (HUB_APP-F07);
    con ella concedida, que es lo normal, no pregunta nada.
 3. La aplicación junta **una sola lista** de cuatro orígenes: la red (mDNS y barrido del 9100), las
-   Bluetooth ya emparejadas (solo Android), las colas USB del sistema (solo ordenador) y las que la
-   persona escribió a mano (HUB_APP-F14), sin repetir ninguna.
+   Bluetooth ya emparejadas (solo Android), las colas USB del sistema (solo ordenador) y las apuntadas a
+   mano con la orden de HUB_APP-F14 (hoy ninguna pantalla la llama), sin repetir ninguna.
 4. Cada una queda en el registro de esta aplicación para poder darle función.
 Entra: la red del dispositivo; en Android, la lista de emparejados de Android. El barrido del 9100 recorre
 cada red privada IPv4 en la que está el dispositivo (Wi-Fi o cable, por sus propias direcciones) y la de su
@@ -35,23 +35,21 @@ Implicados: HUB-F196, HUB_PERIPHERALS-F01, HUB_PERIPHERALS-F04, PRINTING-F02, RE
 QA: qa-hub §8, qa-hub-android Fase 3
 
 ### HUB_APP-F14 Añadir una impresora por su IP
-Estado: hecho
-Actor: administrador, responsable, empleado
+Estado: parcial — ninguna pantalla llama a esta orden (`erplora_add_network_printer`): en Impresión › Impresoras, el «+» y «Añadir por su dirección» abren «Nueva impresora» (PRINTING-F03), que guarda la impresora en el negocio sin que la aplicación la pruebe ni la apunte como escrita a mano
+Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
-1. Pulsa «Añadir impresora por IP» (solo se ofrece en la aplicación instalada).
-2. Escribe la dirección IPv4 de la hoja de configuración de la impresora y el puerto (9100).
-3. Pulsa «Añadir y probar»: la aplicación se conecta (3 s de plazo) y **solo si contesta** la guarda.
-4. Sale en la lista y la hoja de prueba sale por ella (HUB_APP-F20).
+1. La pantalla le da a la aplicación la dirección IPv4 de la impresora y su puerto (9100).
+2. La aplicación se conecta (3 s de plazo) y **solo si contesta** la guarda.
+3. La búsqueda la lista (HUB_APP-F13) y la hoja de prueba sale por ella (HUB_APP-F20).
 Entra: `host` y `puerto`. No pide la red local: la pide la búsqueda, al pulsar la lupa «Buscar impresoras»
 (HUB_APP-F13).
 Sale: la impresora marcada «escrita a mano»: las siguientes búsquedas la siguen listando aunque el barrido
 no la vea (otra subred, wifi aislada, mDNS bloqueado).
-Si falla: la orden contesta un **código estable** además del texto para que la pantalla distinga lo que
-escribió mal (`invalid_printer_address`: «La dirección no es válida…») de una impresora que no contestó
-(`printer_unreachable`: «Ninguna impresora ha respondido en {dirección}…»); una aplicación más antigua
-que la orden da «No se pudo añadir la impresora. Actualiza la app…». Contestar en el 9100 no prueba que
-sea térmica: una láser de oficina también contesta.
+Si falla: la orden contesta un **código estable** además del texto: `invalid_printer_address` si la dirección
+no vale y `printer_unreachable` si la impresora no contestó. Lo que dice la pantalla al añadir una impresora por
+su dirección está en PRINTING-F03. Contestar en el 9100 no prueba que sea térmica: una láser de oficina también
+contesta.
 Implicados: HUB_PERIPHERALS-F02, PRINTING-F03, REC_ALTA-F17
 QA: qa-hub-android Fase 3
 
