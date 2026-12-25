@@ -31,8 +31,10 @@ declara mientras la aplicación apunte a la API 36: así Android 17 se la conced
 internet y sin diálogo, como a las demás aplicaciones que aún no apuntan a la 37. Una instalación que la tenía
 declarada (hasta la 1.1.44) se queda sin ella al pasar a Android 17, porque Android solo la concede sola a una
 aplicación que nunca la tuvo; a esa la aplicación se la pide a Android al buscar impresoras o al darle la WiFi a
-una impresora, y con la red local concedida no pregunta nada. Cuando la aplicación apunte a la API 37 habrá que
-declararla y pedirla con una frase del hub delante.
+una impresora, y con la red local concedida no pregunta nada. Las compilaciones de depuración (la aplicación
+local de pruebas) sí la declaran, porque la librería Android de Tauri la añade a toda compilación de depuración:
+en ellas Android 17 no la concede solo y la aplicación la pide la primera vez que busca impresoras. Cuando la
+aplicación apunte a la API 37 habrá que declararla y pedirla con una frase del hub delante.
 Sale: el estado real de cada permiso; un «no» **se contesta, no se rechaza**: sin impresora el TPV tiene
 que seguir vendiendo. El NFC es un permiso de instalación: no hay diálogo.
 Si falla: sin el permiso de red local el barrido y el envío a la red son tiempos de espera, no errores

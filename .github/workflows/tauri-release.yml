@@ -519,6 +519,7 @@ jobs:
           # 🔴 ACCESS_LOCAL_NETWORK follows the targetSdk. Below 37, Android 17 grants the local network
           # on its own to an app with INTERNET, but only if the manifest does NOT declare it: declared,
           # nobody grants it and every network printer times out. From 37 on it has to be declared.
+          # Only a release APK says it: Tauri's Android library declares it in every DEBUG build.
           TARGET_SDK=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" <<<"$BADGING")
           [ -n "$TARGET_SDK" ] || { echo "::error::the APK says no targetSdkVersion"; exit 1; }
           LOCAL_NETWORK=no
