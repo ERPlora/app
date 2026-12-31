@@ -23,18 +23,29 @@ fn local_network_access(status: &std::collections::HashMap<String, bool>) -> Loc
     }
 }
 
-/// Asks for the local network, and only for it, then reads the answer.
+/// What giving a printer the WiFi uses: the local network, and nothing else.
+pub(crate) const LOCAL_NETWORK: &[&str] = &[tauri_plugin_erplora_android::ACCESS_LOCAL_NETWORK];
+
+/// What a printer search uses: the local network for the sweep and, from Android 12, Bluetooth for
+/// the bonded list. No page asks for Bluetooth, so without it here a paired printer never shows up.
+const PRINTER_SEARCH: &[&str] = &[
+    tauri_plugin_erplora_android::ACCESS_LOCAL_NETWORK,
+    tauri_plugin_erplora_android::BLUETOOTH_CONNECT,
+];
+
+/// Asks for the permissions in `scope`, then reads whether the local network may be reached.
 ///
-/// `ask` is the plugin's `request_permissions`, which shows Android's dialog only when the
-/// permission is missing: granted (Android grants it on its own to an app that does not declare it
-/// while it targets API 36), or unknown to this Android, it answers at once without bothering
-/// anyone, so an automatic grant is never touched.
+/// `ask` is the plugin's `request_permissions`, which shows Android's dialog only for what is
+/// missing and leaves out what this Android does not know: granted (Android grants the local
+/// network on its own to an app that does not declare it while it targets API 36), it answers at
+/// once without bothering anyone, so an automatic grant is never touched.
 fn local_network_access_asking(
+    scope: &[&str],
     ask: impl FnOnce(
         Vec<String>,
     ) -> Result<tauri_plugin_erplora_android::PermissionStatus, tauri_plugin_erplora_android::Error>,
 ) -> LocalNetworkAccess {
-    match ask(vec![tauri_plugin_erplora_android::ACCESS_LOCAL_NETWORK.to_string()]) {
+    match ask(scope.iter().map(|permission| (*permission).to_string()).collect()) {
         Ok(status) => local_network_access(&status),
         // The REQUEST failing is not a denial — on desktop there is no Android activity to ask. If
         // we treated it as one, the shell would start claiming "no permission" on the platform
@@ -46,14 +57,17 @@ fn local_network_access_asking(
     }
 }
 
-/// What the OS allows right now, asking Android first if the local network is missing. Off the
+/// What the OS allows right now, asking Android first for what in `scope` is missing. Off the
 /// async workers: the answer may wait for the person in front of Android's dialog.
-pub(crate) async fn shell_local_network_access<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> LocalNetworkAccess {
+pub(crate) async fn shell_local_network_access<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    scope: &'static [&'static str],
+) -> LocalNetworkAccess {
     use tauri_plugin_erplora_android::ErploraAndroidExt;
 
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        local_network_access_asking(|scope| app.erplora_android().request_permissions(Some(scope)))
+        local_network_access_asking(scope, |scope| app.erplora_android().request_permissions(Some(scope)))
     })
     .await
     .unwrap_or_else(|e| {
@@ -178,7 +192,7 @@ pub(crate) async fn erplora_discover_printers(
 ) -> Result<PrinterDiscovery, HardwareError> {
     use tauri_plugin_erplora_android::ErploraAndroidExt;
 
-    let access = shell_local_network_access(&app).await;
+    let access = shell_local_network_access(&app, PRINTER_SEARCH).await;
     let outcome = discovery::discover_printers(&state.registry, access).await?;
 
     // Bonded SPP printers (Android; empty everywhere else). A bluetooth failure must not poison
@@ -426,7 +440,7 @@ mod tests {
 
     use erplora_peripherals::discovery::LocalNetworkAccess;
     use std::collections::HashMap;
-    use tauri_plugin_erplora_android::{ACCESS_LOCAL_NETWORK, POST_NOTIFICATIONS};
+    use tauri_plugin_erplora_android::{ACCESS_LOCAL_NETWORK, BLUETOOTH_CONNECT, POST_NOTIFICATIONS};
 
     fn permission_status(pairs: &[(&str, bool)]) -> HashMap<String, bool> {
         pairs.iter().map(|(k, v)| ((*k).to_string(), *v)).collect()
@@ -488,17 +502,39 @@ mod tests {
     // without printers for good.
 
     #[test]
-    fn the_shell_asks_android_for_the_local_network_and_nothing_else() {
+    fn the_shell_asks_android_for_both_printer_permissions_and_nothing_else() {
+        // The search reads the bonded Bluetooth list too, and from Android 12 that list needs
+        // BLUETOOTH_CONNECT: nobody else asks for it, so without it here a paired printer never
+        // shows up. Notifications stay out: they have nothing to do with finding a printer.
         let mut asked = None;
-        let access = local_network_access_asking(|scope| {
+        let access = local_network_access_asking(PRINTER_SEARCH, |scope| {
             asked = Some(scope);
-            Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, true)]))
+            Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, true), (BLUETOOTH_CONNECT, true)]))
         });
         assert_eq!(
             asked,
-            Some(vec![ACCESS_LOCAL_NETWORK.to_string()]),
-            "the shell never asked Android for the local network before reaching for it"
+            Some(vec![ACCESS_LOCAL_NETWORK.to_string(), BLUETOOTH_CONNECT.to_string()]),
+            "the shell must ask Android for the local network and Bluetooth before searching"
         );
+        assert_eq!(access, LocalNetworkAccess::Granted);
+    }
+
+    #[test]
+    fn giving_a_printer_the_wifi_asks_for_the_local_network_only() {
+        let mut asked = None;
+        local_network_access_asking(LOCAL_NETWORK, |scope| {
+            asked = Some(scope);
+            Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, true)]))
+        });
+        assert_eq!(asked, Some(vec![ACCESS_LOCAL_NETWORK.to_string()]));
+    }
+
+    #[test]
+    fn a_no_to_bluetooth_still_lets_the_network_half_run() {
+        // A venue that refuses Bluetooth keeps its network printers.
+        let access = local_network_access_asking(PRINTER_SEARCH, |_| {
+            Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, true), (BLUETOOTH_CONNECT, false)]))
+        });
         assert_eq!(access, LocalNetworkAccess::Granted);
     }
 
@@ -509,7 +545,7 @@ mod tests {
         use crate::test_support::{body_of, code_of};
         let shell = body_of(code_of(include_str!("printer_discovery.rs")), "fn shell_local_network_access<");
         assert!(
-            shell.contains("local_network_access_asking(|scope| app.erplora_android().request_permissions(Some(scope)))"),
+            shell.contains("local_network_access_asking(scope, |scope| app.erplora_android().request_permissions(Some(scope)))"),
             "shell_local_network_access no longer asks Android through request_permissions"
         );
         assert!(
@@ -519,8 +555,26 @@ mod tests {
     }
 
     #[test]
+    fn each_printer_operation_asks_android_for_what_it_uses() {
+        // Android-only wiring too: the search reads the bonded Bluetooth list, the WiFi set-up
+        // only talks to the network.
+        use crate::test_support::{body_of, code_of};
+        let search = body_of(code_of(include_str!("printer_discovery.rs")), "fn erplora_discover_printers(");
+        assert!(
+            search.contains("shell_local_network_access(&app, PRINTER_SEARCH)"),
+            "the printer search no longer asks for Bluetooth: a paired printer would never show up"
+        );
+        let setup = code_of(include_str!("printer_setup.rs"));
+        assert_eq!(
+            setup.matches("shell_local_network_access(&app, LOCAL_NETWORK)").count(),
+            setup.matches("shell_local_network_access(").count(),
+            "giving a printer the WiFi asks for more than the local network"
+        );
+    }
+
+    #[test]
     fn a_no_to_the_question_is_a_denied_local_network() {
-        let access = local_network_access_asking(|_| Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, false)])));
+        let access = local_network_access_asking(LOCAL_NETWORK, |_| Ok(permission_status(&[(ACCESS_LOCAL_NETWORK, false)])));
         assert_eq!(access, LocalNetworkAccess::Denied { permission: ACCESS_LOCAL_NETWORK.to_string() });
     }
 
@@ -528,7 +582,7 @@ mod tests {
     fn a_question_that_cannot_be_asked_is_not_a_denial() {
         // Desktop has no Android activity to ask; reading that failure as «no» would ground a till
         // whose printer is right there.
-        let access = local_network_access_asking(|_| {
+        let access = local_network_access_asking(PRINTER_SEARCH, |_| {
             Err(tauri_plugin_erplora_android::Error::PluginInvoke("no activity".into()))
         });
         assert_eq!(access, LocalNetworkAccess::Granted);

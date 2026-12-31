@@ -5,23 +5,23 @@ Prefijo: HUB_APP
 ## Flujos
 
 ### HUB_APP-F07 Android pide los permisos en su momento
-Estado: parcial — nada le pide a Android el permiso de Bluetooth: sin él, buscar impresoras no trae las Bluetooth emparejadas, sin decir por qué, y el tique por Bluetooth se rechaza con `bluetooth_permission_denied` sin preguntar (falta verlo en una tableta, ERPlora/app#33); la red local no lleva frase: Android 17 se la concede sola a la aplicación y esta solo la pide, en frío, a una instalación que se quedó sin ella
+Estado: parcial — la red local y el Bluetooth no llevan frase: Android 17 concede sola la red local a la aplicación y esta solo la pide, en frío, a una instalación que se quedó sin ella, y el Bluetooth lo pide en frío la búsqueda de impresoras (la pregunta con una impresora Bluetooth emparejada falta verla en una tableta, ERPlora/app#33)
 Actor: administrador, responsable, empleado
 Pantalla: Pedir permiso
 Pasos:
-1. Solo en Android. La persona hace algo que necesita un permiso: buscar impresoras o darle la WiFi a
-   una impresora (red local, solo en Android 17 y solo si le falta), o dar de alta el puesto de impresión,
+1. Solo en Android. La persona hace algo que necesita un permiso: buscar impresoras (red local, solo en
+   Android 17 y solo si le falta, y Bluetooth, desde Android 12 y solo si le falta), darle la WiFi a una
+   impresora (red local, solo en Android 17 y solo si le falta), o dar de alta el puesto de impresión,
    abrir la primera comanda o cita, o **iniciar sesión** en un hub con cocina, citas o contador en la campana
    (notificaciones, `notice-permission.ts` de `ERPlora/ui`).
 2. Para los avisos, el hub enseña **antes** una frase suya, «Deja que te avisemos», con «Ahora no» y el
-   botón de permitir. La red local no lleva frase.
-3. Si acepta, Android enseña su diálogo (en Android 17, el de la red local es «Dispositivos cercanos»); si
-   dice «ahora no» a la frase, no se vuelve a pedir sola.
-4. La aplicación solo pide lo que la operación va a usar: la red local, buscar impresoras y darle la WiFi a una
-   impresora, nunca el tique ni el cajón; los avisos, notificaciones. El Bluetooth no lo pide nada (arriba, en el
-   estado). El micrófono no lo pide
-   nunca: ERPlora solo recibe texto y, para hablar, la persona usa el micrófono del teclado del dispositivo
-   (BASE-F93).
+   botón de permitir. La red local y el Bluetooth no llevan frase.
+3. Si acepta, Android enseña su diálogo (el del Bluetooth y, en Android 17, el de la red local son
+   «Dispositivos cercanos»); si dice «ahora no» a la frase, no se vuelve a pedir sola.
+4. La aplicación solo pide lo que la operación va a usar: buscar impresoras, la red local y el Bluetooth;
+   darle la WiFi a una impresora, la red local; nunca el tique ni el cajón; los avisos, notificaciones. El
+   micrófono no lo pide nunca: ERPlora solo recibe texto y, para hablar, la persona usa el micrófono del
+   teclado del dispositivo (BASE-F93).
 Entra: la operación y la lista de permisos que Android conoce en esta versión: notificaciones desde la 13
 (API 33), Bluetooth desde la 12 (API 31), red local desde la 17 (API 37). En versiones
 anteriores no se pide lo que no existe (en algunos fabricantes colgaría el diálogo). La red local no se
@@ -34,7 +34,9 @@ local de pruebas) sí la declaran, porque la librería Android de Tauri la añad
 en ellas Android 17 no la concede solo y la aplicación la pide la primera vez que busca impresoras. Cuando la
 aplicación apunte a la API 37 habrá que declararla y pedirla con una frase del hub delante.
 Sale: el estado real de cada permiso; un «no» **se contesta, no se rechaza**: sin impresora el TPV tiene
-que seguir vendiendo. El NFC es un permiso de instalación: no hay diálogo.
+que seguir vendiendo, y un «no» al Bluetooth deja la búsqueda con las impresoras de red. Sin el Bluetooth,
+el tique por una impresora Bluetooth se rechaza con `bluetooth_permission_denied` sin preguntar, para no
+cortar el cobro. El NFC es un permiso de instalación: no hay diálogo.
 Si falla: sin el permiso de red local el barrido y el envío a la red son tiempos de espera, no errores
 (Android los bloquea por debajo de la API): sin protección parecería «no hay impresoras» (HUB_APP-F13). Un
 manifiesto que declare la red local con la aplicación por debajo de la API 37, o que no la declare desde la 37,
