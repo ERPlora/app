@@ -312,6 +312,10 @@ escalonado (`status: inProgress` + `userFraction`), que hoy no está cableado.
     app apunte a la API 37 habrá que declararla y pedirla con frase propia;
     `src-tauri/tests/android_local_network.rs` y el paso «Check hardware permissions on the APK»
     de la release lo exigen en los dos sentidos.
+  - **Bluetooth** (`BLUETOOTH_CONNECT`, desde Android 12): la app lo pide a Android, en frío, al
+    buscar impresoras, porque sin él Android no deja leer las impresoras Bluetooth emparejadas. Un
+    «no» deja la búsqueda con las de red, y el tique por Bluetooth se rechaza con
+    `bluetooth_permission_denied` sin preguntar, para no cortar el cobro.
   - **Ubicación**, en dos sitios. Cuando una página de un módulo la pide (hoy `attendance`, para fichar
     cerca del local), la pide el WebView (wry), y solo se concede a páginas de ERPlora
     (`WebPermissionGate.kt`): una página ajena cargada en la ventana recibe un «no» aunque el permiso

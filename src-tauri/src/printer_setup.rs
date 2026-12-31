@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tauri_plugin_erplora_android::ErploraAndroidExt;
 
 use crate::hardware::{HardwareError, PeripheralsState};
-use crate::printer_discovery::shell_local_network_access;
+use crate::printer_discovery::{shell_local_network_access, LOCAL_NETWORK};
 
 /// `erplora_printer_setup_brands` — the brands the app can set up: the only ones the screen
 /// offers. A printer that broadcasts a WiFi of its own only where the device can join that WiFi.
@@ -93,7 +93,7 @@ pub(crate) async fn erplora_set_up_wifi_printer<R: tauri::Runtime>(
     printer: Option<PrinterDetails>,
     on_step: tauri::ipc::Channel<SetupStep>,
 ) -> Result<PrinterInfo, HardwareError> {
-    let access = shell_local_network_access(&app).await;
+    let access = shell_local_network_access(&app, LOCAL_NETWORK).await;
     let wifi = ShopWifi { ssid, key: password };
     let printer = PrinterNetwork::from(printer.unwrap_or_default());
     let step = |step| {
@@ -126,7 +126,7 @@ pub(crate) async fn erplora_find_printers_to_set_up<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     brand: Brand,
 ) -> Result<Vec<PrinterToSetUp>, HardwareError> {
-    let access = shell_local_network_access(&app).await;
+    let access = shell_local_network_access(&app, LOCAL_NETWORK).await;
     Ok(setup::find_printers_to_set_up(brand, access).await?)
 }
 

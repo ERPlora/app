@@ -5,14 +5,15 @@ Prefijo: HUB_APP
 ## Flujos
 
 ### HUB_APP-F13 Buscar impresoras
-Estado: parcial — con el permiso de Bluetooth negado o el Bluetooth apagado las impresoras Bluetooth no salen y nada dice por qué (`lib.rs:1514-1520`); en macOS 15 una red local negada se ve como «no hay impresoras»
+Estado: parcial — con el permiso de Bluetooth negado o el Bluetooth apagado las impresoras Bluetooth no salen y nada dice por qué (`erplora_discover_printers` de `src-tauri/src/printer_discovery.rs`); en macOS 15 una red local negada se ve como «no hay impresoras»
 Actor: administrador, responsable
 Pantalla: printing: Impresoras
 Pasos:
 1. La búsqueda la lanza la lupa «Buscar impresoras» de **Impresión › Impresoras** (PRINTING-F02): no se hace
    sola al abrir la pantalla. «Buscar otra vez» la repite.
-2. En Android 17, si a la aplicación le falta la red local, se la pide a Android antes de buscar (HUB_APP-F07);
-   con ella concedida, que es lo normal, no pregunta nada.
+2. Antes de buscar, la aplicación le pide a Android lo que le falte de lo que usa la búsqueda (HUB_APP-F07):
+   la red local en Android 17 y el Bluetooth desde Android 12, para leer las emparejadas. Con los dos
+   concedidos no pregunta nada; un «no» al Bluetooth deja la búsqueda con las de red.
 3. La aplicación junta **una sola lista** de cuatro orígenes: la red (mDNS y barrido del 9100), las
    Bluetooth ya emparejadas (solo Android), las colas USB del sistema (solo ordenador) y las apuntadas a
    mano con la orden de HUB_APP-F14 (hoy ninguna pantalla la llama), sin repetir ninguna.
@@ -63,7 +64,7 @@ Pasos:
 2. En **Impresión › Impresoras** aparece en la lista (HUB_APP-F13) con el nombre del emparejamiento o
    «Bluetooth (MAC)». Dale función y pruébala.
 3. Imprimir abre la conexión **en cada trabajo** y la cierra al acabar (no la mantiene).
-Entra: el emparejamiento de Android y el permiso de Bluetooth.
+Entra: el emparejamiento de Android y el permiso de Bluetooth, que pide la búsqueda (HUB_APP-F13).
 Sale: los bytes por el canal serie (SPP). A diferencia de la red, **el resultado vuelve de verdad**: la
 orden no contesta hasta que los bytes se han escrito o el intento ha fallado.
 Si falla: Bluetooth apagado o sin permiso, o impresora fuera de alcance/apagada: la orden rechaza con el
