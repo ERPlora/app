@@ -207,7 +207,9 @@ Sale: el estado, la dirección y las direcciones anteriores actualizados en el r
 técnico de cada cambio y de cada trabajo que sale por la dirección nueva. El
 estado «fuera de línea» solo lo ve la persona en las impresoras escritas a mano por IP (las de la
 búsqueda salen siempre «Lista» porque se acaban de ver contestar).
-Si falla: si la aplicación no puede leer su red local, no recupera nada y no lo dice; con la
+Si falla: si la aplicación no puede leer su red local, no recupera nada y no lo dice; tampoco si la
+WiFi del aparato deja de entregar lo que llega por difusión (visto una vez en una tableta con Android 17, hasta
+apagar y encender su WiFi: HUB_APP-F34). Con la
 impresora apagada el vigilante la marca fuera de línea y ningún trabajo lo sabe (siguen yendo a esa
 dirección: HUB_PERIPHERALS-F06). Si otra impresora tiene ahora la dirección vieja, los trabajos que la
 nombran son de esa otra; y si dos impresoras pasaron por la misma dirección, no se adivina cuál es:

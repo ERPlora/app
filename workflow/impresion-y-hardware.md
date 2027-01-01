@@ -375,13 +375,20 @@ lo dice. Sin el permiso de red local de Android, la búsqueda contesta `local_ne
 no contesta ninguna impresora con esa MAC, o si se reinicia y no vuelve en automático en 30 s (un router
 que no da direcciones, un firmware que no acepta el automático), la orden contesta `printer_unreachable`;
 si la pregunta no puede salir del aparato, `io_error`. Entonces queda el camino de siempre: la hoja de
-configuración que imprime el botón de la impresora y el paso a automático de su manual. Medido con la Iggual de 80 mm (módulo `ZY80-Q1`):
+configuración que imprime el botón de la impresora y el paso a automático de su manual. Si la WiFi del aparato deja
+de entregar lo que llega por difusión, la búsqueda sale vacía aunque la impresora esté en el router: la Iggual
+contesta siempre a `255.255.255.255`, también a una pregunta dirigida a su dirección (y lo mismo hace una Iggual
+WiFi con la pregunta de Xprinter), así que la aplicación no tiene otra forma de oírla. Se vio una vez en la tableta Lenovo con Android 17: no le llegaba ninguna trama de
+difusión, tampoco las peticiones ARP, aunque Android la dejaba pasar (el bloqueo de multicast cogido y el filtro
+de paquetes de la WiFi sin tirarla), y apagar y encender la WiFi de la tableta lo arregló. Medido con la Iggual de 80 mm (módulo `ZY80-Q1`):
 tras guardar sigue contestando ~1,5 s con los ajustes nuevos en su dirección vieja y luego calla ~5,5 s
 mientras se reinicia, así que solo cuenta la respuesta de después; su página del puerto 80 se queda
 colgada con una conexión que no manda petición hasta que se reinicia, y la aplicación no la usa.
 Probado en la tableta Android (Lenovo, Android 16), llamado desde una página enlazada como la pantalla del Hub: con la
 impresora en `192.168.1.100` fija, la búsqueda la encontró en 1,5 s y la configuración la devolvió en automático en
-`192.168.100.174` en 7,7 s, añadida en el registro por su MAC.
+`192.168.100.174` en 7,7 s, añadida en el registro por su MAC. Con Android 17 (la misma tableta, 01/01), la
+búsqueda encontró en 1,5 s la Iggual de cable y, con la pregunta de Xprinter, una Iggual WiFi que también la
+contesta; no se configuró ninguna.
 La Xprinter está programada con lo que publica su fabricante, sin probarla con una impresora: la pregunta, la
 respuesta y la orden de guardar, como las escribe y las lee su SDK de Android (`PosUdpNet` y `UdpDevice` de
 `printer-lib` 3.5.8; su manual documenta esas dos operaciones, sin los bytes), y su dirección de fábrica, de su guía
