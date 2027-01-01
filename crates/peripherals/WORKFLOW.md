@@ -578,11 +578,15 @@ Implicados: PRINTING-F06
 QA: ninguno
 
 ### HUB_PERIPHERALS-F17 Sacar la tarjeta del QR de una mesa
-Estado: parcial — la aplicación la saca, pero Pedidos online aún no la pide (ERPlora/hub#3643): hoy la tarjeta solo sale en la hoja A4
+Estado: hecho
 Actor: sistema
 Pantalla: ninguna
 Pasos:
-1. Desde la mesa en Pedidos online › Códigos QR, el negocio manda su tarjeta a la impresora de tiques.
+1. En Pedidos online › Códigos QR, el negocio pulsa «Imprimir en la impresora de tiques» en la ventana de la
+   tarjeta de una mesa («Ver QR») o en la de la hoja de todas: el Hub deja en la cola de Impresión una tarjeta
+   por mesa para la impresora de la función Recibo, y la aplicación del dispositivo que la atiende la saca.
+   Las demás ventanas de QR del Hub (la página web, el chat, los menús y los encargos para recoger) mandan el
+   mismo papel con sus palabras.
 2. El papel sale centrado y, de arriba abajo: lo que hace escanear («Escanea para pedir», en negrita y
    partido por palabras al ancho), el QR de la página de la mesa, el nombre de la mesa en grande (negrita,
    doble alto y, si cabe, doble ancho; si no cabe, solo doble alto, para que la impresora no lo parta) y
@@ -597,7 +601,12 @@ Si falla: una tarjeta sin `qr_data` (o vacía, o que no es texto) se rechaza («
 cortar una mesa sin código; sin `scan` o sin `detail`, el papel sale sin esa línea. Una aplicación anterior
 a este papel rechaza el trabajo («unknown_document_type») y la cola del Hub lo enseña fallido con ese
 motivo: no imprime otra cosa en su lugar.
-Implicados: ONLINE_ORDER-F02
+Probado en la tableta Android (Lenovo, Android 17) con la aplicación 1.1.44 y la Iggual TP EASY 80 WiFi en modo
+gráfico (raster, 80 mm): una tarjeta de mesa con una dirección de 110 caracteres y la de la página web de un negocio
+de pruebas llegaron a la impresora por la cola del Hub, que las dio por impresas al primer intento, en unos 3 s.
+Nadie miró el papel: esos mismos bytes, pasados a imagen, dan un QR que otro lector lee con la dirección mandada,
+letra a letra. La dirección tenía la forma de la de una mesa, pero no abre ninguna página.
+Implicados: ONLINE_ORDER-F02, WEBSITE-F09, CHAT-F04, COMBO-F18, ONLINE_ORDER-F12 (ERPlora/hub)
 QA: ninguno
 
 ## Cobertura contra la referencia
@@ -619,7 +628,7 @@ QA: ninguno
 | Cuenta no fiscal | parcial: con la red apagada el error vuelve a Ventas; el aviso con «Reintentar» del shell no la cubre | F11 |
 | Etiqueta con código de barras nativo | parcial: térmica de tiques, no de etiquetas | F12 |
 | Cierre de caja, albarán, genérico | parcial: el informe X/Z lo pide Caja; albarán y genérico sin productor | F13 |
-| Tarjeta del QR de una mesa | parcial: sin productor hasta que la pida Pedidos online | F17 |
+| Tarjeta del QR de una mesa | hecho | F17 |
 | Hoja de prueba | hecho | F14 |
 | Cajón (pin 2 y pin 5) | parcial: nunca por USB, error descartado, sin plazo | F15 |
 | Ancho 58 y 80 mm | hecho con perfil; sin perfil, 32 columnas | F16 |
