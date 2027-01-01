@@ -378,9 +378,11 @@ si la pregunta no puede salir del aparato, `io_error`. Entonces queda el camino 
 configuración que imprime el botón de la impresora y el paso a automático de su manual. Si la WiFi del aparato deja
 de entregar lo que llega por difusión, la búsqueda sale vacía aunque la impresora esté en el router: la Iggual
 contesta siempre a `255.255.255.255`, también a una pregunta dirigida a su dirección (y lo mismo hace una Iggual
-WiFi con la pregunta de Xprinter), así que la aplicación no tiene otra forma de oírla. Se vio una vez en la tableta Lenovo con Android 17: no le llegaba ninguna trama de
-difusión, tampoco las peticiones ARP, aunque Android la dejaba pasar (el bloqueo de multicast cogido y el filtro
-de paquetes de la WiFi sin tirarla), y apagar y encender la WiFi de la tableta lo arregló. Medido con la Iggual de 80 mm (módulo `ZY80-Q1`):
+WiFi con la pregunta de Xprinter), así que la aplicación no tiene otra forma de oírla. Se ha visto dos veces en la
+misma tableta Lenovo (TB361FU): con Android 16, tras día y medio conectada, y con Android 17. No le llegaba ninguna
+trama de difusión, tampoco las peticiones ARP, mientras lo dirigido y el multicast sí llegaban y Android la dejaba
+pasar (el bloqueo de multicast cogido y el filtro de paquetes que Android le pone a la WiFi sin tirarla), y las dos
+veces apagar y encender la WiFi de la tableta lo arregló. Medido con la Iggual de 80 mm (módulo `ZY80-Q1`):
 tras guardar sigue contestando ~1,5 s con los ajustes nuevos en su dirección vieja y luego calla ~5,5 s
 mientras se reinicia, así que solo cuenta la respuesta de después; su página del puerto 80 se queda
 colgada con una conexión que no manda petición hasta que se reinicia, y la aplicación no la usa.
