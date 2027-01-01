@@ -288,7 +288,7 @@ El detalle de cada flujo vive en `workflow/<área>.md`; este índice solo lo enu
 | Buscar impresoras (red, Bluetooth, USB) | parcial: Bluetooth negado sin aviso | F13 |
 | Añadir por IP | parcial: ninguna pantalla llama a la orden | F14 |
 | Poner en automático una impresora nueva (Iggual; Xprinter, según su fabricante, sin probar) | hecho | F34 |
-| Poner en marcha una impresora WiFi nueva (iggual TP EASY 80 WiFi) | parcial: falta el camino a mano | F36 |
+| Poner en marcha una impresora WiFi nueva (iggual TP EASY 80 WiFi) | parcial: falta probar con la impresora una clave de WiFi equivocada | F36 |
 | Poner en marcha una Epson TM-m30III WiFi nueva (según Epson, sin probar) | parcial | F37 |
 | Impresora Bluetooth | parcial: no se empareja desde ERPlora | F15 |
 | Impresora USB | parcial / no hecho en Windows | F16 |

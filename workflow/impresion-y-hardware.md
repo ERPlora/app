@@ -393,11 +393,13 @@ QA: printing-setup (recorrido del Hub)
 
 ### HUB_APP-F36 Poner en marcha una impresora WiFi recién sacada de la caja (Android)
 Estado: parcial — los pasos 1 a 7 están en la aplicación, también el camino a mano de PRINTING-F27 con los datos de
-la impresora (hub#3590). Con una impresora delante quedan por probar: el camino automático tal como es desde la
-versión 1.1.42, que busca la red por el principio de su nombre y habla con quien reparte las direcciones en ella (la
-prueba del paso 1 es de antes), y que esa dirección sea la de la impresora también en otras unidades; el camino a mano
-con una unidad que traiga otra red, clave o dirección; una impresora de otra familia; y una clave de WiFi equivocada o
-con símbolos (app#123)
+la impresora (hub#3590). Probado con la impresora en una tableta con Android 17 y la aplicación de la versión 1.1.44:
+el camino automático con la impresora emitiendo su red de fábrica, como la dejan los pasos del botón, rechazar el
+diálogo de Android y repetir, el camino a mano con una red de la impresora de otro nombre y con clave, la impresora
+que el negocio ya tenía, y que la impresora guarda tal cual una clave con espacio, `&`, `=`, `+`, `%`, `#`, `!` y
+`?`. Quedan por probar con una impresora delante una clave de WiFi equivocada, que la deja sin red hasta repetir los
+pasos del botón; que la dirección que reparte su red sea la de la impresora también en otras unidades; y una impresora
+de otra familia (app#123)
 Actor: administrador, responsable
 Pantalla: printing: Impresoras (solo en la aplicación instalada en Android 10 o superior)
 Pasos:
@@ -418,8 +420,9 @@ Pasos:
    formulario admite de 8 a 64 caracteres), `EncType=WPA2PSK`, `EncAlgorithm=AES` y `setting_dhcp=DHCP`. La impresora
    contesta 200 y lo guarda, pero no cambia de red hasta reiniciarse.
 5. La reinicia por UDP en el puerto 48899 de `10.10.100.254`: `HF-A11ASSISTHREAD` (contesta
-   `<dirección>,<MAC>,WF-B30D`), `+ok` y `AT+Z`. Después suelta la red y Android devuelve la tableta a la WiFi del
-   negocio. Nadie toca la impresora.
+   `<dirección>,<MAC>,WF-B30D`), `+ok` y `AT+Z`. A `AT+Z` no le exige respuesta: en la tableta su `+ok` no llega
+   aunque la impresora se reinicie. Después suelta la red y Android devuelve la tableta a la WiFi del negocio. Nadie
+   toca la impresora.
 6. Tras reiniciarse, la impresora deja de emitir `Printer` y entra en la WiFi del negocio (también en 5 GHz) con la
    dirección que le da el router; en la prueba, a los 20-40 s. No contesta al puerto 1460: la aplicación la busca por
    difusión de `HF-A11ASSISTHREAD` al 48899 de la red del negocio, que devuelve `<dirección>,<MAC>,WF-B30D`, sin
@@ -438,10 +441,14 @@ Sale: la impresora en la WiFi del negocio, en automático, añadida en el regist
 la tableta, de vuelta en su WiFi.
 Si falla: la aplicación distingue, para que la página dé su aviso, que no consigue la red `Printer` (el sistema no la
 encuentra, lo normal con una impresora tal como sale de la caja, o la persona rechaza el diálogo: `requestNetwork`
-acaba en `onUnavailable`), que la consigue pero la página del puerto 80 o el reinicio por el 48899 no contestan, y que
+acaba en `onUnavailable`), que la consigue pero la página del puerto 80 o el saludo del 48899 no contestan, y que
 tras el reinicio no aparece en la WiFi del negocio (clave equivocada o red que no admite WPA2: la impresora no ofrece
 WPA3); en este último caso la impresora ya busca la WiFi del negocio y no emite `Printer`, así que al repetir hay que
-volver a pasarla a AP con el botón. Una impresora a la que llega pero que no contesta a la página de configuración
+volver a pasarla a AP con el botón. Si el reinicio no llega, la impresora sigue emitiendo `Printer` y también acaba
+en que no aparece; volver a pulsar «Configurar» lo repite todo. Cuando la aplicación deja de esperar la red
+`Printer`, Android enseña encima su propio aviso, en el idioma del sistema («Something came up…», con «OK»), que la
+persona cierra. Sin el permiso de ubicación Android no da el nombre de la red de la tableta, y «Red WiFi» sale vacía
+para escribirla. Una impresora a la que llega pero que no contesta a la página de configuración
 de esta familia ni a su protocolo del 48899 se rechaza con `printer_not_supported`, para que la página diga que no
 es de las que la aplicación sabe configurar. Sin el permiso de red local de Android, contesta
 `local_network_permission_denied`, como la búsqueda. En un ordenador y en un Android anterior al 10 la marca no se
