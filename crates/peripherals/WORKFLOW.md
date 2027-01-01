@@ -602,9 +602,10 @@ cortar una mesa sin código; sin `scan` o sin `detail`, el papel sale sin esa l�
 a este papel rechaza el trabajo («unknown_document_type») y la cola del Hub lo enseña fallido con ese
 motivo: no imprime otra cosa en su lugar.
 Probado en la tableta Android (Lenovo, Android 17) con la aplicación 1.1.44 y la Iggual TP EASY 80 WiFi en modo
-gráfico (raster, 80 mm): la tarjeta de una mesa con la dirección de 110 caracteres de un negocio de pruebas y la de
-la página web llegaron a la impresora por la cola del Hub, que las dio por impresas al primer intento, en unos 3 s.
-Nadie miró el papel: el QR de esos mismos bytes, pasados a imagen, abre la página de la mesa.
+gráfico (raster, 80 mm): una tarjeta de mesa con una dirección de 110 caracteres y la de la página web de un negocio
+de pruebas llegaron a la impresora por la cola del Hub, que las dio por impresas al primer intento, en unos 3 s.
+Nadie miró el papel: esos mismos bytes, pasados a imagen, dan un QR que otro lector lee con la dirección mandada,
+letra a letra. La dirección tenía la forma de la de una mesa, pero no abre ninguna página.
 Implicados: ONLINE_ORDER-F02, WEBSITE-F09, CHAT-F04, COMBO-F18, ONLINE_ORDER-F12 (ERPlora/hub)
 QA: ninguno
 
